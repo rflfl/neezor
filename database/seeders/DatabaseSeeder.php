@@ -6,17 +6,17 @@ use App\Models\Appointment;
 use App\Models\CashRegister;
 use App\Models\Customer;
 use App\Models\DailyServiceEntry;
+use App\Models\Organization;
 use App\Models\Professional;
 use App\Models\Service;
 use App\Models\User;
+use App\Services\TenantManager;
 use Carbon\Carbon;
-use Illuminate\Database\Console\Seeds\WithoutModelEvents;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\Hash;
 
 class DatabaseSeeder extends Seeder
 {
-    use WithoutModelEvents;
 
     public function run(): void
     {
@@ -27,18 +27,33 @@ class DatabaseSeeder extends Seeder
             'password' => Hash::make('password'),
         ]);
 
+        // Criar organization
+        $organization = Organization::firstOrCreate(
+            ['slug' => 'salao-demo'],
+            [
+                'name' => 'Salão Demo',
+                'status' => 'active',
+                'plan' => 'basic',
+            ]
+        );
+
+        // Vincular usuario a organization
+        if (!$owner->organizations()->where('organizations.id', $organization->id)->exists()) {
+            $owner->organizations()->attach($organization->id, ['role' => 'admin']);
+        }
+        $owner->update(['current_organization_id' => $organization->id]);
+
+        // Definir tenant atual para que factories preencham organization_id
+        TenantManager::setCurrentTenant($organization);
+
         $this->command->info('Usuario criado: owner@nezor.com / password');
 
         // Criar clientes
-        $customers = Customer::factory()->count(15)->create([
-            'user_id' => $owner->id,
-        ]);
+        $customers = Customer::factory()->count(15)->create();
         $this->command->info("{$customers->count()} clientes criados");
 
         // Criar profissionais
-        $professionals = Professional::factory()->count(5)->create([
-            'user_id' => $owner->id,
-        ]);
+        $professionals = Professional::factory()->count(5)->create();
         $this->command->info("{$professionals->count()} profissionais criados");
 
         // Criar servicos
@@ -60,7 +75,6 @@ class DatabaseSeeder extends Seeder
         $services = collect();
         foreach ($servicesData as $svc) {
             $services->push(Service::factory()->create(array_merge($svc, [
-                'user_id' => $owner->id,
                 'salon_percentage' => 100 - $svc['professional_percentage'],
             ])));
         }
@@ -90,7 +104,6 @@ class DatabaseSeeder extends Seeder
                 $professionalAmount = round($service->price * $service->professional_percentage / 100, 2);
 
                 $appointments->push(Appointment::factory()->create([
-                    'user_id' => $owner->id,
                     'customer_id' => $customer->id,
                     'professional_id' => $professional->id,
                     'service_id' => $service->id,
@@ -116,7 +129,6 @@ class DatabaseSeeder extends Seeder
             $expectedAmount = fake()->randomFloat(2, 500, 3000);
 
             $cashRegisters->push(CashRegister::factory()->create([
-                'user_id' => $owner->id,
                 'opened_by' => $owner->id,
                 'closed_by' => $status === 'closed' ? $owner->id : null,
                 'open_date' => $date->format('Y-m-d'),
@@ -147,7 +159,6 @@ class DatabaseSeeder extends Seeder
                 $professionalAmount = round($grossAmount * $service->professional_percentage / 100, 2);
 
                 $entries->push(DailyServiceEntry::factory()->create([
-                    'user_id' => $owner->id,
                     'customer_id' => $customer->id,
                     'professional_id' => $professional->id,
                     'service_id' => $service->id,

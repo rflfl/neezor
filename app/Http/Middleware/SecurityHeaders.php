@@ -20,9 +20,9 @@ class SecurityHeaders
 
         $csp = "default-src 'self'; "
              . "script-src 'self' 'unsafe-inline'; "
-             . "style-src 'self' 'unsafe-inline'; "
+             . "style-src 'self' 'unsafe-inline' https://fonts.bunny.net; "
+             . "font-src 'self' https://fonts.bunny.net; "
              . "img-src 'self' data: https:; "
-             . "font-src 'self'; "
              . "connect-src 'self'; "
              . "frame-ancestors 'none'; "
              . "base-uri 'self'; "
