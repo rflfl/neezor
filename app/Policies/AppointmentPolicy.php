@@ -10,6 +10,12 @@ class AppointmentPolicy
 {
     use HandlesAuthorization;
 
+    public function create(User $user): bool
+    {
+        $tenantId = \App\Services\TenantManager::getTenantId();
+        return $tenantId && $user->belongsToOrganization($tenantId);
+    }
+
     public function view(User $user, Appointment $appointment): bool
     {
         return $user->belongsToOrganization($appointment->organization_id);

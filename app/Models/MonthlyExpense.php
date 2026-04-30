@@ -12,7 +12,6 @@ class MonthlyExpense extends Model
     use HasFactory, SoftDeletes, BelongsToOrganization;
 
     protected $fillable = [
-        'organization_id',
         'expense_date',
         'category',
         'description',

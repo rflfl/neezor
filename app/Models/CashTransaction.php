@@ -12,7 +12,6 @@ class CashTransaction extends Model
     use HasFactory, BelongsToOrganization;
 
     protected $fillable = [
-        'organization_id',
         'cash_register_id',
         'created_by',
         'type',

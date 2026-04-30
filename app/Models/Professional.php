@@ -13,7 +13,6 @@ class Professional extends Model
     use HasFactory, SoftDeletes, BelongsToOrganization;
 
     protected $fillable = [
-        'organization_id',
         'name',
         'phone',
         'email',

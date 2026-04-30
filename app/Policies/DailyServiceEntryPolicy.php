@@ -10,6 +10,12 @@ class DailyServiceEntryPolicy
 {
     use HandlesAuthorization;
 
+    public function create(User $user): bool
+    {
+        $tenantId = \App\Services\TenantManager::getTenantId();
+        return $tenantId && $user->belongsToOrganization($tenantId);
+    }
+
     public function view(User $user, DailyServiceEntry $entry): bool
     {
         return $user->belongsToOrganization($entry->organization_id);

@@ -11,8 +11,11 @@ class CustomerController extends Controller
     public function index(Request $request)
     {
         $query = Customer::query()
-            ->when($request->search, fn($q) => $q->where('name', 'like', "%{$request->search}%")
-                ->orWhere('phone', 'like', "%{$request->search}%"))
+            ->when($request->search, function ($q) use ($request) {
+                $search = str_replace(['%', '_', '[', ']'], ['\%', '\_', '\[', '\]'], $request->search);
+                $q->where('name', 'like', "%{$search}%")
+                  ->orWhere('phone', 'like', "%{$search}%");
+            })
             ->orderBy('name');
 
         if ($request->active !== null) {
@@ -24,6 +27,8 @@ class CustomerController extends Controller
 
     public function store(Request $request)
     {
+        $this->authorize('create', Customer::class);
+
         $validated = $request->validate([
             'name' => 'required|string|max:255',
             'phone' => 'required|string|max:20',

@@ -13,7 +13,6 @@ class DailyServiceEntry extends Model
     use HasFactory, SoftDeletes, BelongsToOrganization;
 
     protected $fillable = [
-        'organization_id',
         'customer_id',
         'professional_id',
         'service_id',

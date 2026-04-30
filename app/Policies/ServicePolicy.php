@@ -10,6 +10,12 @@ class ServicePolicy
 {
     use HandlesAuthorization;
 
+    public function create(User $user): bool
+    {
+        $tenantId = \App\Services\TenantManager::getTenantId();
+        return $tenantId && $user->belongsToOrganization($tenantId);
+    }
+
     public function view(User $user, Service $service): bool
     {
         return $user->belongsToOrganization($service->organization_id);

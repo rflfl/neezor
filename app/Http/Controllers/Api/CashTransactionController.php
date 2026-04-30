@@ -32,6 +32,8 @@ class CashTransactionController extends Controller
 
     public function store(StoreCashTransactionRequest $request)
     {
+        $this->authorize('create', CashTransaction::class);
+
         $validated = $request->validated();
         $cashRegister = CashRegister::findOrFail($validated['cash_register_id']);
 

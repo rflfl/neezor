@@ -13,7 +13,6 @@ class CashRegister extends Model
     use HasFactory, SoftDeletes, BelongsToOrganization;
 
     protected $fillable = [
-        'organization_id',
         'opened_by',
         'closed_by',
         'open_date',

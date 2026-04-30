@@ -27,6 +27,8 @@ class MonthlyExpenseController extends Controller
 
     public function store(StoreMonthlyExpenseRequest $request)
     {
+        $this->authorize('create', MonthlyExpense::class);
+
         $expense = MonthlyExpense::create($request->validated());
 
         return response()->json($expense, 201);

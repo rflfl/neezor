@@ -10,6 +10,11 @@ class OrganizationPolicy
 {
     use HandlesAuthorization;
 
+    public function create(User $user): bool
+    {
+        return false; // Organization creation is restricted; adjust as needed
+    }
+
     public function view(User $user, Organization $organization): bool
     {
         return $user->belongsToOrganization($organization->id);

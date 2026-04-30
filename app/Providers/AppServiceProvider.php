@@ -21,6 +21,7 @@ use App\Policies\OrganizationPolicy;
 use App\Policies\ProfessionalPolicy;
 use App\Policies\ServicePolicy;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\ServiceProvider;
 
 class AppServiceProvider extends ServiceProvider
@@ -47,5 +48,28 @@ class AppServiceProvider extends ServiceProvider
         Gate::policy(CashTransaction::class, CashTransactionPolicy::class);
         Gate::policy(MonthlyExpense::class, MonthlyExpensePolicy::class);
         Gate::policy(Organization::class, OrganizationPolicy::class);
+
+        $this->registerSecurityAuditLogging();
+    }
+
+    private function registerSecurityAuditLogging(): void
+    {
+        Gate::after(function ($user, $ability, $result, $arguments) {
+            if (! $result) {
+                $resource = $arguments[0] ?? 'unknown';
+                $resourceId = is_object($resource) ? ($resource->id ?? 'class') : $resource;
+                $resourceClass = is_object($resource) ? get_class($resource) : 'unknown';
+
+                Log::channel('security')->warning('Authorization denied', [
+                    'user_id' => $user?->id,
+                    'ability' => $ability,
+                    'resource_class' => $resourceClass,
+                    'resource_id' => $resourceId,
+                    'ip' => request()->ip(),
+                    'url' => request()->url(),
+                    'method' => request()->method(),
+                ]);
+            }
+        });
     }
 }

@@ -10,6 +10,12 @@ class CashRegisterPolicy
 {
     use HandlesAuthorization;
 
+    public function create(User $user): bool
+    {
+        $tenantId = \App\Services\TenantManager::getTenantId();
+        return $tenantId && $user->belongsToOrganization($tenantId);
+    }
+
     public function view(User $user, CashRegister $cashRegister): bool
     {
         return $user->belongsToOrganization($cashRegister->organization_id);

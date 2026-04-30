@@ -22,10 +22,12 @@ class TenantMiddleware
             $tenant = $finder->find($request);
         }
         
-        if ($tenant) {
-            TenantManager::setCurrentTenant($tenant);
+        if (!$tenant) {
+            abort(403, 'Access denied. No organization context.');
         }
-        
+
+        TenantManager::setCurrentTenant($tenant);
+
         return $next($request);
     }
 }

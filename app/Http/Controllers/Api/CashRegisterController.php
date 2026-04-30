@@ -18,6 +18,8 @@ class CashRegisterController extends Controller
 
     public function store(Request $request)
     {
+        $this->authorize('create', CashRegister::class);
+
         $validated = $request->validate([
             'opening_amount' => 'required|numeric|min:0',
         ]);
@@ -83,10 +85,6 @@ class CashRegisterController extends Controller
     public function destroy(CashRegister $cashRegister)
     {
         $this->authorize('delete', $cashRegister);
-
-        if ($cashRegister->status === 'open') {
-            $cashRegister->dailyServiceEntries()->delete();
-        }
 
         $cashRegister->delete();
 

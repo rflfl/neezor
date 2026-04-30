@@ -11,8 +11,19 @@ class Service extends Model
 {
     use HasFactory, SoftDeletes, BelongsToOrganization;
 
+    protected static function booted(): void
+    {
+        static::saving(function ($service) {
+            $prof = (float) $service->professional_percentage;
+            $salon = (float) $service->salon_percentage;
+
+            if (round($prof + $salon, 2) !== 100.00) {
+                throw new \InvalidArgumentException('A soma dos percentuais deve ser 100%.');
+            }
+        });
+    }
+
     protected $fillable = [
-        'organization_id',
         'name',
         'category',
         'duration_minutes',

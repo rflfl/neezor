@@ -23,6 +23,8 @@ class ServiceController extends Controller
 
     public function store(Request $request)
     {
+        $this->authorize('create', Service::class);
+
         $validated = $request->validate([
             'name' => 'required|string|max:255',
             'category' => 'nullable|string|max:255',

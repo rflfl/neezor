@@ -22,6 +22,8 @@ class ProfessionalController extends Controller
 
     public function store(Request $request)
     {
+        $this->authorize('create', Professional::class);
+
         $validated = $request->validate([
             'name' => 'required|string|max:255',
             'phone' => 'nullable|string|max:20',

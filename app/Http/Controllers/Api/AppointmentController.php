@@ -38,6 +38,8 @@ class AppointmentController extends Controller
 
     public function store(Request $request)
     {
+        $this->authorize('create', Appointment::class);
+
         $validated = $request->validate([
             'customer_id' => 'required|exists:customers,id',
             'professional_id' => 'required|exists:professionals,id',
@@ -82,7 +84,7 @@ class AppointmentController extends Controller
             'service_id' => 'sometimes|exists:services,id',
             'appointment_date' => 'sometimes|date',
             'starts_at' => 'sometimes|date_format:H:i',
-            'status' => 'sometimes|in:scheduled,confirmed,in_progress,completed,cancelled,no_show',
+            'status' => 'sometimes|string|in:scheduled,confirmed,in_progress,completed,cancelled,no_show',
         ]);
 
         if (isset($validated['service_id'])) {

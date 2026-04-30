@@ -34,6 +34,8 @@ class DailyServiceEntryController extends Controller
 
     public function store(Request $request)
     {
+        $this->authorize('create', DailyServiceEntry::class);
+
         $validated = $request->validate([
             'customer_id' => 'required|exists:customers,id',
             'professional_id' => 'required|exists:professionals,id',

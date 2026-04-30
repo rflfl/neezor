@@ -10,6 +10,12 @@ class MonthlyExpensePolicy
 {
     use HandlesAuthorization;
 
+    public function create(User $user): bool
+    {
+        $tenantId = \App\Services\TenantManager::getTenantId();
+        return $tenantId && $user->belongsToOrganization($tenantId);
+    }
+
     public function view(User $user, MonthlyExpense $monthlyExpense): bool
     {
         return $user->belongsToOrganization($monthlyExpense->organization_id);

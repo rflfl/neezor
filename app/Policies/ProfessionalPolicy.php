@@ -10,6 +10,12 @@ class ProfessionalPolicy
 {
     use HandlesAuthorization;
 
+    public function create(User $user): bool
+    {
+        $tenantId = \App\Services\TenantManager::getTenantId();
+        return $tenantId && $user->belongsToOrganization($tenantId);
+    }
+
     public function view(User $user, Professional $professional): bool
     {
         return $user->belongsToOrganization($professional->organization_id);

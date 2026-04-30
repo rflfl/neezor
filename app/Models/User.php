@@ -36,6 +36,7 @@ class User extends Authenticatable
         'phone',
         'document',
         'password',
+        'current_organization_id',
     ];
 
     /**
