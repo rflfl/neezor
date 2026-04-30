@@ -10,7 +10,7 @@ return new class extends Migration
     {
         Schema::create('professionals', function (Blueprint $table) {
             $table->id();
-            $table->foreignId('user_id')->constrained()->cascadeOnDelete();
+            $table->foreignId('organization_id')->constrained()->cascadeOnDelete();
             $table->string('name');
             $table->string('phone', 20)->nullable();
             $table->string('email')->nullable();
@@ -18,7 +18,7 @@ return new class extends Migration
             $table->boolean('active')->default(true);
             $table->timestamps();
             $table->softDeletes();
-            $table->index(['user_id', 'active']);
+            $table->index(['organization_id', 'active']);
         });
     }
 

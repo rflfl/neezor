@@ -10,7 +10,7 @@ return new class extends Migration
     {
         Schema::create('monthly_expenses', function (Blueprint $table) {
             $table->id();
-            $table->foreignId('user_id')->constrained()->cascadeOnDelete();
+            $table->foreignId('organization_id')->constrained()->cascadeOnDelete();
             $table->date('expense_date');
             $table->string('category');
             $table->string('description');
@@ -18,8 +18,8 @@ return new class extends Migration
             $table->timestamps();
             $table->softDeletes();
 
-            $table->index(['user_id', 'expense_date']);
-            $table->index(['user_id', 'category']);
+            $table->index(['organization_id', 'expense_date']);
+            $table->index(['organization_id', 'category']);
         });
     }
 

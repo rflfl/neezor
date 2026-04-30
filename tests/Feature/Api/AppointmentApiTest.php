@@ -4,6 +4,7 @@ namespace Tests\Feature\Api;
 
 use App\Models\Appointment;
 use App\Models\Customer;
+use App\Models\Organization;
 use App\Models\Professional;
 use App\Models\Service;
 use App\Models\User;
@@ -23,10 +24,9 @@ class AppointmentApiTest extends TestCase
     {
         parent::setUp();
         $this->user = User::factory()->create();
-        $this->customer = Customer::factory()->create(['user_id' => $this->user->id]);
-        $this->professional = Professional::factory()->create(['user_id' => $this->user->id]);
+        $this->customer = Customer::factory()->create();
+        $this->professional = Professional::factory()->create();
         $this->service = Service::factory()->create([
-            'user_id' => $this->user->id,
             'price' => 100,
             'professional_percentage' => 40,
             'salon_percentage' => 60,
@@ -38,7 +38,6 @@ class AppointmentApiTest extends TestCase
     public function test_lists_appointments_for_authenticated_user()
     {
         Appointment::factory()->count(3)->create([
-            'user_id' => $this->user->id,
             'customer_id' => $this->customer->id,
             'professional_id' => $this->professional->id,
             'service_id' => $this->service->id,
@@ -106,7 +105,6 @@ class AppointmentApiTest extends TestCase
         $yesterday = today()->subDay()->format('Y-m-d');
 
         Appointment::factory()->create([
-            'user_id' => $this->user->id,
             'customer_id' => $this->customer->id,
             'professional_id' => $this->professional->id,
             'service_id' => $this->service->id,
@@ -114,7 +112,6 @@ class AppointmentApiTest extends TestCase
         ]);
 
         Appointment::factory()->create([
-            'user_id' => $this->user->id,
             'customer_id' => $this->customer->id,
             'professional_id' => $this->professional->id,
             'service_id' => $this->service->id,
@@ -132,7 +129,6 @@ class AppointmentApiTest extends TestCase
     public function test_updates_appointment_status()
     {
         $appointment = Appointment::factory()->create([
-            'user_id' => $this->user->id,
             'customer_id' => $this->customer->id,
             'professional_id' => $this->professional->id,
             'service_id' => $this->service->id,
@@ -152,7 +148,6 @@ class AppointmentApiTest extends TestCase
     public function test_rejects_invalid_status()
     {
         $appointment = Appointment::factory()->create([
-            'user_id' => $this->user->id,
             'customer_id' => $this->customer->id,
             'professional_id' => $this->professional->id,
             'service_id' => $this->service->id,
@@ -171,14 +166,12 @@ class AppointmentApiTest extends TestCase
     public function test_recalculates_commission_when_service_changes()
     {
         $newService = Service::factory()->create([
-            'user_id' => $this->user->id,
             'price' => 200,
             'professional_percentage' => 50,
             'salon_percentage' => 50,
         ]);
 
         $appointment = Appointment::factory()->create([
-            'user_id' => $this->user->id,
             'customer_id' => $this->customer->id,
             'professional_id' => $this->professional->id,
             'service_id' => $this->service->id,
@@ -204,7 +197,6 @@ class AppointmentApiTest extends TestCase
     public function test_deletes_an_appointment()
     {
         $appointment = Appointment::factory()->create([
-            'user_id' => $this->user->id,
             'customer_id' => $this->customer->id,
             'professional_id' => $this->professional->id,
             'service_id' => $this->service->id,

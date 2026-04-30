@@ -12,16 +12,16 @@ class ProfessionalPolicy
 
     public function view(User $user, Professional $professional): bool
     {
-        return $user->id === $professional->user_id;
+        return $user->belongsToOrganization($professional->organization_id);
     }
 
     public function update(User $user, Professional $professional): bool
     {
-        return $user->id === $professional->user_id;
+        return $user->belongsToOrganization($professional->organization_id);
     }
 
     public function delete(User $user, Professional $professional): bool
     {
-        return $user->id === $professional->user_id;
+        return $user->belongsToOrganization($professional->organization_id);
     }
 }

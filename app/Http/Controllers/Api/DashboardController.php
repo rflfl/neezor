@@ -15,17 +15,14 @@ class DashboardController extends Controller
 {
     public function __invoke(Request $request)
     {
-        $user = $request->user();
         $today = Carbon::today();
         $startMonth = $today->copy()->startOfMonth();
         $endMonth = $today->copy()->endOfMonth();
 
-        $openCashRegister = CashRegister::where('user_id', $user->id)
-            ->where('status', 'open')
+        $openCashRegister = CashRegister::where('status', 'open')
             ->first();
 
-        $dayEntries = DailyServiceEntry::where('user_id', $user->id)
-            ->where('service_date', $today)
+        $dayEntries = DailyServiceEntry::where('service_date', $today)
             ->where('payment_status', 'paid');
 
         $dayRevenue = $dayEntries->sum('gross_amount');
@@ -33,8 +30,7 @@ class DashboardController extends Controller
         $dayServices = $dayEntries->count();
         $dayCustomers = $dayEntries->distinct('customer_id')->count('customer_id');
 
-        $monthEntries = DailyServiceEntry::where('user_id', $user->id)
-            ->whereBetween('service_date', [$startMonth, $endMonth])
+        $monthEntries = DailyServiceEntry::whereBetween('service_date', [$startMonth, $endMonth])
             ->where('payment_status', 'paid');
 
         $monthRevenue = $monthEntries->sum('gross_amount');
@@ -44,8 +40,8 @@ class DashboardController extends Controller
         $servicesCount = $monthEntries->count();
         $avgTicket = $servicesCount > 0 ? $monthRevenue / $servicesCount : 0;
 
-        $topServices = DailyServiceEntry::where('user_id', $user->id)
-            ->whereBetween('service_date', [$startMonth, $endMonth])
+        $topServices = DailyServiceEntry::whereBetween('service_date', [$startMonth, $endMonth])
+            ->where('payment_status', 'paid')
             ->selectRaw('service_id, COUNT(*) as count, SUM(gross_amount) as total')
             ->groupBy('service_id')
             ->orderByDesc('count')
@@ -60,8 +56,7 @@ class DashboardController extends Controller
                 ];
             });
 
-        $topProfessionals = DailyServiceEntry::where('user_id', $user->id)
-            ->whereBetween('service_date', [$startMonth, $endMonth])
+        $topProfessionals = DailyServiceEntry::whereBetween('service_date', [$startMonth, $endMonth])
             ->selectRaw('professional_id, SUM(professional_amount) as commission')
             ->groupBy('professional_id')
             ->orderByDesc('commission')
@@ -81,8 +76,7 @@ class DashboardController extends Controller
 
         for ($i = 6; $i >= 0; $i--) {
             $date = $today->copy()->subDays($i);
-            $entries = DailyServiceEntry::where('user_id', $user->id)
-                ->where('service_date', $date)
+            $entries = DailyServiceEntry::where('service_date', $date)
                 ->where('payment_status', 'paid');
 
             $last7Days[] = $date->format('d/m');
@@ -117,9 +111,9 @@ class DashboardController extends Controller
                 'commission' => $last7DaysCommission,
             ],
             'stats' => [
-                'total_customers' => Customer::where('user_id', $user->id)->count(),
-                'total_professionals' => Professional::where('user_id', $user->id)->where('active', true)->count(),
-                'total_services' => Service::where('user_id', $user->id)->where('active', true)->count(),
+                'total_customers' => Customer::count(),
+                'total_professionals' => Professional::where('active', true)->count(),
+                'total_services' => Service::where('active', true)->count(),
             ],
         ]);
     }

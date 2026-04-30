@@ -5,13 +5,12 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\Service;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Validator;
 
 class ServiceController extends Controller
 {
     public function index(Request $request)
     {
-        $query = Service::where('user_id', $request->user()->id)
+        $query = Service::query()
             ->when($request->category, fn($q) => $q->where('category', $request->category))
             ->orderBy('name');
 
@@ -45,9 +44,7 @@ class ServiceController extends Controller
             ], 422);
         }
 
-        $service = Service::create(array_merge($validated, [
-            'user_id' => $request->user()->id,
-        ]));
+        $service = Service::create($validated);
 
         return response()->json($service, 201);
     }
@@ -100,8 +97,7 @@ class ServiceController extends Controller
 
     public function categories(Request $request)
     {
-        $categories = Service::where('user_id', $request->user()->id)
-            ->whereNotNull('category')
+        $categories = Service::whereNotNull('category')
             ->distinct()
             ->pluck('category');
 

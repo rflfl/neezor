@@ -17,7 +17,7 @@ Route::get('/user', function (Request $request) {
     return $request->user();
 })->middleware('auth');
 
-Route::middleware('auth')->group(function () {
+Route::middleware(['auth', \App\Http\Middleware\TenantMiddleware::class])->group(function () {
     Route::get('/dashboard', DashboardController::class);
 
     // Rotas específicas DEVEM vir antes dos apiResource para evitar conflito

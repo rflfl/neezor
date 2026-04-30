@@ -12,8 +12,7 @@ class AppointmentController extends Controller
 {
     public function index(Request $request)
     {
-        $query = Appointment::where('user_id', $request->user()->id)
-            ->with(['customer', 'professional', 'service']);
+        $query = Appointment::with(['customer', 'professional', 'service']);
 
         if ($request->date) {
             $query->whereDate('appointment_date', $request->date);
@@ -56,7 +55,6 @@ class AppointmentController extends Controller
         $salonAmount = $service->price - $professionalAmount;
 
         $appointment = Appointment::create(array_merge($validated, [
-            'user_id' => $request->user()->id,
             'ends_at' => $endsAt->format('H:i'),
             'service_price' => $service->price,
             'professional_percentage' => $service->professional_percentage,

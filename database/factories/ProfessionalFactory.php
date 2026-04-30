@@ -3,7 +3,7 @@
 namespace Database\Factories;
 
 use App\Models\Professional;
-use App\Models\User;
+use App\Models\Organization;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
 class ProfessionalFactory extends Factory
@@ -13,7 +13,6 @@ class ProfessionalFactory extends Factory
     public function definition(): array
     {
         return [
-            'user_id' => User::factory(),
             'name' => fake()->name(),
             'phone' => fake()->optional(0.7)->numerify('(##) #####-####'),
             'email' => fake()->optional(0.5)->safeEmail(),

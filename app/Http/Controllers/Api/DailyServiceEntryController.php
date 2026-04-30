@@ -13,8 +13,7 @@ class DailyServiceEntryController extends Controller
 {
     public function index(Request $request)
     {
-        $query = DailyServiceEntry::where('user_id', $request->user()->id)
-            ->with(['customer', 'professional', 'service']);
+        $query = DailyServiceEntry::with(['customer', 'professional', 'service']);
 
         if ($request->date) {
             $query->where('service_date', $request->date);
@@ -48,8 +47,7 @@ class DailyServiceEntryController extends Controller
         ]);
 
         if ($validated['payment_status'] === 'paid') {
-            $openCashRegister = CashRegister::where('user_id', $request->user()->id)
-                ->where('status', 'open')
+            $openCashRegister = CashRegister::where('status', 'open')
                 ->first();
 
             if (!$openCashRegister) {
@@ -66,7 +64,6 @@ class DailyServiceEntryController extends Controller
         $salonAmount = $validated['gross_amount'] - $professionalAmount;
 
         $entry = DailyServiceEntry::create(array_merge($validated, [
-            'user_id' => $request->user()->id,
             'professional_amount' => $professionalAmount,
             'salon_amount' => $salonAmount,
         ]));
@@ -110,8 +107,7 @@ class DailyServiceEntryController extends Controller
         }
 
         if (!$wasPaid && $willBePaid) {
-            $openCashRegister = CashRegister::where('user_id', $request->user()->id)
-                ->where('status', 'open')
+            $openCashRegister = CashRegister::where('status', 'open')
                 ->first();
 
             if (!$openCashRegister) {

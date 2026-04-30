@@ -3,7 +3,7 @@
 namespace Database\Factories;
 
 use App\Models\MonthlyExpense;
-use App\Models\User;
+use App\Models\Organization;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
 class MonthlyExpenseFactory extends Factory
@@ -13,7 +13,6 @@ class MonthlyExpenseFactory extends Factory
     public function definition(): array
     {
         return [
-            'user_id' => User::factory(),
             'expense_date' => fake()->dateTimeBetween('-30 days', 'now')->format('Y-m-d'),
             'category' => fake()->randomElement([
                 'Água', 'Luz', 'Aluguel', 'Internet', 'Produtos', 'Materiais',

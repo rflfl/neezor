@@ -3,6 +3,7 @@
 namespace Tests\Feature\Api;
 
 use App\Models\MonthlyExpense;
+use App\Models\Organization;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -21,8 +22,9 @@ class MonthlyExpenseTest extends TestCase
 
     public function test_lists_expenses_for_authenticated_user()
     {
-        MonthlyExpense::factory()->count(3)->create(['user_id' => $this->user->id]);
-        MonthlyExpense::factory()->create(); // different user
+        MonthlyExpense::factory()->count(3)->create();
+        $otherOrg = Organization::factory()->create();
+        MonthlyExpense::factory()->create(['organization_id' => $otherOrg->id]);
 
         $response = $this->actingAs($this->user)
             ->getJson('/api/monthly-expenses');
@@ -54,7 +56,6 @@ class MonthlyExpenseTest extends TestCase
         $this->assertDatabaseHas('monthly_expenses', [
             'description' => 'Aluguel do salão',
             'amount' => 2500.00,
-            'user_id' => $this->user->id,
         ]);
     }
 
@@ -92,7 +93,7 @@ class MonthlyExpenseTest extends TestCase
 
     public function test_shows_an_expense()
     {
-        $expense = MonthlyExpense::factory()->create(['user_id' => $this->user->id]);
+        $expense = MonthlyExpense::factory()->create();
 
         $response = $this->actingAs($this->user)
             ->getJson("/api/monthly-expenses/{$expense->id}");
@@ -103,16 +104,17 @@ class MonthlyExpenseTest extends TestCase
 
     public function test_prevents_showing_other_users_expenses()
     {
-        $otherExpense = MonthlyExpense::factory()->create();
+        $otherOrg = Organization::factory()->create();
+        $otherExpense = MonthlyExpense::factory()->create(['organization_id' => $otherOrg->id]);
 
         $this->actingAs($this->user)
             ->getJson("/api/monthly-expenses/{$otherExpense->id}")
-            ->assertForbidden();
+            ->assertNotFound();
     }
 
     public function test_updates_an_expense()
     {
-        $expense = MonthlyExpense::factory()->create(['user_id' => $this->user->id]);
+        $expense = MonthlyExpense::factory()->create();
 
         $response = $this->actingAs($this->user)
             ->putJson("/api/monthly-expenses/{$expense->id}", [
@@ -131,7 +133,7 @@ class MonthlyExpenseTest extends TestCase
 
     public function test_deletes_an_expense()
     {
-        $expense = MonthlyExpense::factory()->create(['user_id' => $this->user->id]);
+        $expense = MonthlyExpense::factory()->create();
 
         $this->actingAs($this->user)
             ->deleteJson("/api/monthly-expenses/{$expense->id}")
@@ -143,11 +145,9 @@ class MonthlyExpenseTest extends TestCase
     public function test_filters_by_date_range()
     {
         MonthlyExpense::factory()->create([
-            'user_id' => $this->user->id,
             'expense_date' => '2026-04-01',
         ]);
         MonthlyExpense::factory()->create([
-            'user_id' => $this->user->id,
             'expense_date' => '2026-05-01',
         ]);
 
@@ -161,11 +161,9 @@ class MonthlyExpenseTest extends TestCase
     public function test_filters_by_category()
     {
         MonthlyExpense::factory()->create([
-            'user_id' => $this->user->id,
             'category' => 'Aluguel',
         ]);
         MonthlyExpense::factory()->create([
-            'user_id' => $this->user->id,
             'category' => 'Luz',
         ]);
 
@@ -179,19 +177,16 @@ class MonthlyExpenseTest extends TestCase
     public function test_returns_summary()
     {
         MonthlyExpense::factory()->create([
-            'user_id' => $this->user->id,
             'category' => 'Aluguel',
             'amount' => 1000,
             'expense_date' => '2026-04-01',
         ]);
         MonthlyExpense::factory()->create([
-            'user_id' => $this->user->id,
             'category' => 'Luz',
             'amount' => 200,
             'expense_date' => '2026-04-05',
         ]);
         MonthlyExpense::factory()->create([
-            'user_id' => $this->user->id,
             'category' => 'Aluguel',
             'amount' => 1000,
             'expense_date' => '2026-04-10',

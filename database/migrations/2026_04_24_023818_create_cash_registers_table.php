@@ -10,7 +10,7 @@ return new class extends Migration
     {
         Schema::create('cash_registers', function (Blueprint $table) {
             $table->id();
-            $table->foreignId('user_id')->constrained()->cascadeOnDelete();
+            $table->foreignId('organization_id')->constrained()->cascadeOnDelete();
             $table->foreignId('opened_by')->constrained('users')->restrictOnDelete();
             $table->foreignId('closed_by')->nullable()->constrained('users')->nullOnDelete();
             $table->date('open_date');
@@ -23,8 +23,8 @@ return new class extends Migration
             $table->text('closing_note')->nullable();
             $table->timestamps();
             $table->softDeletes();
-            $table->index(['status']);
-            $table->index(['open_date']);
+            $table->index(['organization_id', 'status']);
+            $table->index(['organization_id', 'open_date']);
         });
     }
 

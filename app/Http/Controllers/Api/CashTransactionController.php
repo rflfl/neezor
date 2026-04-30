@@ -13,8 +13,7 @@ class CashTransactionController extends Controller
 {
     public function index(Request $request)
     {
-        $query = CashTransaction::where('user_id', $request->user()->id)
-            ->orderBy('created_at', 'desc');
+        $query = CashTransaction::orderBy('created_at', 'desc');
 
         if ($request->has('cash_register_id')) {
             $query->where('cash_register_id', $request->cash_register_id);
@@ -47,7 +46,6 @@ class CashTransactionController extends Controller
 
         $transaction = CashTransaction::create([
             ...$validated,
-            'user_id' => $request->user()->id,
             'created_by' => $request->user()->id,
         ]);
 

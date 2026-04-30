@@ -5,6 +5,149 @@
 
 ---
 
+## [0.3.0] — 2025-04-30
+
+### Commit principal
+Sessão de desenvolvimento — implementação de multi-tenancy por organização (organization_id).
+
+### Status do Projeto
+**Fase:** MVP Operacional em Produção (Laravel Cloud)  
+**URL:** https://nezor-main-3kvt0t.free.laravel.cloud  
+**Branch:** `develop` (trabalho atual)  
+**Testes:** 97 passando (231 assertions)
+
+---
+
+### Funcionalidades Implementadas Nesta Versão
+
+#### 1. Multi-tenancy por Organização (v0.3.0)
+| Aspecto | Detalhe |
+|---------|---------|
+| **Problema** | Sistema usava `user_id` para isolar dados, impossibilitando múltiplos usuários no mesmo salão |
+| **Solução** | Todas as tabelas de negócio migradas para `organization_id` com Global Scope automático |
+| **Backend** | `Organization` model, `organization_user` pivot com `role`, `TenantManager`, `TenantMiddleware`, 2 TenantFinders |
+| **Trait** | `BelongsToOrganization` aplica Global Scope + auto-preenche `organization_id` no evento `creating` |
+| **Policies** | Todas as policies verificam `$user->belongsToOrganization($model->organization_id)` |
+| **Testes** | `TestCase::setUp()` cria org padrão e seta tenant; `UserFactory` auto-anexa usuário à org atual |
+
+#### 2. Infraestrutura de Tenant
+| Componente | Função |
+|------------|--------|
+| `TenantManager` | Singleton para armazenar tenant atual da requisição |
+| `SubdomainTenantFinder` | Extrai tenant do subdomain (`salao.nezor.com.br`) |
+| `UserCurrentOrganizationFinder` | Fallback: usa `users.current_organization_id` |
+| `TenantMiddleware` | Aplica tenant na requisição (tenta subdomain → fallback usuário) |
+| `config/multitenancy.php` | Lista de subdomínios reservados (`www`, `admin`, `api`, etc.) |
+
+#### 3. Ajustes no Banco de Dados
+- **8 tabelas de negócio** alteradas: `customers`, `services`, `professionals`, `appointments`, `cash_registers`, `daily_service_entries`, `cash_transactions`, `monthly_expenses`
+- **Coluna removida:** `user_id` (tenant isolation antiga)
+- **Coluna adicionada:** `organization_id` (NOT NULL, foreign key → `organizations`)
+- **Colunas de ação preservadas:** `opened_by`, `closed_by`, `created_by` (user_id que registrou a ação, não tenant)
+
+---
+
+### Arquivos Criados
+
+**Backend (10 arquivos):**
+- `database/migrations/2026_04_24_023815_create_organizations_table.php`
+- `database/migrations/2026_04_24_023815a_create_organization_user_table.php`
+- `database/migrations/2026_04_24_023815b_add_current_organization_to_users_table.php`
+- `app/Models/Organization.php`
+- `app/Models/OrganizationUser.php`
+- `app/Services/TenantManager.php`
+- `app/Multitenancy/SubdomainTenantFinder.php`
+- `app/Multitenancy/UserCurrentOrganizationFinder.php`
+- `app/Multitenancy/TenantFinder.php`
+- `app/Http/Middleware/TenantMiddleware.php`
+- `app/Models/Concerns/BelongsToOrganization.php`
+- `app/Policies/OrganizationPolicy.php`
+- `config/multitenancy.php`
+- `database/factories/OrganizationFactory.php`
+
+### Arquivos Modificados
+
+**Backend:**
+- `app/Models/User.php` — adicionados `organizations()`, `currentOrganization()`, `belongsToOrganization()`, `isAdmin()`, `getCurrentOrganization()`
+- `app/Models/Customer.php` — usa `BelongsToOrganization`
+- `app/Models/Service.php` — usa `BelongsToOrganization`
+- `app/Models/Professional.php` — usa `BelongsToOrganization`
+- `app/Models/Appointment.php` — usa `BelongsToOrganization`
+- `app/Models/CashRegister.php` — usa `BelongsToOrganization`
+- `app/Models/DailyServiceEntry.php` — usa `BelongsToOrganization`
+- `app/Models/CashTransaction.php` — usa `BelongsToOrganization`
+- `app/Models/MonthlyExpense.php` — usa `BelongsToOrganization`
+- `app/Policies/CustomerPolicy.php` — verifica `belongsToOrganization()`
+- `app/Policies/ServicePolicy.php` — verifica `belongsToOrganization()`
+- `app/Policies/ProfessionalPolicy.php` — verifica `belongsToOrganization()`
+- `app/Policies/AppointmentPolicy.php` — verifica `belongsToOrganization()`
+- `app/Policies/CashRegisterPolicy.php` — verifica `belongsToOrganization()`
+- `app/Policies/DailyServiceEntryPolicy.php` — verifica `belongsToOrganization()`
+- `app/Policies/CashTransactionPolicy.php` — verifica `belongsToOrganization()`
+- `app/Policies/MonthlyExpensePolicy.php` — verifica `belongsToOrganization()`
+- `app/Providers/AppServiceProvider.php` — registra `OrganizationPolicy`
+- `app/Http/Controllers/Api/*Controller.php` — removidos filtros manuais por `user_id`
+- `routes/api.php` — rotas envolvidas por `TenantMiddleware`
+- `database/seeders/ProductionSeeder.php` — cria org padrão e vincula admin com role `admin`
+- `tests/TestCase.php` — cria organização padrão e seta tenant no `setUp()`
+- `database/factories/UserFactory.php` — auto-anexa usuário à org atual via `configure()`
+- `database/factories/*Factory.php` — removido `organization_id` explícito (rely on auto-fill)
+
+**Testes:**
+- `tests/Feature/Api/CustomerApiTest.php` — atualizado para `organization_id`
+- `tests/Feature/Api/ServiceApiTest.php` — atualizado para `organization_id`
+- `tests/Feature/Api/CashRegisterApiTest.php` — atualizado para `organization_id`
+- `tests/Feature/Api/DailyEntryApiTest.php` — atualizado para `organization_id`
+- `tests/Feature/Api/AppointmentApiTest.php` — atualizado para `organization_id`
+- `tests/Feature/Api/CashTransactionTest.php` — atualizado para `organization_id`
+- `tests/Feature/Api/MonthlyExpenseTest.php` — atualizado para `organization_id`
+
+---
+
+### API Endpoints (Sem alterações de rota)
+
+Nenhum endpoint novo ou removido. Todos os endpoints existentes agora automaticamente filtram por `organization_id` via Global Scope.
+
+---
+
+### Testes
+
+| Suite | Testes | Status |
+|-------|--------|--------|
+| CashTransactionTest | 14 | ✅ Passando |
+| MonthlyExpenseTest | 12 | ✅ Passando |
+| CustomerApiTest | 10 | ✅ Passando |
+| ServiceApiTest | 9 | ✅ Passando |
+| CashRegisterApiTest | 9 | ✅ Passando |
+| DailyEntryApiTest | 12 | ✅ Passando |
+| AppointmentApiTest | 8 | ✅ Passando |
+| Suites Jetstream | 23 | ✅ Passando |
+| **Total** | **97** | **✅ 231 assertions** |
+
+---
+
+### Decisões Técnicas da Versão 0.3.0
+
+1. **Single DB + `organization_id`**  
+   Hostinger não permite criação programática de bancos de dados. Optou-se por isolamento lógico com `organization_id` em vez de multi-database.
+
+2. **Global Scope em trait (`BelongsToOrganization`)**  
+   Em vez de manualmente adicionar `where('organization_id', ...)` em cada controller, o Global Scope aplica o filtro automaticamente em todas as queries. O evento `creating` auto-preenche o campo, eliminando repetição.
+
+3. **Fresh migration ao invés de migration aditiva**  
+   Como a produção ainda tem poucos dados e permite re-seed, alterou-se as migrations existentes para trocar `user_id` por `organization_id` diretamente. Isso evita migrations complexas de migração de dados.
+
+4. **Política de acesso retorna 404 para outros tenants**  
+   Com o Global Scope, registros de outras organizações são invisíveis. Tentar acessar um registro de outro tenant retorna 404 (não 403), o que é mais seguro pois não revela a existência do registro.
+
+5. **`opened_by`/`closed_by`/`created_by` preservados como `user_id`**  
+   Esses campos indicam QUEM realizou a ação, não qual tenant o registro pertence. Foram mantidos para auditoria.
+
+6. **Testes com TenantManager setado no setUp**  
+   `TestCase::setUp()` cria uma organização e seta como tenant atual. `UserFactory::configure()` auto-anexa usuários criados a essa organização. Isso permite que os testes continuem simples (`User::factory()->create()`) enquanto respeitam o isolamento por tenant.
+
+---
+
 ## [0.2.0] — 2025-04-29
 
 ### Commit principal
@@ -245,7 +388,8 @@ Primeira versão funcional do sistema Nezor com base no Laravel 13 + Vue 3, migr
 - [x] CashTransactions (entradas, saídas, sangrias, suprimentos)
 - [x] MonthlyExpenses (despesas operacionais)
 - [x] Reports com date range e cálculo real de lucro
-- [ ] Deploy das migrations em produção (Laravel Cloud)
+- [x] Multi-tenancy por organização (v0.3.0)
+- [ ] Deploy das migrations v0.3.0 em produção (Laravel Cloud)
 - [ ] Testes manuais pós-deploy no ambiente de produção
 
 ### Médio prazo
@@ -285,4 +429,4 @@ Primeira versão funcional do sistema Nezor com base no Laravel 13 + Vue 3, migr
 
 ---
 
-*Documento atualizado em 29/04/2025.*
+*Documento atualizado em 30/04/2025.*

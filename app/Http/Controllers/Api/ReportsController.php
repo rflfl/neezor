@@ -16,8 +16,6 @@ class ReportsController extends Controller
 {
     public function __invoke(Request $request)
     {
-        $user = $request->user();
-        
         $startDate = $request->input('start_date') 
             ? Carbon::parse($request->input('start_date'))->startOfDay()
             : Carbon::today()->startOfMonth();
@@ -28,8 +26,7 @@ class ReportsController extends Controller
 
         // Daily metrics
         $today = Carbon::today();
-        $dayEntries = DailyServiceEntry::where('user_id', $user->id)
-            ->whereDate('service_date', $today)
+        $dayEntries = DailyServiceEntry::whereDate('service_date', $today)
             ->where('payment_status', 'paid');
 
         $dayRevenue = $dayEntries->sum('gross_amount');
@@ -38,8 +35,7 @@ class ReportsController extends Controller
         $dayCustomers = $dayEntries->distinct('customer_id')->count('customer_id');
 
         // Period metrics (not just month)
-        $periodEntries = DailyServiceEntry::where('user_id', $user->id)
-            ->whereBetween('service_date', [$startDate, $endDate])
+        $periodEntries = DailyServiceEntry::whereBetween('service_date', [$startDate, $endDate])
             ->where('payment_status', 'paid');
 
         $periodRevenue = $periodEntries->sum('gross_amount');
@@ -49,15 +45,13 @@ class ReportsController extends Controller
         $avgTicket = $periodServicesCount > 0 ? $periodRevenue / $periodServicesCount : 0;
 
         // Expenses for the period
-        $periodExpenses = MonthlyExpense::where('user_id', $user->id)
-            ->whereBetween('expense_date', [$startDate, $endDate])
+        $periodExpenses = MonthlyExpense::whereBetween('expense_date', [$startDate, $endDate])
             ->sum('amount');
 
         // Profit calculation
         $periodProfit = $periodRevenue - $periodCommission - $periodExpenses;
 
-        $topServices = DailyServiceEntry::where('user_id', $user->id)
-            ->whereBetween('service_date', [$startDate, $endDate])
+        $topServices = DailyServiceEntry::whereBetween('service_date', [$startDate, $endDate])
             ->where('payment_status', 'paid')
             ->selectRaw('service_id, COUNT(*) as count, SUM(gross_amount) as total')
             ->groupBy('service_id')
@@ -73,8 +67,7 @@ class ReportsController extends Controller
                 ];
             });
 
-        $topProfessionals = DailyServiceEntry::where('user_id', $user->id)
-            ->whereBetween('service_date', [$startDate, $endDate])
+        $topProfessionals = DailyServiceEntry::whereBetween('service_date', [$startDate, $endDate])
             ->selectRaw('professional_id, SUM(professional_amount) as commission, COUNT(*) as services')
             ->groupBy('professional_id')
             ->orderByDesc('commission')
@@ -97,8 +90,7 @@ class ReportsController extends Controller
 
         for ($i = $daysCount - 1; $i >= 0; $i--) {
             $date = $endDate->copy()->subDays($i);
-            $entries = DailyServiceEntry::where('user_id', $user->id)
-                ->whereDate('service_date', $date)
+            $entries = DailyServiceEntry::whereDate('service_date', $date)
                 ->where('payment_status', 'paid');
 
             $chartLabels[] = $date->format('d/m');
@@ -107,8 +99,7 @@ class ReportsController extends Controller
         }
 
         // Expenses breakdown
-        $expensesByCategory = MonthlyExpense::where('user_id', $user->id)
-            ->whereBetween('expense_date', [$startDate, $endDate])
+        $expensesByCategory = MonthlyExpense::whereBetween('expense_date', [$startDate, $endDate])
             ->selectRaw('category, SUM(amount) as total')
             ->groupBy('category')
             ->orderByDesc('total')
@@ -132,8 +123,7 @@ class ReportsController extends Controller
                 'expenses' => $periodExpenses,
                 'profit' => $periodProfit,
             ],
-            'open_cash_register' => CashRegister::where('user_id', $user->id)
-                ->where('status', 'open')
+            'open_cash_register' => CashRegister::where('status', 'open')
                 ->latest('opened_at')
                 ->first(),
             'top_services' => $topServices,
@@ -148,9 +138,9 @@ class ReportsController extends Controller
                 'by_category' => $expensesByCategory,
             ],
             'stats' => [
-                'total_customers' => Customer::where('user_id', $user->id)->count(),
-                'total_professionals' => Professional::where('user_id', $user->id)->where('active', true)->count(),
-                'total_services' => Service::where('user_id', $user->id)->where('active', true)->count(),
+                'total_customers' => Customer::count(),
+                'total_professionals' => Professional::where('active', true)->count(),
+                'total_services' => Service::where('active', true)->count(),
             ],
         ]);
     }

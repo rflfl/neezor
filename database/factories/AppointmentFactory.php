@@ -4,9 +4,9 @@ namespace Database\Factories;
 
 use App\Models\Appointment;
 use App\Models\Customer;
+use App\Models\Organization;
 use App\Models\Professional;
 use App\Models\Service;
-use App\Models\User;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
 class AppointmentFactory extends Factory
@@ -27,7 +27,6 @@ class AppointmentFactory extends Factory
         $endsAt = sprintf('%02d:%s', $hour + intdiv($service->duration_minutes, 60), $minute);
 
         return [
-            'user_id' => User::factory(),
             'customer_id' => Customer::factory(),
             'professional_id' => Professional::factory(),
             'service_id' => $service->id,

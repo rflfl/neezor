@@ -3,6 +3,7 @@
 namespace Database\Factories;
 
 use App\Models\CashRegister;
+use App\Models\Organization;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
@@ -18,7 +19,6 @@ class CashRegisterFactory extends Factory
         $difference = $countedAmount - $expectedAmount;
 
         return [
-            'user_id' => User::factory(),
             'opened_by' => User::factory(),
             'closed_by' => fake()->boolean(70) ? User::factory() : null,
             'open_date' => fake()->dateTimeBetween('-30 days', 'now')->format('Y-m-d'),

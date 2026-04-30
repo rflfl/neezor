@@ -12,16 +12,16 @@ class CustomerPolicy
 
     public function view(User $user, Customer $customer): bool
     {
-        return $user->id === $customer->user_id;
+        return $user->belongsToOrganization($customer->organization_id);
     }
 
     public function update(User $user, Customer $customer): bool
     {
-        return $user->id === $customer->user_id;
+        return $user->belongsToOrganization($customer->organization_id);
     }
 
     public function delete(User $user, Customer $customer): bool
     {
-        return $user->id === $customer->user_id;
+        return $user->belongsToOrganization($customer->organization_id);
     }
 }

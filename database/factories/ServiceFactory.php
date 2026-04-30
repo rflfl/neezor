@@ -3,7 +3,7 @@
 namespace Database\Factories;
 
 use App\Models\Service;
-use App\Models\User;
+use App\Models\Organization;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
 class ServiceFactory extends Factory
@@ -15,7 +15,6 @@ class ServiceFactory extends Factory
         $professionalPercentage = fake()->randomElement([30, 35, 40, 45, 50]);
 
         return [
-            'user_id' => User::factory(),
             'name' => fake()->randomElement([
                 'Corte Feminino', 'Corte Masculino', 'Coloração', 'Mechas',
                 'Escova', 'Hidratação', 'Progressiva', 'Manicure', 'Pedicure',

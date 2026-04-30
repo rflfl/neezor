@@ -10,7 +10,7 @@ class CustomerController extends Controller
 {
     public function index(Request $request)
     {
-        $query = Customer::where('user_id', $request->user()->id)
+        $query = Customer::query()
             ->when($request->search, fn($q) => $q->where('name', 'like', "%{$request->search}%")
                 ->orWhere('phone', 'like', "%{$request->search}%"))
             ->orderBy('name');
@@ -32,9 +32,7 @@ class CustomerController extends Controller
             'notes' => 'nullable|string',
         ]);
 
-        $customer = Customer::create(array_merge($validated, [
-            'user_id' => $request->user()->id,
-        ]));
+        $customer = Customer::create($validated);
 
         return response()->json($customer, 201);
     }

@@ -11,8 +11,7 @@ class CashRegisterController extends Controller
 {
     public function index(Request $request)
     {
-        return CashRegister::where('user_id', $request->user()->id)
-            ->orderBy('open_date', 'desc')
+        return CashRegister::orderBy('open_date', 'desc')
             ->orderBy('open_time', 'desc')
             ->paginate(30);
     }
@@ -23,8 +22,7 @@ class CashRegisterController extends Controller
             'opening_amount' => 'required|numeric|min:0',
         ]);
 
-        $openCashRegister = CashRegister::where('user_id', $request->user()->id)
-            ->where('status', 'open')
+        $openCashRegister = CashRegister::where('status', 'open')
             ->first();
 
         if ($openCashRegister) {
@@ -35,7 +33,6 @@ class CashRegisterController extends Controller
         }
 
         $cashRegister = CashRegister::create([
-            'user_id' => $request->user()->id,
             'opened_by' => $request->user()->id,
             'open_date' => Carbon::today(),
             'open_time' => Carbon::now()->format('H:i:s'),
@@ -98,8 +95,7 @@ class CashRegisterController extends Controller
 
     public function open(Request $request)
     {
-        $cashRegister = CashRegister::where('user_id', $request->user()->id)
-            ->where('status', 'open')
+        $cashRegister = CashRegister::where('status', 'open')
             ->first();
         return $cashRegister 
             ? response()->json($cashRegister)

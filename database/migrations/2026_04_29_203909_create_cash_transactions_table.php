@@ -10,7 +10,7 @@ return new class extends Migration
     {
         Schema::create('cash_transactions', function (Blueprint $table) {
             $table->id();
-            $table->foreignId('user_id')->constrained()->cascadeOnDelete();
+            $table->foreignId('organization_id')->constrained()->cascadeOnDelete();
             $table->foreignId('cash_register_id')->constrained()->cascadeOnDelete();
             $table->foreignId('created_by')->constrained('users')->restrictOnDelete();
             $table->enum('type', ['income', 'expense', 'withdrawal', 'supply']);
@@ -19,8 +19,8 @@ return new class extends Migration
             $table->string('description');
             $table->timestamps();
 
-            $table->index(['user_id', 'type']);
-            $table->index(['user_id', 'cash_register_id']);
+            $table->index(['organization_id', 'type']);
+            $table->index(['organization_id', 'cash_register_id']);
             $table->index(['created_at']);
         });
     }

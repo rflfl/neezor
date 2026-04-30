@@ -12,16 +12,16 @@ class CashRegisterPolicy
 
     public function view(User $user, CashRegister $cashRegister): bool
     {
-        return $user->id === $cashRegister->user_id;
+        return $user->belongsToOrganization($cashRegister->organization_id);
     }
 
     public function update(User $user, CashRegister $cashRegister): bool
     {
-        return $user->id === $cashRegister->user_id;
+        return $user->belongsToOrganization($cashRegister->organization_id);
     }
 
     public function delete(User $user, CashRegister $cashRegister): bool
     {
-        return $user->id === $cashRegister->user_id;
+        return $user->belongsToOrganization($cashRegister->organization_id);
     }
 }

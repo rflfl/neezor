@@ -12,16 +12,16 @@ class AppointmentPolicy
 
     public function view(User $user, Appointment $appointment): bool
     {
-        return $user->id === $appointment->user_id;
+        return $user->belongsToOrganization($appointment->organization_id);
     }
 
     public function update(User $user, Appointment $appointment): bool
     {
-        return $user->id === $appointment->user_id;
+        return $user->belongsToOrganization($appointment->organization_id);
     }
 
     public function delete(User $user, Appointment $appointment): bool
     {
-        return $user->id === $appointment->user_id;
+        return $user->belongsToOrganization($appointment->organization_id);
     }
 }

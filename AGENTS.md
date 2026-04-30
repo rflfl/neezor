@@ -15,7 +15,7 @@
 
 ---
 
-## Status Atual (v0.2.0)
+## Status Atual (v0.3.0)
 
 ### ✅ Funcionalidades Implementadas
 
@@ -29,9 +29,10 @@
 | Profissionais | ✅ | CRUD, percentual padrão de comissão |
 | Lançamentos Diários | ✅ | Registro rápido de atendimentos, cálculo automático de comissão |
 | Caixa | ✅ | Abertura/fechamento, saldo esperado vs. contado |
-| **Transações de Caixa** | ✅ **(novo)** | Entradas, saídas, sangrias, suprimentos |
-| **Despesas Mensais** | ✅ **(novo)** | 12 categorias, cálculo real de lucro |
-| **Relatórios** | ✅ **(novo)** | Filtro por período, lucro = Faturamento - Comissões - Despesas |
+| Transações de Caixa | ✅ | Entradas, saídas, sangrias, suprimentos |
+| Despesas Mensais | ✅ | 12 categorias, cálculo real de lucro |
+| Relatórios | ✅ | Filtro por período, lucro = Faturamento - Comissões - Despesas |
+| **Multi-tenancy** | ✅ **(novo v0.3.0)** | `organization_id` em todas as tabelas, N:N usuários com roles |
 | Configurações | ✅ | Perfil, senha, sessões, exclusão de conta |
 | Suporte | ✅ | Documentação completa em Markdown |
 
@@ -53,8 +54,12 @@ nezor/
 ├── app/
 │   ├── Http/Controllers/Api/    # Controllers da API (RESTful)
 │   ├── Http/Requests/           # Form Requests (validação)
+│   ├── Http/Middleware/         # Middleware (TenantMiddleware)
 │   ├── Models/                  # Models Eloquent
+│   ├── Models/Concerns/         # Traits (BelongsToOrganization)
+│   ├── Multitenancy/            # Tenant finders (Subdomain, UserCurrentOrganization)
 │   ├── Policies/                # Policies de autorização
+│   ├── Services/                # TenantManager (singleton)
 │   └── Providers/               # Service Providers
 ├── database/
 │   ├── factories/               # Factories para testes
@@ -81,10 +86,15 @@ nezor/
 
 ## Convenções Importantes
 
-### Multi-tenancy
-- Todas as tabelas de negócio têm `user_id` (não `organization_id` — decisão de simplificação para MVP)
-- Policies verificam `$user->id === $model->user_id`
-- Controllers filtram por `$request->user()->id`
+### Multi-tenancy (v0.3.0)
+- **Todas as tabelas de negócio têm `organization_id`** (replaced `user_id` em todas as migrations)
+- **Relação N:N:** `users` ↔ `organizations` via `organization_user` com `role` (`admin`, `attendant`)
+- **Global Scope:** trait `BelongsToOrganization` aplica filtro automático por tenant e auto-preenche `organization_id` no `creating`
+- **Tenant resolution:** `TenantMiddleware` → `SubdomainTenantFinder` → fallback `UserCurrentOrganizationFinder`
+- **Singleton:** `TenantManager::setCurrentTenant($organization)` / `getCurrentTenant()`
+- **Policies:** verificam `$user->belongsToOrganization($model->organization_id)`
+- **Controllers:** NÃO filtram manualmente; confiam no Global Scope + Policy
+- **Testes:** `TestCase::setUp()` cria organização padrão e seta tenant; `UserFactory` auto-anexa usuário à org atual
 
 ### Nomenclatura
 - **Controllers:** `PascalCaseController` (`CustomerController.php`)
@@ -96,8 +106,9 @@ nezor/
 ### Testes
 - Framework: PHPUnit
 - Trait: `RefreshDatabase` (SQLite in-memory)
-- Factory: `User::factory()->create()` para usuário de teste
+- Factory: `User::factory()->create()` — usuário é automaticamente anexado à org de teste
 - Padrão: `actingAs($user)->getJson('/api/endpoint')`
+- **97 testes passando, 231 assertions**
 
 ---
 
@@ -152,6 +163,7 @@ GET    /api/reports?start_date=YYYY-MM-DD&end_date=YYYY-MM-DD
 4. **Transações** afetam `expected_amount` do caixa automaticamente
 5. **Fechamento de caixa** é irreversível (lançamentos ficam bloqueados)
 6. **Soft delete** em todas as entidades de negócio
+7. **Multi-tenancy** = registros de outras organizações são invisíveis (404) via Global Scope
 
 ---
 
@@ -192,6 +204,8 @@ npm run dev
 
 Para deploy: push para `main`, Laravel Cloud faz deploy automático.
 
+**Atenção v0.3.0:** deploy requer `migrate:fresh` (migrations alteradas de `user_id` para `organization_id`). Dados de produção precisam ser re-seedados ou migrados manualmente.
+
 ---
 
 ## Documentação do Usuário
@@ -203,7 +217,7 @@ Disponível em `/suporte` (após login) ou em `resources/markdown/support.md`.
 ## Próximos Passos (Roadmap)
 
 ### Curto prazo
-- [ ] Deploy das migrations v0.2.0 em produção
+- [ ] Deploy das migrations v0.3.0 em produção
 - [ ] Testes manuais pós-deploy
 - [ ] Ajustes de UX com base em feedback
 
@@ -223,7 +237,7 @@ Disponível em `/suporte` (após login) ou em `resources/markdown/support.md`.
 
 ## Quando este arquivo foi atualizado?
 
-**Última atualização:** 29/04/2025 (v0.2.0)  
+**Última atualização:** 30/04/2025 (v0.3.0)  
 **Próxima revisão recomendada:** após implementação de novas funcionalidades
 
 ---

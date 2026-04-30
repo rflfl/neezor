@@ -10,7 +10,7 @@ class ProfessionalController extends Controller
 {
     public function index(Request $request)
     {
-        $query = Professional::where('user_id', $request->user()->id)
+        $query = Professional::query()
             ->orderBy('name');
 
         if ($request->active !== null) {
@@ -29,9 +29,7 @@ class ProfessionalController extends Controller
             'default_commission_percentage' => 'nullable|numeric|min:0|max:100',
         ]);
 
-        $professional = Professional::create(array_merge($validated, [
-            'user_id' => $request->user()->id,
-        ]));
+        $professional = Professional::create($validated);
 
         return response()->json($professional, 201);
     }

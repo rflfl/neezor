@@ -4,6 +4,7 @@ namespace Tests\Feature\Api;
 
 use App\Models\CashRegister;
 use App\Models\CashTransaction;
+use App\Models\Organization;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -20,7 +21,6 @@ class CashTransactionTest extends TestCase
         parent::setUp();
         $this->user = User::factory()->create();
         $this->cashRegister = CashRegister::factory()->create([
-            'user_id' => $this->user->id,
             'opened_by' => $this->user->id,
             'status' => 'open',
             'expected_amount' => 0,
@@ -30,10 +30,10 @@ class CashTransactionTest extends TestCase
     public function test_lists_cash_transactions_for_authenticated_user()
     {
         CashTransaction::factory()->count(3)->create([
-            'user_id' => $this->user->id,
             'cash_register_id' => $this->cashRegister->id,
         ]);
-        CashTransaction::factory()->create(); // different user
+        $otherOrg = Organization::factory()->create();
+        CashTransaction::factory()->create(['organization_id' => $otherOrg->id]);
 
         $response = $this->actingAs($this->user)
             ->getJson('/api/cash-transactions');
@@ -66,7 +66,7 @@ class CashTransactionTest extends TestCase
         $this->assertDatabaseHas('cash_transactions', [
             'description' => 'Venda de produto',
             'amount' => 150.00,
-            'user_id' => $this->user->id,
+            'created_by' => $this->user->id,
         ]);
 
         // Verifica se o expected_amount foi atualizado
@@ -169,7 +169,6 @@ class CashTransactionTest extends TestCase
     public function test_shows_a_transaction()
     {
         $transaction = CashTransaction::factory()->create([
-            'user_id' => $this->user->id,
             'cash_register_id' => $this->cashRegister->id,
         ]);
 
@@ -182,17 +181,17 @@ class CashTransactionTest extends TestCase
 
     public function test_prevents_showing_other_users_transactions()
     {
-        $otherTransaction = CashTransaction::factory()->create();
+        $otherOrg = Organization::factory()->create();
+        $otherTransaction = CashTransaction::factory()->create(['organization_id' => $otherOrg->id]);
 
         $this->actingAs($this->user)
             ->getJson("/api/cash-transactions/{$otherTransaction->id}")
-            ->assertForbidden();
+            ->assertNotFound();
     }
 
     public function test_updates_a_transaction()
     {
         $transaction = CashTransaction::factory()->create([
-            'user_id' => $this->user->id,
             'cash_register_id' => $this->cashRegister->id,
             'type' => 'income',
             'amount' => 100.00,
@@ -215,7 +214,6 @@ class CashTransactionTest extends TestCase
     public function test_deletes_a_transaction()
     {
         $transaction = CashTransaction::factory()->create([
-            'user_id' => $this->user->id,
             'cash_register_id' => $this->cashRegister->id,
             'type' => 'income',
             'amount' => 100.00,
@@ -234,12 +232,10 @@ class CashTransactionTest extends TestCase
     public function test_filters_by_type()
     {
         CashTransaction::factory()->create([
-            'user_id' => $this->user->id,
             'cash_register_id' => $this->cashRegister->id,
             'type' => 'income',
         ]);
         CashTransaction::factory()->create([
-            'user_id' => $this->user->id,
             'cash_register_id' => $this->cashRegister->id,
             'type' => 'expense',
         ]);
@@ -254,16 +250,14 @@ class CashTransactionTest extends TestCase
     public function test_filters_by_cash_register_id()
     {
         $otherRegister = CashRegister::factory()->create([
-            'user_id' => $this->user->id,
+            'opened_by' => $this->user->id,
             'status' => 'open',
         ]);
 
         CashTransaction::factory()->create([
-            'user_id' => $this->user->id,
             'cash_register_id' => $this->cashRegister->id,
         ]);
         CashTransaction::factory()->create([
-            'user_id' => $this->user->id,
             'cash_register_id' => $otherRegister->id,
         ]);
 

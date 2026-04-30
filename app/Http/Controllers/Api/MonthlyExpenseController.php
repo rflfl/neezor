@@ -12,8 +12,7 @@ class MonthlyExpenseController extends Controller
 {
     public function index(Request $request)
     {
-        $query = MonthlyExpense::where('user_id', $request->user()->id)
-            ->orderBy('expense_date', 'desc');
+        $query = MonthlyExpense::orderBy('expense_date', 'desc');
 
         if ($request->has('start_date') && $request->has('end_date')) {
             $query->whereBetween('expense_date', [$request->start_date, $request->end_date]);
@@ -28,10 +27,7 @@ class MonthlyExpenseController extends Controller
 
     public function store(StoreMonthlyExpenseRequest $request)
     {
-        $expense = MonthlyExpense::create([
-            ...$request->validated(),
-            'user_id' => $request->user()->id,
-        ]);
+        $expense = MonthlyExpense::create($request->validated());
 
         return response()->json($expense, 201);
     }
@@ -58,7 +54,7 @@ class MonthlyExpenseController extends Controller
 
     public function categories(Request $request)
     {
-        $categories = MonthlyExpense::where('user_id', $request->user()->id)
+        $categories = MonthlyExpense::whereNotNull('category')
             ->distinct()
             ->pluck('category');
 
@@ -70,14 +66,14 @@ class MonthlyExpenseController extends Controller
         $startDate = $request->input('start_date');
         $endDate = $request->input('end_date');
 
-        $query = MonthlyExpense::where('user_id', $request->user()->id);
+        $query = MonthlyExpense::query();
 
         if ($startDate && $endDate) {
             $query->whereBetween('expense_date', [$startDate, $endDate]);
         }
 
         $total = $query->sum('amount');
-        $byCategory = MonthlyExpense::where('user_id', $request->user()->id)
+        $byCategory = MonthlyExpense::query()
             ->when($startDate && $endDate, function ($q) use ($startDate, $endDate) {
                 $q->whereBetween('expense_date', [$startDate, $endDate]);
             })

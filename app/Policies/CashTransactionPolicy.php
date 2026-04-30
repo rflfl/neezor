@@ -12,16 +12,16 @@ class CashTransactionPolicy
 
     public function view(User $user, CashTransaction $cashTransaction): bool
     {
-        return $user->id === $cashTransaction->user_id;
+        return $user->belongsToOrganization($cashTransaction->organization_id);
     }
 
     public function update(User $user, CashTransaction $cashTransaction): bool
     {
-        return $user->id === $cashTransaction->user_id;
+        return $user->belongsToOrganization($cashTransaction->organization_id);
     }
 
     public function delete(User $user, CashTransaction $cashTransaction): bool
     {
-        return $user->id === $cashTransaction->user_id;
+        return $user->belongsToOrganization($cashTransaction->organization_id);
     }
 }

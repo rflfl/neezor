@@ -12,16 +12,16 @@ class MonthlyExpensePolicy
 
     public function view(User $user, MonthlyExpense $monthlyExpense): bool
     {
-        return $user->id === $monthlyExpense->user_id;
+        return $user->belongsToOrganization($monthlyExpense->organization_id);
     }
 
     public function update(User $user, MonthlyExpense $monthlyExpense): bool
     {
-        return $user->id === $monthlyExpense->user_id;
+        return $user->belongsToOrganization($monthlyExpense->organization_id);
     }
 
     public function delete(User $user, MonthlyExpense $monthlyExpense): bool
     {
-        return $user->id === $monthlyExpense->user_id;
+        return $user->belongsToOrganization($monthlyExpense->organization_id);
     }
 }
