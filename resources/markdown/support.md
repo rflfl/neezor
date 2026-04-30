@@ -13,9 +13,10 @@ Bem-vindo à documentação de suporte do **Nezor**, a plataforma de gestão par
 5. [Serviços](#serviços)
 6. [Lançamentos Diários](#lancamentos-diarios)
 7. [Caixa](#caixa)
-8. [Comissões](#comissoes)
-9. [Relatórios](#relatorios)
-10. [Dúvidas Frequentes FAQ](#duvidas-frequentes)
+8. [Transações de Caixa](#transacoes-de-caixa)
+9. [Comissões](#comissoes)
+10. [Relatórios](#relatorios)
+11. [Dúvidas Frequentes FAQ](#duvidas-frequentes)
 
 ---
 
@@ -274,17 +275,36 @@ Durante o dia, os lançamentos de atendimentos pagos alimentam o caixa automatic
 - **PIX**: registrado como receita, mas não entra no saldo físico
 - **Misto**: cada parte é contabilizada na forma correspondente
 
-### Saídas, Sangrias e Suprimentos
+### Transações de Caixa
 
-Além dos recebimentos, você pode registrar manualmente:
+Além dos recebimentos automáticos dos atendimentos, você pode registrar manualmente outras movimentações. No menu **Caixa** (desktop) ou diretamente na página do caixa (mobile), você encontrará as seguintes opções:
 
-| Tipo | Quando usar |
-|------|-------------|
-| **Saída** | Pagamento de despesas do dia (ex: entrega de material, lanche) |
-| **Sangria** | Retirada de dinheiro do caixa para segurança ou depósito |
-| **Suprimento** | Adição de dinheiro ao caixa (ex: troco adicional) |
+| Tipo | Quando usar | Acesso |
+|------|-------------|--------|
+| **Entrada** | Receita extra (ex: venda de produto, pagamento de dívida antiga) | Menu Caixa → Entradas |
+| **Saída** | Pagamento de despesas do dia (ex: entrega de material, lanche) | Menu Caixa → Saídas |
+| **Sangria** | Retirada de dinheiro do caixa para segurança ou depósito | Menu Caixa → Sangrias |
+| **Suprimento** | Adição de dinheiro ao caixa (ex: troco adicional) | Menu Caixa → Suprimentos |
 
-Para registrar, clique em "Nova Transação" no caixa e selecione o tipo.
+#### Como Registrar uma Transação
+
+1. Acesse o tipo desejado (Entrada, Saída, Sangria ou Suprimento)
+2. Clique em "Nova [Tipo]"
+3. Preencha:
+   - **Descrição**: o que está sendo registrado
+   - **Valor**: em reais
+   - **Forma de pagamento**: Dinheiro, PIX, Cartão ou Misto
+4. Salve
+
+> **Importante**: transações só podem ser registradas enquanto o caixa estiver **aberto**. O sistema atualiza o saldo esperado automaticamente.
+
+#### Resumo na Página do Caixa
+
+Na página principal do caixa, você visualiza um resumo consolidado:
+- **Abertura**: fundo inicial
+- **Recebido**: soma de todos os recebimentos + entradas/suprimentos - saídas/sangrias
+- **Total Esperado**: o que deveria ter em caixa
+- **Transações por tipo**: breakdown de entradas, saídas, sangrias e suprimentos
 
 ### Fechar o Caixa
 
@@ -306,6 +326,58 @@ Ao final do expediente:
 - O caixa do dia é **bloqueado** para novas alterações
 - Lançamentos não podem mais ser editados ou excluídos
 - O relatório do dia fica disponível em **Relatórios**
+
+---
+
+## Transações de Caixa
+
+As **Transações de Caixa** permitem registrar movimentações financeiras que não são atendimentos diretos, como vendas de produtos, pagamentos de despesas pontuais, sangrias e suprimentos.
+
+### Tipos de Transação
+
+| Tipo | Descrição | Efeito no Caixa |
+|------|-----------|-----------------|
+| **Entrada** | Receita extra (venda de produto, pagamento de dívida antiga) | Aumenta o saldo esperado |
+| **Saída** | Pagamento de despesa do dia (material, lanche) | Diminui o saldo esperado |
+| **Sangria** | Retirada de dinheiro para segurança ou depósito | Diminui o saldo esperado |
+| **Suprimento** | Adição de dinheiro ao caixa (troco extra) | Aumenta o saldo esperado |
+
+### Como Acessar (Desktop)
+
+No menu lateral, clique em **Caixa** para expandir o submenu:
+- **Visão Geral**: página principal do caixa
+- **Entradas**: lista e cadastro de receitas extras
+- **Saídas**: lista e cadastro de pagamentos pontuais
+- **Sangrias**: lista e cadastro de retiradas
+- **Suprimentos**: lista e cadastro de adições
+
+### Como Acessar (Mobile)
+
+Na página do **Caixa**, quando o caixa estiver aberto, aparecerão 4 botões:
+- **+ Entrada** (verde)
+- **+ Saída** (vermelho)
+- **+ Sangria** (laranja)
+- **+ Suprimento** (azul)
+
+Clique no tipo desejado para ir diretamente à página de cadastro.
+
+### Como Registrar
+
+1. Acesse o tipo de transação desejado
+2. Clique em "Nova [Tipo]"
+3. Preencha:
+   - **Descrição**: ex: "Venda de shampoo", "Compra de luvas"
+   - **Valor**: em reais
+   - **Forma de pagamento**: Dinheiro, PIX, Cartão ou Misto
+4. Salve
+
+> **Atenção**: o caixa precisa estar **aberto** para registrar transações. Se estiver fechado, o botão ficará desabilitado.
+
+### Edição e Exclusão
+
+- Transações podem ser editadas ou excluídas enquanto o caixa estiver aberto
+- Ao editar, o saldo esperado é recalculado automaticamente
+- Ao excluir, o valor é revertido no saldo esperado
 
 ---
 
@@ -357,45 +429,83 @@ Se um atendimento for **cancelado** ou **excluído** antes do fechamento do caix
 
 A área de **Relatórios** oferece visão consolidada dos resultados financeiros do salão.
 
-### Tipos de Relatórios
+### Navegação por Abas
 
-#### Faturamento
+A tela de Relatórios está organizada em duas abas principais:
 
-- **Faturamento bruto do dia**: soma de todos os atendimentos pagos no dia
-- **Faturamento bruto do mês**: soma de todos os atendimentos pagos no mês selecionado
-- Comparativo entre períodos
+1. **Resumo**: visão geral financeira com KPIs, gráficos e rankings
+2. **Despesas**: gestão de despesas operacionais do período
 
-#### Comissões
+### Como Filtrar por Período
 
-- Total de comissões do período
-- Detalhamento por profissional
-- Ranking de profissionais por receita gerada
+No topo da página, selecione:
+- **Data Inicial**: início do período desejado
+- **Data Final**: fim do período desejado
+- Clique em **Filtrar**
 
-#### Despesas Operacionais
+> **Dica**: por padrão, o sistema mostra o mês atual. Você pode analisar qualquer período, como um dia específico, uma semana ou trimestres inteiros.
 
-Você pode registrar despesas do mês diretamente nos relatórios:
-- Aluguel
-- Contas de água, luz, internet
-- Material de consumo
-- Marketing
-- Outras despesas
+### Aba Resumo
 
-#### Lucro Mensal
+#### KPIs Principais
 
-O lucro é calculado automaticamente:
+| Indicador | O que significa |
+|-----------|-----------------|
+| **Faturamento** | Soma de todos os atendimentos pagos no período |
+| **Comissões** | Total que deve ser repassado às profissionais |
+| **Despesas** | Soma das despesas operacionais do período |
+| **Lucro** | `Faturamento - Comissões - Despesas`. O indicador principal de saúde financeira |
 
-```
-Lucro = Faturamento Bruto - Total de Comissões - Despesas Operacionais
-```
+#### Gráficos e Rankings
 
-Esse é o indicador principal de saúde financeira do salão.
+- **Serviços mais realizados**: ranking dos serviços por quantidade e faturamento
+- **Comissões por profissional**: ranking de profissionais por valor de comissão
+- **Gráfico de tendência**: evolução do faturamento ao longo dos últimos 7 dias do período
 
-### Filtros Disponíveis
+#### Estatísticas do Negócio
 
-- **Período**: dia, semana, mês, período customizado
-- **Profissional**: veja os números de uma profissional específica
-- **Serviço**: veja qual serviço gera mais receita
-- **Forma de pagamento**: resumo de dinheiro, cartão e PIX
+- Total de clientes cadastrados
+- Profissionais ativos
+- Serviços ativos no catálogo
+
+### Aba Despesas
+
+Aqui você gerencia todas as despesas operacionais que afetam o lucro do salão.
+
+#### Como Cadastrar uma Despesa
+
+1. Acesse **Relatórios** → aba **Despesas**
+2. Clique em "Nova Despesa"
+3. Preencha:
+   - **Data**: quando a despesa ocorreu
+   - **Categoria**: selecione entre as opções pré-definidas
+   - **Descrição**: detalhe do que foi pago
+   - **Valor**: em reais
+4. Salve
+
+#### Categorias de Despesa
+
+| Categoria | Exemplos |
+|-----------|----------|
+| **Água** | Conta mensal de água |
+| **Luz** | Conta mensal de energia elétrica |
+| **Aluguel** | Aluguel do salão |
+| **Internet** | Plano de internet do estabelecimento |
+| **Produtos** | Compra de produtos para uso nos atendimentos |
+| **Materiais** | Luvas, papel alumínio, toalhas descartáveis |
+| **Salário** | Salário de funcionários fixos |
+| **Pró-labore** | Retirada da proprietária |
+| **Marketing** | Anúncios, impulsionamento, panfletos |
+| **Manutenção** | Consertos de equipamentos, pintura |
+| **Impostos** | DAS, ISS, outros impostos |
+| **Outros** | Despesas que não se encaixam nas categorias acima |
+
+> **Dica**: despesas cadastradas aparecem automaticamente no cálculo do lucro na aba Resumo.
+
+#### Edição e Exclusão
+
+- Despesas podem ser editadas ou excluídas a qualquer momento
+- Ao excluir, a despesa fica em "lixeira" (soft delete) e pode ser recuperada se necessário
 
 ### Resumo por Forma de Pagamento
 
@@ -478,15 +588,41 @@ R: Registre todas as saídas e sangrias imediatamente. Não deixe para registrar
 **P: Posso usar o Nezor no celular?**  
 R: Sim, o sistema é responsivo e funciona em desktop, tablet e smartphone. O foco operacional é em desktop/tablet no balcão, mas todas as funcionalidades estão disponíveis no celular.
 
+### Transações de Caixa
+
+**P: Qual a diferença entre Entrada, Saída, Sangria e Suprimento?**
+R:
+- **Entrada**: receita extra que não vem de atendimentos (ex: venda de produto)
+- **Saída**: pagamento de despesa pontual em dinheiro (ex: compra de material)
+- **Sangria**: retirada de dinheiro do caixa para segurança ou depósito
+- **Suprimento**: adição de dinheiro ao caixa (ex: troco extra)
+
+**P: Por que não consigo registrar uma transação?**
+R: Verifique se o caixa está aberto. Transações só podem ser registradas com caixa aberto.
+
+**P: As transações aparecem nos relatórios?**
+R: Sim. Entradas e suprimentos aumentam o faturamento; saídas e sangrias diminuem o saldo esperado do caixa.
+
+### Relatórios e Despesas
+
+**P: Como vejo o lucro de um período específico?**
+R: Em **Relatórios**, selecione as datas de início e fim desejadas e clique em "Filtrar". O card "Lucro" mostra o resultado exato para aquele período.
+
+**P: O que acontece quando eu cadastro uma despesa?**
+R: A despesa é salva e automaticamente subtraída do lucro na aba Resumo. Ela também aparece na lista da aba Despesas.
+
+**P: Posso editar uma despesa depois de cadastrada?**
+R: Sim. Na aba Despesas, clique no ícone de edição ao lado da despesa. O lucro é recalculado automaticamente.
+
 ### Segurança
 
-**P: Quem pode fechar o caixa?**  
+**P: Quem pode fechar o caixa?**
 R: Apenas usuários com perfil de **proprietária** ou **gerente** podem fechar o caixa. Recepcionistas e profissionais não têm essa permissão.
 
-**P: Quem pode alterar percentuais de comissão?**  
+**P: Quem pode alterar percentuais de comissão?**
 R: Apenas a **proprietária** pode alterar percentuais de serviços já criados.
 
-**P: Meus dados estão seguros?**  
+**P: Meus dados estão seguros?**
 R: Sim. O Nezor usa autenticação via Laravel Jetstream, validação de acesso por organização, proteção de rotas e criptografia de dados sensíveis.
 
 ---

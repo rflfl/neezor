@@ -49,7 +49,7 @@ class CashRegisterController extends Controller
     public function show(CashRegister $cashRegister)
     {
         $this->authorize('view', $cashRegister);
-        return $cashRegister->load(['dailyServiceEntries']);
+        return $cashRegister->load(['dailyServiceEntries', 'cashTransactions']);
     }
 
     public function update(Request $request, CashRegister $cashRegister)

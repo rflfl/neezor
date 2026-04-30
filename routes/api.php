@@ -9,6 +9,9 @@ use App\Http\Controllers\Api\AppointmentController;
 use App\Http\Controllers\Api\CashRegisterController;
 use App\Http\Controllers\Api\DailyServiceEntryController;
 use App\Http\Controllers\Api\DashboardController;
+use App\Http\Controllers\Api\CashTransactionController;
+use App\Http\Controllers\Api\MonthlyExpenseController;
+use App\Http\Controllers\Api\ReportsController;
 
 Route::get('/user', function (Request $request) {
     return $request->user();
@@ -29,4 +32,15 @@ Route::middleware('auth')->group(function () {
     Route::apiResource('appointments', AppointmentController::class);
     Route::apiResource('cash-registers', CashRegisterController::class);
     Route::apiResource('daily-service-entries', DailyServiceEntryController::class);
+
+    // Cash Transactions
+    Route::apiResource('cash-transactions', CashTransactionController::class);
+
+    // Monthly Expenses
+    Route::apiResource('monthly-expenses', MonthlyExpenseController::class);
+    Route::get('/monthly-expenses/categories/list', [MonthlyExpenseController::class, 'categories']);
+    Route::get('/monthly-expenses/summary/totals', [MonthlyExpenseController::class, 'summary']);
+
+    // Reports
+    Route::get('/reports', ReportsController::class);
 });

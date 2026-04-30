@@ -53,4 +53,9 @@ class CashRegister extends Model
     {
         return $this->hasMany(DailyServiceEntry::class);
     }
+
+    public function cashTransactions()
+    {
+        return $this->hasMany(CashTransaction::class);
+    }
 }

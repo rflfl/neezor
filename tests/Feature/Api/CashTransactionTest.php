@@ -1,0 +1,276 @@
+<?php
+
+namespace Tests\Feature\Api;
+
+use App\Models\CashRegister;
+use App\Models\CashTransaction;
+use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\TestCase;
+
+class CashTransactionTest extends TestCase
+{
+    use RefreshDatabase;
+
+    protected User $user;
+    protected CashRegister $cashRegister;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->user = User::factory()->create();
+        $this->cashRegister = CashRegister::factory()->create([
+            'user_id' => $this->user->id,
+            'opened_by' => $this->user->id,
+            'status' => 'open',
+            'expected_amount' => 0,
+        ]);
+    }
+
+    public function test_lists_cash_transactions_for_authenticated_user()
+    {
+        CashTransaction::factory()->count(3)->create([
+            'user_id' => $this->user->id,
+            'cash_register_id' => $this->cashRegister->id,
+        ]);
+        CashTransaction::factory()->create(); // different user
+
+        $response = $this->actingAs($this->user)
+            ->getJson('/api/cash-transactions');
+
+        $response->assertOk()
+            ->assertJsonCount(3, 'data');
+    }
+
+    public function test_requires_authentication()
+    {
+        $this->getJson('/api/cash-transactions')->assertUnauthorized();
+    }
+
+    public function test_creates_an_income_transaction()
+    {
+        $data = [
+            'cash_register_id' => $this->cashRegister->id,
+            'type' => 'income',
+            'payment_method' => 'cash',
+            'amount' => 150.00,
+            'description' => 'Venda de produto',
+        ];
+
+        $response = $this->actingAs($this->user)
+            ->postJson('/api/cash-transactions', $data);
+
+        $response->assertCreated()
+            ->assertJsonFragment(['description' => 'Venda de produto']);
+
+        $this->assertDatabaseHas('cash_transactions', [
+            'description' => 'Venda de produto',
+            'amount' => 150.00,
+            'user_id' => $this->user->id,
+        ]);
+
+        // Verifica se o expected_amount foi atualizado
+        $this->cashRegister->refresh();
+        $this->assertEquals(150.00, $this->cashRegister->expected_amount);
+    }
+
+    public function test_creates_an_expense_transaction()
+    {
+        $this->cashRegister->update(['expected_amount' => 500]);
+
+        $data = [
+            'cash_register_id' => $this->cashRegister->id,
+            'type' => 'expense',
+            'payment_method' => 'cash',
+            'amount' => 50.00,
+            'description' => 'Compra de material',
+        ];
+
+        $response = $this->actingAs($this->user)
+            ->postJson('/api/cash-transactions', $data);
+
+        $response->assertCreated();
+
+        $this->cashRegister->refresh();
+        $this->assertEquals(450.00, $this->cashRegister->expected_amount);
+    }
+
+    public function test_creates_a_withdrawal_transaction()
+    {
+        $this->cashRegister->update(['expected_amount' => 500]);
+
+        $data = [
+            'cash_register_id' => $this->cashRegister->id,
+            'type' => 'withdrawal',
+            'payment_method' => 'cash',
+            'amount' => 100.00,
+            'description' => 'Sangria',
+        ];
+
+        $response = $this->actingAs($this->user)
+            ->postJson('/api/cash-transactions', $data);
+
+        $response->assertCreated();
+
+        $this->cashRegister->refresh();
+        $this->assertEquals(400.00, $this->cashRegister->expected_amount);
+    }
+
+    public function test_prevents_transaction_in_closed_cash_register()
+    {
+        $this->cashRegister->update(['status' => 'closed']);
+
+        $data = [
+            'cash_register_id' => $this->cashRegister->id,
+            'type' => 'income',
+            'amount' => 100.00,
+            'description' => 'Teste',
+        ];
+
+        $response = $this->actingAs($this->user)
+            ->postJson('/api/cash-transactions', $data);
+
+        $response->assertUnprocessable()
+            ->assertJsonValidationErrors(['cash_register_id']);
+    }
+
+    public function test_requires_valid_type()
+    {
+        $data = [
+            'cash_register_id' => $this->cashRegister->id,
+            'type' => 'invalid',
+            'amount' => 100.00,
+            'description' => 'Teste',
+        ];
+
+        $response = $this->actingAs($this->user)
+            ->postJson('/api/cash-transactions', $data);
+
+        $response->assertUnprocessable()
+            ->assertJsonValidationErrors(['type']);
+    }
+
+    public function test_requires_positive_amount()
+    {
+        $data = [
+            'cash_register_id' => $this->cashRegister->id,
+            'type' => 'income',
+            'amount' => 0,
+            'description' => 'Teste',
+        ];
+
+        $response = $this->actingAs($this->user)
+            ->postJson('/api/cash-transactions', $data);
+
+        $response->assertUnprocessable()
+            ->assertJsonValidationErrors(['amount']);
+    }
+
+    public function test_shows_a_transaction()
+    {
+        $transaction = CashTransaction::factory()->create([
+            'user_id' => $this->user->id,
+            'cash_register_id' => $this->cashRegister->id,
+        ]);
+
+        $response = $this->actingAs($this->user)
+            ->getJson("/api/cash-transactions/{$transaction->id}");
+
+        $response->assertOk()
+            ->assertJsonFragment(['description' => $transaction->description]);
+    }
+
+    public function test_prevents_showing_other_users_transactions()
+    {
+        $otherTransaction = CashTransaction::factory()->create();
+
+        $this->actingAs($this->user)
+            ->getJson("/api/cash-transactions/{$otherTransaction->id}")
+            ->assertForbidden();
+    }
+
+    public function test_updates_a_transaction()
+    {
+        $transaction = CashTransaction::factory()->create([
+            'user_id' => $this->user->id,
+            'cash_register_id' => $this->cashRegister->id,
+            'type' => 'income',
+            'amount' => 100.00,
+        ]);
+        $this->cashRegister->update(['expected_amount' => 100]);
+
+        $response = $this->actingAs($this->user)
+            ->putJson("/api/cash-transactions/{$transaction->id}", [
+                'type' => 'income',
+                'amount' => 150.00,
+                'description' => 'Updated',
+            ]);
+
+        $response->assertOk();
+
+        $this->cashRegister->refresh();
+        $this->assertEquals(150.00, $this->cashRegister->expected_amount);
+    }
+
+    public function test_deletes_a_transaction()
+    {
+        $transaction = CashTransaction::factory()->create([
+            'user_id' => $this->user->id,
+            'cash_register_id' => $this->cashRegister->id,
+            'type' => 'income',
+            'amount' => 100.00,
+        ]);
+        $this->cashRegister->update(['expected_amount' => 100]);
+
+        $this->actingAs($this->user)
+            ->deleteJson("/api/cash-transactions/{$transaction->id}")
+            ->assertNoContent();
+
+        $this->assertDatabaseMissing('cash_transactions', ['id' => $transaction->id]);
+        $this->cashRegister->refresh();
+        $this->assertEquals(0, $this->cashRegister->expected_amount);
+    }
+
+    public function test_filters_by_type()
+    {
+        CashTransaction::factory()->create([
+            'user_id' => $this->user->id,
+            'cash_register_id' => $this->cashRegister->id,
+            'type' => 'income',
+        ]);
+        CashTransaction::factory()->create([
+            'user_id' => $this->user->id,
+            'cash_register_id' => $this->cashRegister->id,
+            'type' => 'expense',
+        ]);
+
+        $response = $this->actingAs($this->user)
+            ->getJson('/api/cash-transactions?type=income');
+
+        $response->assertOk();
+        $this->assertCount(1, $response->json('data'));
+    }
+
+    public function test_filters_by_cash_register_id()
+    {
+        $otherRegister = CashRegister::factory()->create([
+            'user_id' => $this->user->id,
+            'status' => 'open',
+        ]);
+
+        CashTransaction::factory()->create([
+            'user_id' => $this->user->id,
+            'cash_register_id' => $this->cashRegister->id,
+        ]);
+        CashTransaction::factory()->create([
+            'user_id' => $this->user->id,
+            'cash_register_id' => $otherRegister->id,
+        ]);
+
+        $response = $this->actingAs($this->user)
+            ->getJson("/api/cash-transactions?cash_register_id={$this->cashRegister->id}");
+
+        $response->assertOk();
+        $this->assertCount(1, $response->json('data'));
+    }
+}

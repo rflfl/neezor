@@ -38,6 +38,10 @@ Route::middleware([
         return Inertia::render('CashRegister');
     })->name('cash-register');
 
+    Route::get('/caixa/transacoes/{type}', function (string $type) {
+        return Inertia::render('CashTransactions', ['type' => $type]);
+    })->whereIn('type', ['entrada', 'saida', 'sangria', 'suprimento'])->name('cash-transactions');
+
     Route::get('/profissionais', function () {
         return Inertia::render('Professionals');
     })->name('professionals');
