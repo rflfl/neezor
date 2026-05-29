@@ -9,8 +9,8 @@
 | 03 | Service package policies | **completed** | low | 02 |
 | 04 | Service package form requests | **completed** | low | 02 |
 | 05 | PackageService business logic | **completed** | medium | 02 |
-| 06 | ServicePackageTemplateController (CRUD) | pending | medium | 04, 05 |
-| 07 | ServicePackagePurchaseController (sell + cash) | pending | high | 04, 05 |
+| 06 | ServicePackageTemplateController (CRUD) | **completed** | medium | 04, 05 |
+| 07 | ServicePackagePurchaseController (sell + cash) | **completed** | high | 04, 05 |
 | 08 | API routes for service packages | pending | low | 06, 07 |
 | 09 | Extend CustomerController with package ledger | pending | low | 02 |
 | 10 | Extend AppointmentController with package suggestion | pending | medium | 05, 08 |
