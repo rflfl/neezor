@@ -7,7 +7,7 @@
 | 01 | Database migration for service package tables | **completed** | medium | — |
 | 02 | Service package models and factories | **completed** | medium | 01 |
 | 03 | Service package policies | **completed** | low | 02 |
-| 04 | Service package form requests | pending | low | 02 |
+| 04 | Service package form requests | **completed** | low | 02 |
 | 05 | PackageService business logic | pending | medium | 02 |
 | 06 | ServicePackageTemplateController (CRUD) | pending | medium | 04, 05 |
 | 07 | ServicePackagePurchaseController (sell + cash) | pending | high | 04, 05 |
