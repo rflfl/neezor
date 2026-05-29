@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\DailyServiceEntry;
 use App\Models\CashRegister;
 use App\Models\Service;
+use App\Services\PackageService;
 use Illuminate\Http\Request;
 use Carbon\Carbon;
 
@@ -76,7 +77,22 @@ class DailyServiceEntryController extends Controller
             $cashRegister->save();
         }
 
-        return response()->json($entry->load(['customer', 'professional', 'service']), 201);
+        $customer = $entry->customer;
+        $purchase = PackageService::getActivePurchaseForCustomer($customer);
+
+        $packageSuggestion = null;
+        if ($purchase !== null && $purchase->template !== null) {
+            $packageSuggestion = [
+                'purchase_id' => $purchase->id,
+                'template_name' => $purchase->template->name,
+                'sessions_remaining' => $purchase->sessions_remaining,
+            ];
+        }
+
+        $entry->load(['customer', 'professional', 'service']);
+        $entry->package_suggestion = $packageSuggestion;
+
+        return response()->json($entry, 201);
     }
 
     public function show(DailyServiceEntry $dailyServiceEntry)
