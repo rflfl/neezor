@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\Appointment;
 use App\Models\Service;
+use App\Services\PackageService;
 use Illuminate\Http\Request;
 use Carbon\Carbon;
 
@@ -65,7 +66,22 @@ class AppointmentController extends Controller
             'status' => 'scheduled',
         ]));
 
-        return response()->json($appointment->load(['customer', 'professional', 'service']), 201);
+        $customer = $appointment->customer;
+        $purchase = PackageService::getActivePurchaseForCustomer($customer);
+
+        $packageSuggestion = null;
+        if ($purchase !== null && $purchase->template !== null) {
+            $packageSuggestion = [
+                'purchase_id' => $purchase->id,
+                'template_name' => $purchase->template->name,
+                'sessions_remaining' => $purchase->sessions_remaining,
+            ];
+        }
+
+        $appointment->load(['customer', 'professional', 'service']);
+        $appointment->package_suggestion = $packageSuggestion;
+
+        return response()->json($appointment, 201);
     }
 
     public function show(Appointment $appointment)

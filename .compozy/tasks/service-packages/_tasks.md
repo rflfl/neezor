@@ -12,9 +12,9 @@
 | 06 | ServicePackageTemplateController (CRUD) | **completed** | medium | 04, 05 |
 | 07 | ServicePackagePurchaseController (sell + cash) | **completed** | high | 04, 05 |
 | 08 | API routes for service packages | **completed** | low | 06, 07 |
-| 09 | Extend CustomerController with package ledger | pending | low | 02 |
-| 10 | Extend AppointmentController with package suggestion | pending | medium | 05, 08 |
-| 11 | Extend DailyServiceEntryController with package suggestion | pending | medium | 05, 08 |
+| 09 | Extend CustomerController with package ledger | **completed** | low | 02 |
+| 10 | Extend AppointmentController with package suggestion | **completed** | medium | 05, 08 |
+| 11 | Extend DailyServiceEntryController with Package Suggestion | **completed** | medium | 05, 08 |
 | 12 | UsePackageSessionController | pending | medium | 05, 08 |
 | 13 | Packages.vue admin page | pending | high | 06, 07, 08 |
 | 14 | Extend Customer.vue with package ledger section | pending | medium | 09 |

@@ -25,6 +25,8 @@ class Appointment extends Model
         'professional_amount',
         'salon_amount',
         'notes',
+        'package_purchase_id',
+        'package_session_used',
     ];
 
     protected $casts = [
