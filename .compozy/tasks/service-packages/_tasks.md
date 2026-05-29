@@ -15,7 +15,7 @@
 | 09 | Extend CustomerController with package ledger | **completed** | low | 02 |
 | 10 | Extend AppointmentController with package suggestion | **completed** | medium | 05, 08 |
 | 11 | Extend DailyServiceEntryController with Package Suggestion | **completed** | medium | 05, 08 |
-| 12 | UsePackageSessionController | pending | medium | 05, 08 |
+| 12 | UsePackageSessionController | **completed** | medium | 05, 08 |
 | 13 | Packages.vue admin page | **completed** | high | 06, 07, 08 |
 | 14 | Extend Customer.vue with package ledger section | **completed** | medium | 09 |
 | 15 | Feature tests for service packages | **completed** | high | 06, 07, 10, 11, 12 |
