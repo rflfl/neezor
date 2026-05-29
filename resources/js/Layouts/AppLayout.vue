@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref } from 'vue';
 import { Head, Link, router } from '@inertiajs/vue3';
-import { PhHouse, PhCalendar, PhUsers, PhScissors, PhWallet, PhChartLine, PhGear, PhSignOut, PhList, PhX, PhBell, PhClipboardText, PhUserCircle, PhQuestion, PhArrowUp, PhArrowDown, PhMinus, PhPlus, PhCaretDown } from '@phosphor-icons/vue';
+import { PhHouse, PhCalendar, PhUsers, PhScissors, PhWallet, PhChartLine, PhGear, PhSignOut, PhList, PhX, PhBell, PhClipboardText, PhUserCircle, PhQuestion, PhArrowUp, PhArrowDown, PhMinus, PhPlus, PhCaretDown, PhPackage } from '@phosphor-icons/vue';
 
 defineProps({
   title: String,
@@ -17,6 +17,7 @@ const navigation = [
   { name: 'Clientes', href: '/clientes', icon: PhUsers },
   { name: 'Profissionais', href: '/profissionais', icon: PhUserCircle },
   { name: 'Serviços', href: '/servicos', icon: PhScissors },
+  { name: 'Pacotes', href: '/pacotes', icon: PhPackage },
   { name: 'Relatórios', href: '/relatorios', icon: PhChartLine },
   { name: 'Suporte', href: '/suporte', icon: PhQuestion },
 ];

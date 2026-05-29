@@ -54,6 +54,10 @@ Route::middleware([
         return Inertia::render('Reports');
     })->name('reports');
 
+    Route::get('/pacotes', function () {
+        return Inertia::render('Packages');
+    })->name('packages');
+
     Route::get('/suporte', \App\Http\Controllers\SupportController::class)->name('support');
 
     Route::get('/settings', function () {
