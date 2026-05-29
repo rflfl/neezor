@@ -34,4 +34,9 @@ class Customer extends Model
     {
         return $this->hasMany(DailyServiceEntry::class);
     }
+
+    public function servicePackagePurchases()
+    {
+        return $this->hasMany(ServicePackagePurchase::class);
+    }
 }

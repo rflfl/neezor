@@ -11,7 +11,7 @@
 | 05 | PackageService business logic | **completed** | medium | 02 |
 | 06 | ServicePackageTemplateController (CRUD) | **completed** | medium | 04, 05 |
 | 07 | ServicePackagePurchaseController (sell + cash) | **completed** | high | 04, 05 |
-| 08 | API routes for service packages | pending | low | 06, 07 |
+| 08 | API routes for service packages | **completed** | low | 06, 07 |
 | 09 | Extend CustomerController with package ledger | pending | low | 02 |
 | 10 | Extend AppointmentController with package suggestion | pending | medium | 05, 08 |
 | 11 | Extend DailyServiceEntryController with package suggestion | pending | medium | 05, 08 |

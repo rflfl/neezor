@@ -3,11 +3,14 @@
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\Api\CustomerController;
+use App\Http\Controllers\Api\UsePackageSessionController;
 use App\Http\Controllers\Api\ServiceController;
 use App\Http\Controllers\Api\ProfessionalController;
 use App\Http\Controllers\Api\AppointmentController;
 use App\Http\Controllers\Api\CashRegisterController;
 use App\Http\Controllers\Api\DailyServiceEntryController;
+use App\Http\Controllers\Api\ServicePackagePurchaseController;
+use App\Http\Controllers\Api\ServicePackageTemplateController;
 use App\Http\Controllers\Api\DashboardController;
 use App\Http\Controllers\Api\CashTransactionController;
 use App\Http\Controllers\Api\MonthlyExpenseController;
@@ -27,6 +30,10 @@ Route::middleware(['auth', \App\Http\Middleware\TenantMiddleware::class, 'thrott
         ->defaults('today', true);
 
     Route::apiResource('customers', CustomerController::class);
+
+    Route::get('/customers/{customer}/packages', [CustomerController::class, 'packages']);
+    Route::post('/customers/{customer}/use-package', [UsePackageSessionController::class, 'use']);
+
     Route::apiResource('services', ServiceController::class);
     Route::apiResource('professionals', ProfessionalController::class);
     Route::apiResource('appointments', AppointmentController::class);
@@ -43,4 +50,10 @@ Route::middleware(['auth', \App\Http\Middleware\TenantMiddleware::class, 'thrott
 
     // Reports
     Route::get('/reports', ReportsController::class);
+
+    // Service Package Templates
+    Route::apiResource('service-package-templates', ServicePackageTemplateController::class);
+
+    // Service Package Purchases
+    Route::apiResource('service-package-purchases', ServicePackagePurchaseController::class);
 });
