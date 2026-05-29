@@ -32,7 +32,7 @@ class PackageService
     public static function useSession(ServicePackagePurchase $purchase, ?int $appointmentId = null, ?int $dailyEntryId = null): ServicePackageUsage
     {
         return DB::transaction(function () use ($purchase, $appointmentId, $dailyEntryId) {
-            $purchase->refresh();
+            $purchase = ServicePackagePurchase::lockForUpdate()->find($purchase->id);
 
             if ($purchase->sessions_remaining <= 0) {
                 throw new \RuntimeException('Nenhuma sessão disponível neste pacote.');

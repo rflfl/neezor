@@ -6,7 +6,9 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\StoreServicePackagePurchaseRequest;
 use App\Models\CashRegister;
 use App\Models\CashTransaction;
+use App\Models\Customer;
 use App\Models\ServicePackagePurchase;
+use App\Models\ServicePackageTemplate;
 use App\Services\PackageService;
 use Illuminate\Http\Request;
 
@@ -35,8 +37,8 @@ class ServicePackagePurchaseController extends Controller
             ], 422);
         }
 
-        $customer = \App\Models\Customer::findOrFail($validated['customer_id']);
-        $template = \App\Models\ServicePackageTemplate::findOrFail($validated['package_template_id']);
+        $customer = Customer::findOrFail($validated['customer_id']);
+        $template = ServicePackageTemplate::findOrFail($validated['package_template_id']);
 
         $purchase = PackageService::sellPackage($customer, $template);
 
@@ -49,8 +51,7 @@ class ServicePackagePurchaseController extends Controller
             'description' => "Venda de pacote: {$template->name}",
         ]);
 
-        $openCashRegister->expected_amount += $template->price;
-        $openCashRegister->save();
+        $openCashRegister->increment('expected_amount', $template->price);
 
         return response()->json($purchase->load(['customer', 'template']), 201);
     }

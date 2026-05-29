@@ -13,7 +13,7 @@ class ServicePackageTemplateController extends Controller
     public function index(Request $request)
     {
         $templates = ServicePackageTemplate::query()
-            ->where('is_active', true)
+            ->when($request->boolean('active_only', true), fn($q) => $q->where('is_active', true))
             ->orderBy('name')
             ->paginate(20);
 

@@ -18,16 +18,25 @@ class ServicePackageTemplatePolicy
 
     public function view(User $user, ServicePackageTemplate $template): bool
     {
+        if (!$template->organization_id) {
+            return false;
+        }
         return $user->belongsToOrganization($template->organization_id);
     }
 
     public function update(User $user, ServicePackageTemplate $template): bool
     {
-        return $user->belongsToOrganization($template->organization_id);
+        $tenantId = \App\Services\TenantManager::getTenantId();
+        return $tenantId
+            && $user->isAdmin($tenantId)
+            && $template->organization_id === $tenantId;
     }
 
     public function delete(User $user, ServicePackageTemplate $template): bool
     {
-        return $user->belongsToOrganization($template->organization_id);
+        $tenantId = \App\Services\TenantManager::getTenantId();
+        return $tenantId
+            && $user->isAdmin($tenantId)
+            && $template->organization_id === $tenantId;
     }
 }

@@ -28,6 +28,7 @@ class PackageComponentTest extends TestCase
         $this->actingAs($this->user);
         $this->customer = Customer::factory()->create();
         $this->template = ServicePackageTemplate::factory()->create([
+            'name' => 'Pacote Manicure',
             'is_active' => true,
             'sessions_quantity' => 4,
             'price' => 120.00,
