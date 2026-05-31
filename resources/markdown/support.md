@@ -1,6 +1,6 @@
-# Central de Suporte — Nezor
+# Central de Suporte — Neezor
 
-Bem-vindo à documentação de suporte do **Nezor**, a plataforma de gestão para salão de beleza. Aqui você encontra o passo a passo completo de todas as funcionalidades do sistema.
+Bem-vindo à documentação de suporte do **Neezor**, a plataforma de gestão para salão de beleza. Aqui você encontra o passo a passo completo de todas as funcionalidades do sistema.
 
 ---
 
@@ -22,7 +22,7 @@ Bem-vindo à documentação de suporte do **Nezor**, a plataforma de gestão par
 
 ## Primeiros Passos
 
-Antes de começar a operar o salão no Nezor, é necessário realizar a configuração inicial. Siga o checklist abaixo na ordem indicada.
+Antes de começar a operar o salão no Neezor, é necessário realizar a configuração inicial. Siga o checklist abaixo na ordem indicada.
 
 ### Checklist de Configuração Inicial
 
@@ -383,7 +383,7 @@ Clique no tipo desejado para ir diretamente à página de cadastro.
 
 ## Comissões
 
-O cálculo de **Comissões** é automático e é parte central do Nezor. Ele garante transparência sobre quanto cada profissional deve receber e quanto fica para o salão.
+O cálculo de **Comissões** é automático e é parte central do Neezor. Ele garante transparência sobre quanto cada profissional deve receber e quanto fica para o salão.
 
 ### Como Funciona
 
@@ -585,7 +585,7 @@ R: Use a visualização diária quando possível. A visualização mensal carreg
 **P: Como evitar erros no fechamento de caixa?**  
 R: Registre todas as saídas e sangrias imediatamente. Não deixe para registrar no final do dia.
 
-**P: Posso usar o Nezor no celular?**  
+**P: Posso usar o Neezor no celular?**
 R: Sim, o sistema é responsivo e funciona em desktop, tablet e smartphone. O foco operacional é em desktop/tablet no balcão, mas todas as funcionalidades estão disponíveis no celular.
 
 ### Transações de Caixa
@@ -623,10 +623,10 @@ R: Apenas usuários com perfil de **proprietária** ou **gerente** podem fechar 
 R: Apenas a **proprietária** pode alterar percentuais de serviços já criados.
 
 **P: Meus dados estão seguros?**
-R: Sim. O Nezor usa autenticação via Laravel Jetstream, validação de acesso por organização, proteção de rotas e criptografia de dados sensíveis.
+R: Sim. O Neezor usa autenticação via Laravel Jetstream, validação de acesso por organização, proteção de rotas e criptografia de dados sensíveis.
 
 ---
 
 ## Precisa de mais ajuda?
 
-Se não encontrou a resposta para sua dúvida aqui, entre em contato com o suporte técnico pelo e-mail **suporte@nezor.com.br** ou fale com a responsável pela gestão do sistema no seu salão.
+Se não encontrou a resposta para sua dúvida aqui, entre em contato com o suporte técnico pelo e-mail **suporte@neezor.com.br** ou fale com a responsável pela gestão do sistema no seu salão.

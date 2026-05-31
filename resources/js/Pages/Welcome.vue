@@ -129,7 +129,7 @@ const steps = [
 const jsonLd = computed(() => ({
   '@context': 'https://schema.org',
   '@type': 'SoftwareApplication',
-  'name': 'Nezor',
+  'name': 'Neezor',
   'applicationCategory': 'BusinessApplication',
   'description': 'Nezor é o sistema completo para gestão de salão de beleza. Controle agenda, clientes, caixa, comissões e lucro mensal em uma plataforma simples e moderna.',
   'operatingSystem': 'Web',

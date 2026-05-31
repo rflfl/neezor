@@ -5,7 +5,7 @@ return [
 
     'allowed_methods' => ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
 
-    'allowed_origins' => [env('FRONTEND_URL', 'https://nezor.laravel.cloud')],
+    'allowed_origins' => [env('FRONTEND_URL', 'http://localhost:8000')],
 
     'allowed_origins_patterns' => [],
 

@@ -11,6 +11,6 @@ import { Link } from '@inertiajs/vue3';
         </g>
       </svg>
     </div>
-    <span class="text-xl font-bold tracking-tight text-text dark:text-white">Nezor</span>
+    <span class="text-xl font-bold tracking-tight text-text dark:text-white">Neezor</span>
   </Link>
 </template>

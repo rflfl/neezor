@@ -23,7 +23,7 @@ class DatabaseSeeder extends Seeder
         // Criar usuario demo
         $owner = User::factory()->create([
             'name' => 'Proprietaria Demo',
-            'email' => 'owner@nezor.com',
+            'email' => 'owner@neezor.com',
             'password' => Hash::make('password'),
         ]);
 
@@ -46,7 +46,7 @@ class DatabaseSeeder extends Seeder
         // Definir tenant atual para que factories preencham organization_id
         TenantManager::setCurrentTenant($organization);
 
-        $this->command->info('Usuario criado: owner@nezor.com / password');
+        $this->command->info('Usuario criado: owner@neezor.com / password');
 
         // Criar clientes
         $customers = Customer::factory()->count(15)->create();
@@ -179,7 +179,7 @@ class DatabaseSeeder extends Seeder
         $this->command->info('========================================');
         $this->command->info('  SEED CONCLUIDO COM SUCESSO!');
         $this->command->info('========================================');
-        $this->command->info('Login: owner@nezor.com');
+        $this->command->info('Login: owner@neezor.com');
         $this->command->info('Senha: password');
         $this->command->info('========================================');
     }

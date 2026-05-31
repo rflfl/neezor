@@ -1,6 +1,6 @@
 # AGENTS.md — Contexto para Agentes de IA
 
-> Contexto rápido sobre o projeto Nezor (SaaS gestão para salão de beleza).
+> Contexto rápido sobre o projeto Neezor (SaaS gestão para salão de beleza).
 > Leia também: `docs/technical/CHANGELOG.md` para histórico arquitetural detalhado.
 
 ---
@@ -9,7 +9,6 @@
 
 - **Stack:** Laravel 13 + Vue 3 + Inertia + Tailwind CSS + SQLite (dev/test) / MySQL (prod)
 - **Auth:** Laravel Jetstream + Sanctum
-- **Deploy:** Laravel Cloud (https://nezor-main-3kvt0t.free.laravel.cloud)
 - **Branch ativa:** `develop`
 
 ```bash

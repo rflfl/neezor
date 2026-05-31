@@ -2,7 +2,7 @@
 
 ## Executive Summary
 
-This specification covers the implementation of the Service Packages module for the Nezor salon management SaaS. The module allows admins to define package templates (N sessions at a fixed price), sell them to clients, and track session usage with automatic suggestions during scheduling.
+This specification covers the implementation of the Service Packages module for the Neezor salon management SaaS. The module allows admins to define package templates (N sessions at a fixed price), sell them to clients, and track session usage with automatic suggestions during scheduling.
 
 **Primary trade-off:** Two-table model (templates + purchases) + history table trades implementation complexity for clear separation between "package definition" and "client purchase instance" — ensuring that editing a template does not corrupt historical purchase data.
 
