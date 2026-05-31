@@ -11,17 +11,13 @@ trait BelongsToOrganization
 {
     protected static function bootBelongsToOrganization(): void
     {
-        // Global Scope: filtra automaticamente pelo tenant atual
         static::addGlobalScope('organization', function (Builder $builder) {
-            if (TenantManager::hasTenant()) {
-                $builder->where(
-                    $builder->getModel()->getTable() . '.organization_id',
-                    TenantManager::getTenantId()
-                );
+            $tenantId = TenantManager::getTenantId();
+            if ($tenantId) {
+                $builder->where($builder->getModel()->getTable() . '.organization_id', $tenantId);
             }
         });
 
-        // Auto-preenche organization_id ao criar
         static::creating(function ($model) {
             if (empty($model->organization_id) && TenantManager::hasTenant()) {
                 $model->organization_id = TenantManager::getTenantId();
