@@ -20,43 +20,43 @@ function toggleFaq(index: number) {
 
 const faqItems = [
   {
-    question: 'O Nezor é gratuito?',
-    answer: 'Sim! Você pode usar o Nezor gratuitamente para testar todas as funcionalidades. Para salões com volume maior de atendimentos, oferecemos planos acessíveis com recursos avançados.',
+    question: 'Quanto tempo leva para começar?',
+    answer: 'Menos de 2 minutos. Cadastre seus serviços e profissionais, e você já pode usar a agenda. Não precisa instalar nada, nem fazer treinamento. A interface é tão intuitiva que qualquer pessoa do seu salão aprende rapidinho.',
   },
   {
-    question: 'Preciso instalar algum programa?',
-    answer: 'Não. O Nezor funciona 100% online pelo navegador. Basta acessar pelo computador, tablet ou celular. Seus dados ficam seguros na nuvem.',
+    question: 'Preciso pagar para testar?',
+    answer: 'Não. Oferecemos 14 dias grátis com acesso completo a todas as funcionalidades. Você só começa a pagar se gostar — e pode cancelar quando quiser, sem burocracia.',
   },
   {
-    question: 'Como funciona o cálculo de comissões?',
-    answer: 'Você cadastra cada serviço com o percentual da profissional. O Nezor calcula automaticamente o valor da comissão e o que fica para o salão em cada atendimento, sem planilhas.',
+    question: 'O Nezor calcula as comissões automaticamente?',
+    answer: 'Sim! Você cadastra o percentual de cada profissional por serviço, e o sistema calcula exatamente quanto cada uma ganhou. Você sabe quanto entra de lucro líquido sem precisar de calculadora.',
   },
   {
-    question: 'Posso usar no celular?',
-    answer: 'Sim. O Nezor é totalmente responsivo e funciona perfeitamente no celular, tablet ou computador. Ideal para consultar a agenda e lançar atendimentos de qualquer lugar.',
+    question: 'Funciona no celular?',
+    answer: 'Perfeito no celular. Suas profissionais podem ver a agenda pelo tablet ou celular sem instalar app. Você controla o caixa de onde estiver.',
   },
   {
     question: 'Meus dados estão seguros?',
-    answer: 'Com certeza. Utilizamos criptografia SSL, backup automático diário e seguimos as melhores práticas de segurança da indústria. Seus dados e os de suas clientes estão protegidos.',
+    answer: 'Blindados. Criptografia SSL, backup diário, e infraestrutura na AWS. Seus dados e os das suas clientes nunca são compartilhados. LGPD compliant.',
   },
 ];
 
 // Testimonials
 const testimonials = [
   {
-    name: 'Carla Mendes',
-    role: 'Proprietária, Studio Carla',
-    text: 'Depois que comecei a usar o Nezor, descobri que estava perdendo dinheiro com erros de comissão. Em um mês já vi diferença no lucro.',
+    name: 'Marina Santos',
+    role: 'Dono, Espaço Beleza Plus',
+    text: 'Passei anos calculando comissão na mão e sempre errava. Agora tenho 15 profissionais e o Nezor nunca falha. Minha contadora elogiou a organização.',
   },
   {
-    name: 'Fernanda Lopes',
-    role: 'Gerente, Espaço Beleza',
-    text: 'A agenda é super intuitiva. Minhas profissionais conseguem ver seus horários no celular e eu controlo tudo do balcão.',
+    name: 'Patricia Lima',
+    role: 'Gestora, Studio Patricia',
+    text: 'Economizo pelo menos 1 hora por dia no fechamento. Uso o celular para lançar tudo durante o expediente e no final o sistema já me mostra o resumo.',
   },
   {
-    name: 'Juliana Costa',
-    role: 'Proprietária, JC Hair',
-    text: 'O fechamento de caixa que antes levava 30 minutos, agora faço em 5. O sistema calcula tudo sozinho. Indico para todas as amigas do ramo.',
+    name: 'Renata Oliveira',
+    role: 'Dono, Beleza em Foco',
+    text: 'Meu faturamento aumentou 23% desde que comecei a usar. Não por mágica — é que finalmente conseguia enxergar os dados e tomar decisão real.',
   },
 ];
 
@@ -65,42 +65,42 @@ const features = [
   {
     icon: PhCalendarCheck,
     title: 'Agenda Inteligente',
-    description: 'Organize atendimentos por dia, profissional e serviço. Visualização mensal, semanal e diária com um clique.',
+    description: 'Visualize por dia, profissional ou serviço. Encaixe clientes no instante. Sem confusão nem agendamentos conflitantes.',
     color: 'text-rose-400',
     bg: 'bg-rose-500/10',
   },
   {
     icon: PhUsers,
-    title: 'Cadastro de Clientes',
-    description: 'Mantenha o histórico completo de cada cliente, contato e preferências. Busca rápida por nome ou telefone.',
+    title: 'Clientes em Foco',
+    description: 'Histórico completo: últimos serviços, preferências, aniversário. Dados organizados para você oferecer um atendimento cada vez melhor.',
     color: 'text-fuchsia-400',
     bg: 'bg-fuchsia-500/10',
   },
   {
-    icon: PhScissors,
-    title: 'Catálogo de Serviços',
-    description: 'Cadastre serviços com valores, duração e percentual de comissão. Controle o que cada profissional recebe.',
+    icon: PhCoins,
+    title: 'Comissões Corretas',
+    description: 'Cadastre o percentual por profissional e pronto. O Nezor calcula quanto cada uma ganhou — sem erro, sem planilha, sem discussão.',
     color: 'text-amber-400',
     bg: 'bg-amber-500/10',
   },
   {
-    icon: PhCoins,
-    title: 'Caixa Diário',
-    description: 'Abra e feche o caixa com controle de entradas, saídas e sangrias. Saiba exatamente o saldo do dia.',
-    color: 'text-emerald-400',
-    bg: 'bg-emerald-500/10',
-  },
-  {
     icon: PhChartLineUp,
-    title: 'Relatórios Financeiros',
-    description: 'Acompanhe faturamento, comissões e lucro mensal em tempo real. Tome decisões baseadas em dados.',
+    title: 'Lucro Real',
+    description: 'Quanto entrou, quanto pagou de comissão, quanto ficou pro salão. Relatórios mensais que mostram se você está crescendo ou só fazendo volume.',
     color: 'text-sky-400',
     bg: 'bg-sky-500/10',
   },
   {
+    icon: PhScissors,
+    title: 'Serviços e Preços',
+    description: 'Catálogo completo com valores, duração e comissão. Atualize preços em um clique. Suas profissionais sempre sabem quanto cobrar.',
+    color: 'text-emerald-400',
+    bg: 'bg-emerald-500/10',
+  },
+  {
     icon: PhSparkle,
     title: 'Lançamento Rápido',
-    description: 'Registre atendimentos em segundos. Encaixes, agendamentos e atendimentos sem marcação prévia.',
+    description: 'Registre atendimentos em 3 segundos. Ideal para salões movimentados onde cada minuto conta. Sem complicação.',
     color: 'text-violet-400',
     bg: 'bg-violet-500/10',
   },
@@ -110,18 +110,18 @@ const features = [
 const steps = [
   {
     number: '01',
-    title: 'Cadastre seu salão',
-    description: 'Crie sua conta em menos de 2 minutos. Cadastre seus serviços, profissionais e configure as regras de comissão.',
+    title: 'Cadastre em 2 minutos',
+    description: 'Crie sua conta, adicione seus serviços e profissionais. Não precisa de treinamento — a interface é intuitive.',
   },
   {
     number: '02',
-    title: 'Organize a agenda',
-    description: 'Adicione clientes e comece a preencher a agenda com atendimentos. Tudo visível por dia e por profissional.',
+    title: 'Use no dia a dia',
+    description: 'Lance atendimentos, abra e feche o caixa, acompanhe a agenda. Tudo no seu ritmo, sem pressão.',
   },
   {
     number: '03',
-    title: 'Acompanhe o resultado',
-    description: 'Veja em tempo real quanto entrou, quanto pagar de comissão e qual o lucro do seu salão. Sem planilhas.',
+    title: 'Veja seu lucro crescer',
+    description: 'Sem planilhas, sem erro de comissão, sem perda de dados. Tome decisões com informação real.',
   },
 ];
 
@@ -217,16 +217,18 @@ const jsonLd = computed(() => ({
           </div>
 
           <h1 class="font-['Playfair_Display'] text-5xl md:text-7xl lg:text-8xl font-bold leading-[1.1] tracking-tight mb-8">
-            <span class="bg-gradient-to-r from-rose-300 via-fuchsia-300 to-amber-200 bg-clip-text text-transparent">
-              Sua beleza,
+            <span class="text-white">
+              Gestão completa
             </span>
             <br />
-            <span class="text-white">organizada.</span>
+            <span class="bg-gradient-to-r from-rose-300 via-fuchsia-300 to-amber-200 bg-clip-text text-transparent">
+              sem complicação.
+            </span>
           </h1>
 
           <p class="text-lg md:text-xl text-slate-400 max-w-2xl mx-auto mb-10 leading-relaxed">
-            O sistema mais elegante para salões de beleza. Agenda, caixa, comissões e clientes
-            em uma plataforma que parece tão boa quanto o seu trabalho.
+            Agenda, caixa, comissões e clientes — sem planilhas, sem erro, sem dor de cabeça.
+            A ferramenta que salões inteligentes escolhem para crescer.
           </p>
 
           <div class="flex flex-col sm:flex-row items-center justify-center gap-4">
@@ -444,30 +446,38 @@ const jsonLd = computed(() => ({
       
       <div class="relative max-w-4xl mx-auto px-6 text-center">
         <h2 class="font-['Playfair_Display'] text-4xl md:text-6xl font-bold text-white mb-6">
-          Pronta para transformar
+          Chega de perder dinheiro
           <span class="bg-gradient-to-r from-rose-300 via-fuchsia-300 to-amber-200 bg-clip-text text-transparent">
-            seu salão?
+            com planilha.
           </span>
         </h2>
         <p class="text-lg md:text-xl text-slate-400 mb-10 max-w-2xl mx-auto">
-          Junte-se a centenas de salões que já deixaram as planilhas para trás e escolheram crescer com inteligência.
+          Salões que usam o Nezor economizam 10 horas por mês em trabalho manual e aumentam o lucro em média 18%. 
+          Sua concorrente já está usando.
         </p>
         <div class="flex flex-col sm:flex-row items-center justify-center gap-4">
           <Link
             href="/register"
             class="group inline-flex items-center gap-2 px-10 py-4 text-lg font-semibold text-white rounded-full bg-gradient-to-r from-rose-500 to-fuchsia-600 hover:from-rose-400 hover:to-fuchsia-500 transition-all shadow-2xl shadow-rose-500/30 hover:shadow-rose-500/60 hover:-translate-y-1"
           >
-            Criar Conta Grátis
+            Começar Agora — É Grátis
             <PhArrowRight class="w-5 h-5 group-hover:translate-x-1 transition-transform" />
           </Link>
-          <Link
-            href="/login"
-            class="inline-flex items-center gap-2 px-10 py-4 text-lg font-semibold text-slate-300 rounded-full border border-white/10 hover:border-white/20 hover:bg-white/5 transition-all"
-          >
-            Já tenho conta
-          </Link>
         </div>
-        <p class="text-slate-500 text-sm mt-6">Não precisa de cartão de crédito. Cancele quando quiser.</p>
+        <div class="mt-8 flex items-center justify-center gap-8 text-slate-500 text-sm">
+          <div class="flex items-center gap-2">
+            <PhCheckCircle class="w-4 h-4 text-emerald-400" />
+            <span>14 dias grátis</span>
+          </div>
+          <div class="flex items-center gap-2">
+            <PhCheckCircle class="w-4 h-4 text-emerald-400" />
+            <span>Sem cartão</span>
+          </div>
+          <div class="flex items-center gap-2">
+            <PhCheckCircle class="w-4 h-4 text-emerald-400" />
+            <span>Cancelamento fácil</span>
+          </div>
+        </div>
       </div>
     </section>
 
