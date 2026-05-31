@@ -10,7 +10,7 @@ return new class extends Migration
     {
         Schema::create('daily_service_entries', function (Blueprint $table) {
             $table->id();
-            $table->foreignId('user_id')->constrained()->cascadeOnDelete();
+            $table->foreignId('organization_id')->constrained()->cascadeOnDelete();
             $table->foreignId('customer_id')->constrained()->restrictOnDelete();
             $table->foreignId('professional_id')->constrained()->restrictOnDelete();
             $table->foreignId('service_id')->constrained()->restrictOnDelete();
@@ -26,8 +26,8 @@ return new class extends Migration
             $table->text('notes')->nullable();
             $table->timestamps();
             $table->softDeletes();
-            $table->index(['service_date']);
-            $table->index(['payment_status']);
+            $table->index(['organization_id', 'service_date']);
+            $table->index(['organization_id', 'payment_status']);
         });
     }
 

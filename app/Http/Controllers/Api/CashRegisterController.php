@@ -11,20 +11,20 @@ class CashRegisterController extends Controller
 {
     public function index(Request $request)
     {
-        return CashRegister::where('user_id', $request->user()->id)
-            ->orderBy('open_date', 'desc')
+        return CashRegister::orderBy('open_date', 'desc')
             ->orderBy('open_time', 'desc')
             ->paginate(30);
     }
 
     public function store(Request $request)
     {
+        $this->authorize('create', CashRegister::class);
+
         $validated = $request->validate([
             'opening_amount' => 'required|numeric|min:0',
         ]);
 
-        $openCashRegister = CashRegister::where('user_id', $request->user()->id)
-            ->where('status', 'open')
+        $openCashRegister = CashRegister::where('status', 'open')
             ->first();
 
         if ($openCashRegister) {
@@ -35,7 +35,6 @@ class CashRegisterController extends Controller
         }
 
         $cashRegister = CashRegister::create([
-            'user_id' => $request->user()->id,
             'opened_by' => $request->user()->id,
             'open_date' => Carbon::today(),
             'open_time' => Carbon::now()->format('H:i:s'),
@@ -49,7 +48,7 @@ class CashRegisterController extends Controller
     public function show(CashRegister $cashRegister)
     {
         $this->authorize('view', $cashRegister);
-        return $cashRegister->load(['dailyServiceEntries']);
+        return $cashRegister->load(['dailyServiceEntries', 'cashTransactions']);
     }
 
     public function update(Request $request, CashRegister $cashRegister)
@@ -87,10 +86,6 @@ class CashRegisterController extends Controller
     {
         $this->authorize('delete', $cashRegister);
 
-        if ($cashRegister->status === 'open') {
-            $cashRegister->dailyServiceEntries()->delete();
-        }
-
         $cashRegister->delete();
 
         return response()->json(null, 204);
@@ -98,8 +93,7 @@ class CashRegisterController extends Controller
 
     public function open(Request $request)
     {
-        $cashRegister = CashRegister::where('user_id', $request->user()->id)
-            ->where('status', 'open')
+        $cashRegister = CashRegister::where('status', 'open')
             ->first();
         return $cashRegister 
             ? response()->json($cashRegister)

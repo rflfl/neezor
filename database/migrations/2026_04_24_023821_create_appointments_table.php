@@ -10,7 +10,7 @@ return new class extends Migration
     {
         Schema::create('appointments', function (Blueprint $table) {
             $table->id();
-            $table->foreignId('user_id')->constrained()->cascadeOnDelete();
+            $table->foreignId('organization_id')->constrained()->cascadeOnDelete();
             $table->foreignId('customer_id')->constrained()->restrictOnDelete();
             $table->foreignId('professional_id')->constrained()->restrictOnDelete();
             $table->foreignId('service_id')->constrained()->restrictOnDelete();
@@ -25,8 +25,8 @@ return new class extends Migration
             $table->text('notes')->nullable();
             $table->timestamps();
             $table->softDeletes();
-            $table->index(['appointment_date']);
-            $table->index(['professional_id', 'appointment_date']);
+            $table->index(['organization_id', 'appointment_date']);
+            $table->index(['organization_id', 'professional_id', 'appointment_date'], 'appt_org_prof_date_idx');
         });
     }
 

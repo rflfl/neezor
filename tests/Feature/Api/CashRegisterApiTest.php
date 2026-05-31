@@ -3,6 +3,7 @@
 namespace Tests\Feature\Api;
 
 use App\Models\CashRegister;
+use App\Models\Organization;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -22,7 +23,7 @@ class CashRegisterApiTest extends TestCase
     // test
     public function test_lists_cash_registers()
     {
-        CashRegister::factory()->count(3)->create(['user_id' => $this->user->id]);
+        CashRegister::factory()->count(3)->create(['opened_by' => $this->user->id]);
 
         $response = $this->actingAs($this->user)
             ->getJson('/api/cash-registers');
@@ -46,7 +47,7 @@ class CashRegisterApiTest extends TestCase
             ]);
 
         $this->assertDatabaseHas('cash_registers', [
-            'user_id' => $this->user->id,
+            'opened_by' => $this->user->id,
             'opening_amount' => 150.00,
             'status' => 'open',
         ]);
@@ -56,7 +57,7 @@ class CashRegisterApiTest extends TestCase
     public function test_prevents_opening_when_already_open()
     {
         CashRegister::factory()->create([
-            'user_id' => $this->user->id,
+            'opened_by' => $this->user->id,
             'status' => 'open',
         ]);
 
@@ -73,7 +74,7 @@ class CashRegisterApiTest extends TestCase
     public function test_closes_a_cash_register()
     {
         $cashRegister = CashRegister::factory()->create([
-            'user_id' => $this->user->id,
+            'opened_by' => $this->user->id,
             'status' => 'open',
             'expected_amount' => 500.00,
         ]);
@@ -97,7 +98,7 @@ class CashRegisterApiTest extends TestCase
     public function test_calculates_positive_difference_on_close()
     {
         $cashRegister = CashRegister::factory()->create([
-            'user_id' => $this->user->id,
+            'opened_by' => $this->user->id,
             'status' => 'open',
             'expected_amount' => 500.00,
         ]);
@@ -117,7 +118,7 @@ class CashRegisterApiTest extends TestCase
     public function test_prevents_closing_already_closed_cash_register()
     {
         $cashRegister = CashRegister::factory()->create([
-            'user_id' => $this->user->id,
+            'opened_by' => $this->user->id,
             'status' => 'closed',
         ]);
 
@@ -134,7 +135,7 @@ class CashRegisterApiTest extends TestCase
     public function test_returns_open_cash_register()
     {
         $cashRegister = CashRegister::factory()->create([
-            'user_id' => $this->user->id,
+            'opened_by' => $this->user->id,
             'status' => 'open',
         ]);
 
@@ -159,7 +160,7 @@ class CashRegisterApiTest extends TestCase
     public function test_deletes_a_cash_register()
     {
         $cashRegister = CashRegister::factory()->create([
-            'user_id' => $this->user->id,
+            'opened_by' => $this->user->id,
             'status' => 'closed',
         ]);
 

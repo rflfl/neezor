@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\BelongsToOrganization;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\SoftDeletes;
@@ -9,10 +10,9 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class CashRegister extends Model
 {
-    use HasFactory, SoftDeletes;
+    use HasFactory, SoftDeletes, BelongsToOrganization;
 
     protected $fillable = [
-        'user_id',
         'opened_by',
         'closed_by',
         'open_date',
@@ -34,11 +34,6 @@ class CashRegister extends Model
         'open_time' => 'datetime:H:i',
     ];
 
-    public function user(): BelongsTo
-    {
-        return $this->belongsTo(User::class);
-    }
-
     public function openedBy(): BelongsTo
     {
         return $this->belongsTo(User::class, 'opened_by');
@@ -52,5 +47,10 @@ class CashRegister extends Model
     public function dailyServiceEntries()
     {
         return $this->hasMany(DailyServiceEntry::class);
+    }
+
+    public function cashTransactions()
+    {
+        return $this->hasMany(CashTransaction::class);
     }
 }

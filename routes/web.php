@@ -30,6 +30,10 @@ Route::middleware([
         return Inertia::render('Customers');
     })->name('customers');
 
+    Route::get('/clientes/{id}', function (\App\Models\Customer $customer) {
+        return Inertia::render('Customer', ['customer' => $customer]);
+    })->name('customer.show')->where('id', '[0-9]+');
+
     Route::get('/servicos', function () {
         return Inertia::render('Services');
     })->name('services');
@@ -37,6 +41,10 @@ Route::middleware([
     Route::get('/caixa', function () {
         return Inertia::render('CashRegister');
     })->name('cash-register');
+
+    Route::get('/caixa/transacoes/{type}', function (string $type) {
+        return Inertia::render('CashTransactions', ['type' => $type]);
+    })->whereIn('type', ['entrada', 'saida', 'sangria', 'suprimento'])->name('cash-transactions');
 
     Route::get('/profissionais', function () {
         return Inertia::render('Professionals');
@@ -49,6 +57,10 @@ Route::middleware([
     Route::get('/relatorios', function () {
         return Inertia::render('Reports');
     })->name('reports');
+
+    Route::get('/pacotes', function () {
+        return Inertia::render('Packages');
+    })->name('packages');
 
     Route::get('/suporte', \App\Http\Controllers\SupportController::class)->name('support');
 

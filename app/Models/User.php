@@ -10,6 +10,9 @@ use Illuminate\Notifications\Notifiable;
 use Laravel\Fortify\TwoFactorAuthenticatable;
 use Laravel\Jetstream\HasProfilePhoto;
 use Laravel\Sanctum\HasApiTokens;
+use App\Services\TenantManager;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 
 class User extends Authenticatable
 {
@@ -33,6 +36,7 @@ class User extends Authenticatable
         'phone',
         'document',
         'password',
+        'current_organization_id',
     ];
 
     /**
@@ -67,5 +71,33 @@ class User extends Authenticatable
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
         ];
+    }
+
+    public function organizations(): BelongsToMany
+    {
+        return $this->belongsToMany(Organization::class, 'organization_user')
+            ->withPivot('role')
+            ->withTimestamps();
+    }
+
+    public function currentOrganization(): BelongsTo
+    {
+        return $this->belongsTo(Organization::class, 'current_organization_id');
+    }
+
+    public function belongsToOrganization(int $organizationId): bool
+    {
+        return $this->organizations()->where('organizations.id', $organizationId)->exists();
+    }
+
+    public function isAdmin(int $organizationId): bool
+    {
+        $org = $this->organizations()->where('organizations.id', $organizationId)->first();
+        return $org && $org->pivot->role === 'admin';
+    }
+
+    public function getCurrentOrganization(): ?Organization
+    {
+        return TenantManager::getCurrentTenant() ?? $this->currentOrganization;
     }
 }

@@ -1,13 +1,14 @@
 <script setup lang="ts">
 import { ref } from 'vue';
 import { Head, Link, router } from '@inertiajs/vue3';
-import { PhFlower, PhHouse, PhCalendar, PhUsers, PhScissors, PhWallet, PhChartLine, PhGear, PhSignOut, PhList, PhX, PhBell, PhClipboardText, PhUserCircle, PhQuestion } from '@phosphor-icons/vue';
+import { PhHouse, PhCalendar, PhUsers, PhScissors, PhWallet, PhChartLine, PhGear, PhSignOut, PhList, PhX, PhBell, PhClipboardText, PhUserCircle, PhQuestion, PhArrowUp, PhArrowDown, PhMinus, PhPlus, PhCaretDown, PhPackage } from '@phosphor-icons/vue';
 
 defineProps({
   title: String,
 });
 
 const showingSidebar = ref(false);
+const cashMenuOpen = ref(false);
 
 const navigation = [
   { name: 'Dashboard', href: '/dashboard', icon: PhHouse },
@@ -16,9 +17,17 @@ const navigation = [
   { name: 'Clientes', href: '/clientes', icon: PhUsers },
   { name: 'Profissionais', href: '/profissionais', icon: PhUserCircle },
   { name: 'Serviços', href: '/servicos', icon: PhScissors },
-  { name: 'Caixa', href: '/caixa', icon: PhWallet },
+  { name: 'Pacotes', href: '/pacotes', icon: PhPackage },
   { name: 'Relatórios', href: '/relatorios', icon: PhChartLine },
   { name: 'Suporte', href: '/suporte', icon: PhQuestion },
+];
+
+const cashSubmenu = [
+  { name: 'Visão Geral', href: '/caixa', icon: PhWallet },
+  { name: 'Entradas', href: '/caixa/transacoes/entrada', icon: PhArrowUp },
+  { name: 'Saídas', href: '/caixa/transacoes/saida', icon: PhArrowDown },
+  { name: 'Sangrias', href: '/caixa/transacoes/sangria', icon: PhMinus },
+  { name: 'Suprimentos', href: '/caixa/transacoes/suprimento', icon: PhPlus },
 ];
 
 const logout = () => {
@@ -67,7 +76,56 @@ const logout = () => {
       <!-- Navigation -->
       <nav class="p-4 space-y-1">
         <Link
-          v-for="item in navigation"
+          v-for="item in navigation.slice(0, 6)"
+          :key="item.name"
+          :href="item.href"
+          class="flex items-center gap-3 px-4 py-3 rounded-xl text-muted hover:text-primary hover:bg-primary/5 transition-all group"
+          active-class="bg-primary/10 text-primary"
+        >
+          <component :is="item.icon" class="w-5 h-5 group-hover:scale-110 transition-transform" />
+          <span class="font-medium">{{ item.name }}</span>
+        </Link>
+
+        <!-- Cash Register with Submenu (Desktop) -->
+        <div class="hidden lg:block">
+          <button
+            @click="cashMenuOpen = !cashMenuOpen"
+            class="w-full flex items-center justify-between px-4 py-3 rounded-xl text-muted hover:text-primary hover:bg-primary/5 transition-all group"
+            :class="{ 'bg-primary/10 text-primary': $page.url.startsWith('/caixa') }"
+          >
+            <div class="flex items-center gap-3">
+              <PhWallet class="w-5 h-5 group-hover:scale-110 transition-transform" />
+              <span class="font-medium">Caixa</span>
+            </div>
+            <PhCaretDown class="w-4 h-4 transition-transform" :class="{ 'rotate-180': cashMenuOpen }" />
+          </button>
+
+          <div v-if="cashMenuOpen" class="ml-4 mt-1 space-y-1">
+            <Link
+              v-for="item in cashSubmenu"
+              :key="item.name"
+              :href="item.href"
+              class="flex items-center gap-3 px-4 py-2 rounded-xl text-muted hover:text-primary hover:bg-primary/5 transition-all text-sm"
+              active-class="bg-primary/10 text-primary"
+            >
+              <component :is="item.icon" class="w-4 h-4" />
+              <span>{{ item.name }}</span>
+            </Link>
+          </div>
+        </div>
+
+        <!-- Simple Caixa link for mobile -->
+        <Link
+          href="/caixa"
+          class="lg:hidden flex items-center gap-3 px-4 py-3 rounded-xl text-muted hover:text-primary hover:bg-primary/5 transition-all group"
+          active-class="bg-primary/10 text-primary"
+        >
+          <PhWallet class="w-5 h-5 group-hover:scale-110 transition-transform" />
+          <span class="font-medium">Caixa</span>
+        </Link>
+
+        <Link
+          v-for="item in navigation.slice(6)"
           :key="item.name"
           :href="item.href"
           class="flex items-center gap-3 px-4 py-3 rounded-xl text-muted hover:text-primary hover:bg-primary/5 transition-all group"

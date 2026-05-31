@@ -1,7 +1,7 @@
-# PRD - Nezor
+# PRD - Neezor
 
 ## 1. VISÃO DO PRODUTO
-Nezor é uma plataforma SaaS de gestão para salão de beleza focada em operação diária, agenda, caixa, clientes, serviços, comissões e visão financeira do negócio. O produto foi desenhado para digitalizar a rotina do salão com lançamento rápido de atendimentos, cálculo automático da parte da profissional e da parte do salão, além do acompanhamento do lucro mensal.
+Neezor é uma plataforma SaaS de gestão para salão de beleza focada em operação diária, agenda, caixa, clientes, serviços, comissões e visão financeira do negócio. O produto foi desenhado para digitalizar a rotina do salão com lançamento rápido de atendimentos, cálculo automático da parte da profissional e da parte do salão, além do acompanhamento do lucro mensal.
 
 ## 2. OBJETIVOS DE NEGÓCIO
 - Digitalizar a operação diária do salão com agenda, cadastro de clientes, lançamento de serviços e fechamento de caixa.

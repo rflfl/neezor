@@ -5,9 +5,9 @@ namespace Database\Factories;
 use App\Models\CashRegister;
 use App\Models\Customer;
 use App\Models\DailyServiceEntry;
+use App\Models\Organization;
 use App\Models\Professional;
 use App\Models\Service;
-use App\Models\User;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
 class DailyServiceEntryFactory extends Factory
@@ -23,7 +23,6 @@ class DailyServiceEntryFactory extends Factory
         $paymentStatus = fake()->randomElement(['pending', 'paid']);
 
         return [
-            'user_id' => User::factory(),
             'customer_id' => Customer::factory(),
             'professional_id' => Professional::factory(),
             'service_id' => Service::factory(),

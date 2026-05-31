@@ -3,6 +3,7 @@
 namespace Tests\Feature\Api;
 
 use App\Models\Customer;
+use App\Models\Organization;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -22,8 +23,9 @@ class CustomerApiTest extends TestCase
     // test
     public function test_lists_customers_for_authenticated_user()
     {
-        Customer::factory()->count(3)->create(['user_id' => $this->user->id]);
-        Customer::factory()->create(); // different user
+        Customer::factory()->count(3)->create();
+        $otherOrg = Organization::factory()->create();
+        Customer::factory()->create(['organization_id' => $otherOrg->id]);
 
         $response = $this->actingAs($this->user)
             ->getJson('/api/customers');
@@ -58,7 +60,6 @@ class CustomerApiTest extends TestCase
         $this->assertDatabaseHas('customers', [
             'name' => 'Maria Silva',
             'phone' => '11999998888',
-            'user_id' => $this->user->id,
         ]);
     }
 
@@ -75,7 +76,7 @@ class CustomerApiTest extends TestCase
     // test
     public function test_shows_a_customer()
     {
-        $customer = Customer::factory()->create(['user_id' => $this->user->id]);
+        $customer = Customer::factory()->create();
 
         $response = $this->actingAs($this->user)
             ->getJson("/api/customers/{$customer->id}");
@@ -87,17 +88,18 @@ class CustomerApiTest extends TestCase
     // test
     public function test_prevents_showing_other_users_customers()
     {
-        $otherCustomer = Customer::factory()->create();
+        $otherOrg = Organization::factory()->create();
+        $otherCustomer = Customer::factory()->create(['organization_id' => $otherOrg->id]);
 
         $this->actingAs($this->user)
             ->getJson("/api/customers/{$otherCustomer->id}")
-            ->assertForbidden();
+            ->assertNotFound();
     }
 
     // test
     public function test_updates_a_customer()
     {
-        $customer = Customer::factory()->create(['user_id' => $this->user->id]);
+        $customer = Customer::factory()->create();
 
         $response = $this->actingAs($this->user)
             ->putJson("/api/customers/{$customer->id}", [
@@ -117,7 +119,7 @@ class CustomerApiTest extends TestCase
     // test
     public function test_deletes_a_customer()
     {
-        $customer = Customer::factory()->create(['user_id' => $this->user->id]);
+        $customer = Customer::factory()->create();
 
         $this->actingAs($this->user)
             ->deleteJson("/api/customers/{$customer->id}")
@@ -129,8 +131,8 @@ class CustomerApiTest extends TestCase
     // test
     public function test_searches_customers_by_name()
     {
-        Customer::factory()->create(['user_id' => $this->user->id, 'name' => 'Ana Paula']);
-        Customer::factory()->create(['user_id' => $this->user->id, 'name' => 'Carlos']);
+        Customer::factory()->create(['name' => 'Ana Paula']);
+        Customer::factory()->create(['name' => 'Carlos']);
 
         $response = $this->actingAs($this->user)
             ->getJson('/api/customers?search=Ana');
@@ -144,8 +146,8 @@ class CustomerApiTest extends TestCase
     // test
     public function test_filters_customers_by_active_status()
     {
-        Customer::factory()->create(['user_id' => $this->user->id, 'active' => true]);
-        Customer::factory()->create(['user_id' => $this->user->id, 'active' => false]);
+        Customer::factory()->create(['active' => true]);
+        Customer::factory()->create(['active' => false]);
 
         $response = $this->actingAs($this->user)
             ->getJson('/api/customers?active=1');

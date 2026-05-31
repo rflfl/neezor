@@ -10,9 +10,12 @@ class CustomerController extends Controller
 {
     public function index(Request $request)
     {
-        $query = Customer::where('user_id', $request->user()->id)
-            ->when($request->search, fn($q) => $q->where('name', 'like', "%{$request->search}%")
-                ->orWhere('phone', 'like', "%{$request->search}%"))
+        $query = Customer::query()
+            ->when($request->search, function ($q) use ($request) {
+                $search = str_replace(['%', '_', '[', ']'], ['\%', '\_', '\[', '\]'], $request->search);
+                $q->where('name', 'like', "%{$search}%")
+                  ->orWhere('phone', 'like', "%{$search}%");
+            })
             ->orderBy('name');
 
         if ($request->active !== null) {
@@ -24,6 +27,8 @@ class CustomerController extends Controller
 
     public function store(Request $request)
     {
+        $this->authorize('create', Customer::class);
+
         $validated = $request->validate([
             'name' => 'required|string|max:255',
             'phone' => 'required|string|max:20',
@@ -32,9 +37,7 @@ class CustomerController extends Controller
             'notes' => 'nullable|string',
         ]);
 
-        $customer = Customer::create(array_merge($validated, [
-            'user_id' => $request->user()->id,
-        ]));
+        $customer = Customer::create($validated);
 
         return response()->json($customer, 201);
     }
@@ -42,7 +45,48 @@ class CustomerController extends Controller
     public function show(Customer $customer)
     {
         $this->authorize('view', $customer);
-        return $customer->load(['appointments', 'dailyServiceEntries']);
+
+        $purchases = $customer->servicePackagePurchases()
+            ->with('template')
+            ->orderByRaw("CASE WHEN sessions_remaining > 0 THEN 0 ELSE 1 END")
+            ->orderByDesc('purchase_date')
+            ->get()
+            ->map(fn ($purchase) => [
+                'id' => $purchase->id,
+                'template_name' => $purchase->template->name ?? 'N/A',
+                'sessions_total' => $purchase->sessions_total,
+                'sessions_remaining' => $purchase->sessions_remaining,
+                'sessions_used' => $purchase->sessions_total - $purchase->sessions_remaining,
+                'purchase_date' => $purchase->purchase_date,
+                'status' => $purchase->sessions_remaining > 0 ? 'ativo' : 'concluido',
+            ]);
+
+        return response()->json([
+            ...$customer->load(['appointments', 'dailyServiceEntries'])->toArray(),
+            'service_package_purchases' => $purchases,
+        ]);
+    }
+
+    public function packages(Customer $customer)
+    {
+        $this->authorize('view', $customer);
+
+        $purchases = $customer->servicePackagePurchases()
+            ->with('template')
+            ->orderByRaw("CASE WHEN sessions_remaining > 0 THEN 0 ELSE 1 END")
+            ->orderByDesc('purchase_date')
+            ->get()
+            ->map(fn ($purchase) => [
+                'id' => $purchase->id,
+                'template_name' => $purchase->template->name ?? 'N/A',
+                'sessions_total' => $purchase->sessions_total,
+                'sessions_remaining' => $purchase->sessions_remaining,
+                'sessions_used' => $purchase->sessions_total - $purchase->sessions_remaining,
+                'purchase_date' => $purchase->purchase_date,
+                'status' => $purchase->sessions_remaining > 0 ? 'ativo' : 'concluido',
+            ]);
+
+        return response()->json(['packages' => $purchases]);
     }
 
     public function update(Request $request, Customer $customer)

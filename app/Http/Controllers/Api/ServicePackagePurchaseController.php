@@ -1,0 +1,58 @@
+<?php
+
+namespace App\Http\Controllers\Api;
+
+use App\Http\Controllers\Controller;
+use App\Http\Requests\StoreServicePackagePurchaseRequest;
+use App\Models\CashRegister;
+use App\Models\CashTransaction;
+use App\Models\Customer;
+use App\Models\ServicePackagePurchase;
+use App\Models\ServicePackageTemplate;
+use App\Services\PackageService;
+use Illuminate\Http\Request;
+
+class ServicePackagePurchaseController extends Controller
+{
+    public function index(Request $request)
+    {
+        $query = ServicePackagePurchase::with(['customer', 'template'])
+            ->orderBy('purchase_date', 'desc');
+
+        return $query->paginate(30);
+    }
+
+    public function store(StoreServicePackagePurchaseRequest $request)
+    {
+        $this->authorize('create', ServicePackagePurchase::class);
+
+        $validated = $request->validated();
+
+        $openCashRegister = CashRegister::where('status', 'open')->first();
+
+        if (!$openCashRegister) {
+            return response()->json([
+                'message' => 'Não há caixa aberto. Abra o caixa primeiro.',
+                'errors' => ['cash_register' => ['Não há caixa aberto']]
+            ], 422);
+        }
+
+        $customer = Customer::findOrFail($validated['customer_id']);
+        $template = ServicePackageTemplate::findOrFail($validated['package_template_id']);
+
+        $purchase = PackageService::sellPackage($customer, $template);
+
+        CashTransaction::create([
+            'cash_register_id' => $openCashRegister->id,
+            'created_by' => $request->user()->id,
+            'type' => 'income',
+            'payment_method' => $validated['payment_method'],
+            'amount' => $template->price,
+            'description' => "Venda de pacote: {$template->name}",
+        ]);
+
+        $openCashRegister->increment('expected_amount', $template->price);
+
+        return response()->json($purchase->load(['customer', 'template']), 201);
+    }
+}

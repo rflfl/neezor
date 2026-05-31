@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\BelongsToOrganization;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\SoftDeletes;
@@ -9,10 +10,9 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class DailyServiceEntry extends Model
 {
-    use HasFactory, SoftDeletes;
+    use HasFactory, SoftDeletes, BelongsToOrganization;
 
     protected $fillable = [
-        'user_id',
         'customer_id',
         'professional_id',
         'service_id',
@@ -26,6 +26,8 @@ class DailyServiceEntry extends Model
         'payment_status',
         'payment_method',
         'notes',
+        'package_purchase_id',
+        'package_session_used',
     ];
 
     protected $casts = [
@@ -35,11 +37,6 @@ class DailyServiceEntry extends Model
         'professional_amount' => 'decimal:2',
         'salon_amount' => 'decimal:2',
     ];
-
-    public function user(): BelongsTo
-    {
-        return $this->belongsTo(User::class);
-    }
 
     public function customer(): BelongsTo
     {

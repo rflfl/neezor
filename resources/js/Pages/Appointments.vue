@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, watch } from 'vue';
 import { useForm } from '@inertiajs/vue3';
-import { PhCalendar, PhPlus, PhX, PhPencil, PhTrash, PhClock, PhUser, PhScissors, PhCurrencyCircleDollar, PhCaretLeft, PhCaretRight } from '@phosphor-icons/vue';
+import { PhCalendar, PhPlus, PhX, PhPencil, PhTrash, PhClock, PhUser, PhScissors, PhCurrencyCircleDollar, PhCaretLeft, PhCaretRight, PhPackage } from '@phosphor-icons/vue';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import { useApi, localDateStr } from '@/composables/useApi';
 
@@ -16,6 +16,8 @@ const selectedDate = ref(localDateStr());
 const currentMonth = ref(new Date());
 const showModal = ref(false);
 const editingAppointment = ref(null);
+const packageSuggestion = ref<any>(null);
+const pendingAppointmentId = ref<any>(null);
 
 const form = useForm({
   customer_id: '',
@@ -168,14 +170,21 @@ function closeModal() {
 
 async function saveAppointment() {
   try {
+    let response: any;
     if (editingAppointment.value) {
-      await api.put(`/appointments/${editingAppointment.value.id}`, form.data());
+      response = await api.put(`/appointments/${editingAppointment.value.id}`, form.data());
     } else {
-      await api.post('/appointments', form.data());
+      response = await api.post('/appointments', form.data());
     }
     closeModal();
-    fetchAppointments();
-    fetchMonthAppointments();
+
+    if (response.package_suggestion) {
+      pendingAppointmentId.value = response.id;
+      packageSuggestion.value = response.package_suggestion;
+    } else {
+      fetchAppointments();
+      fetchMonthAppointments();
+    }
   } catch (e: any) {
     if (e.response?.data?.errors) {
       form.setError(e.response.data.errors);
@@ -235,6 +244,30 @@ function isSelected(dateStr: string) {
 function isToday(dateStr: string) {
   const today = localDateStr();
   return dateStr === today;
+}
+
+async function confirmPackageUse() {
+  if (!packageSuggestion.value || !pendingAppointmentId.value) return;
+  try {
+    const customerId = editingAppointment.value?.customer_id || form.customer_id;
+    await api.post(`/customers/${customerId}/use-package`, {
+      purchase_id: packageSuggestion.value.purchase_id,
+      appointment_id: pendingAppointmentId.value,
+    });
+    packageSuggestion.value = null;
+    pendingAppointmentId.value = null;
+    fetchAppointments();
+    fetchMonthAppointments();
+  } catch (e) {
+    console.error('Erro ao usar pacote:', e);
+  }
+}
+
+function declinePackageUse() {
+  packageSuggestion.value = null;
+  pendingAppointmentId.value = null;
+  fetchAppointments();
+  fetchMonthAppointments();
 }
 </script>
 
@@ -459,6 +492,36 @@ function isToday(dateStr: string) {
               </button>
             </div>
           </form>
+        </div>
+      </div>
+
+      <div v-if="packageSuggestion" class="fixed inset-0 z-50 flex items-center justify-center p-4">
+        <div class="absolute inset-0 bg-black/50"></div>
+        <div class="relative w-full max-w-md bg-white dark:bg-zinc-900 rounded-2xl p-6 shadow-xl animate-scale-in">
+          <div class="text-center mb-6">
+            <div class="w-16 h-16 mx-auto mb-4 rounded-full bg-teal-600/20 flex items-center justify-center">
+              <PhPackage class="w-8 h-8 text-teal-600" />
+            </div>
+            <h3 class="text-xl font-semibold text-text dark:text-white mb-2">Usar Pacote?</h3>
+            <p class="text-muted">
+              Cliente possui <strong class="text-teal-600">{{ packageSuggestion.sessions_remaining }} sessões</strong>
+              restantes do pacote <strong>{{ packageSuggestion.template_name }}</strong>
+            </p>
+          </div>
+          <div class="flex justify-center gap-3">
+            <button
+              @click="declinePackageUse"
+              class="px-4 py-2 text-muted hover:text-text transition-colors"
+            >
+              Não, obrigado
+            </button>
+            <button
+              @click="confirmPackageUse"
+              class="px-4 py-2 bg-teal-600 text-white rounded-xl hover:bg-teal-700 transition-colors"
+            >
+              Usar 1 sessão
+            </button>
+          </div>
         </div>
       </div>
     </div>

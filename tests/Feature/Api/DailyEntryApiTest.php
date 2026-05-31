@@ -24,10 +24,9 @@ class DailyEntryApiTest extends TestCase
     {
         parent::setUp();
         $this->user = User::factory()->create();
-        $this->customer = Customer::factory()->create(['user_id' => $this->user->id]);
-        $this->professional = Professional::factory()->create(['user_id' => $this->user->id]);
+        $this->customer = Customer::factory()->create();
+        $this->professional = Professional::factory()->create();
         $this->service = Service::factory()->create([
-            'user_id' => $this->user->id,
             'price' => 100,
             'professional_percentage' => 40,
             'salon_percentage' => 60,
@@ -38,7 +37,6 @@ class DailyEntryApiTest extends TestCase
     public function test_lists_daily_entries()
     {
         DailyServiceEntry::factory()->count(3)->create([
-            'user_id' => $this->user->id,
             'customer_id' => $this->customer->id,
             'professional_id' => $this->professional->id,
             'service_id' => $this->service->id,
@@ -55,7 +53,7 @@ class DailyEntryApiTest extends TestCase
     public function test_creates_a_paid_entry_linked_to_open_cash_register()
     {
         $cashRegister = CashRegister::factory()->create([
-            'user_id' => $this->user->id,
+            'opened_by' => $this->user->id,
             'status' => 'open',
             'expected_amount' => 0,
         ]);
@@ -162,13 +160,12 @@ class DailyEntryApiTest extends TestCase
     public function test_updates_payment_status_to_paid_and_links_cash_register()
     {
         $cashRegister = CashRegister::factory()->create([
-            'user_id' => $this->user->id,
+            'opened_by' => $this->user->id,
             'status' => 'open',
             'expected_amount' => 0,
         ]);
 
         $entry = DailyServiceEntry::factory()->create([
-            'user_id' => $this->user->id,
             'customer_id' => $this->customer->id,
             'professional_id' => $this->professional->id,
             'service_id' => $this->service->id,
@@ -194,7 +191,6 @@ class DailyEntryApiTest extends TestCase
     public function test_rejects_changing_to_paid_without_open_cash_register()
     {
         $entry = DailyServiceEntry::factory()->create([
-            'user_id' => $this->user->id,
             'customer_id' => $this->customer->id,
             'professional_id' => $this->professional->id,
             'service_id' => $this->service->id,
@@ -215,7 +211,6 @@ class DailyEntryApiTest extends TestCase
     public function test_updates_gross_amount_and_recalculates_commission()
     {
         $entry = DailyServiceEntry::factory()->create([
-            'user_id' => $this->user->id,
             'customer_id' => $this->customer->id,
             'professional_id' => $this->professional->id,
             'service_id' => $this->service->id,
@@ -242,13 +237,12 @@ class DailyEntryApiTest extends TestCase
     public function test_deletes_entry_and_adjusts_cash_register()
     {
         $cashRegister = CashRegister::factory()->create([
-            'user_id' => $this->user->id,
+            'opened_by' => $this->user->id,
             'status' => 'open',
             'expected_amount' => 100,
         ]);
 
         $entry = DailyServiceEntry::factory()->create([
-            'user_id' => $this->user->id,
             'customer_id' => $this->customer->id,
             'professional_id' => $this->professional->id,
             'service_id' => $this->service->id,
@@ -273,7 +267,6 @@ class DailyEntryApiTest extends TestCase
         $today = today()->format('Y-m-d');
 
         DailyServiceEntry::factory()->create([
-            'user_id' => $this->user->id,
             'customer_id' => $this->customer->id,
             'professional_id' => $this->professional->id,
             'service_id' => $this->service->id,
@@ -282,7 +275,6 @@ class DailyEntryApiTest extends TestCase
         ]);
 
         DailyServiceEntry::factory()->create([
-            'user_id' => $this->user->id,
             'customer_id' => $this->customer->id,
             'professional_id' => $this->professional->id,
             'service_id' => $this->service->id,
@@ -300,7 +292,6 @@ class DailyEntryApiTest extends TestCase
     public function test_filters_entries_by_payment_status()
     {
         DailyServiceEntry::factory()->create([
-            'user_id' => $this->user->id,
             'customer_id' => $this->customer->id,
             'professional_id' => $this->professional->id,
             'service_id' => $this->service->id,
@@ -308,7 +299,6 @@ class DailyEntryApiTest extends TestCase
         ]);
 
         DailyServiceEntry::factory()->create([
-            'user_id' => $this->user->id,
             'customer_id' => $this->customer->id,
             'professional_id' => $this->professional->id,
             'service_id' => $this->service->id,

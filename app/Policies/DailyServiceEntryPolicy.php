@@ -10,18 +10,24 @@ class DailyServiceEntryPolicy
 {
     use HandlesAuthorization;
 
+    public function create(User $user): bool
+    {
+        $tenantId = \App\Services\TenantManager::getTenantId();
+        return $tenantId && $user->belongsToOrganization($tenantId);
+    }
+
     public function view(User $user, DailyServiceEntry $entry): bool
     {
-        return $user->id === $entry->user_id;
+        return $user->belongsToOrganization($entry->organization_id);
     }
 
     public function update(User $user, DailyServiceEntry $entry): bool
     {
-        return $user->id === $entry->user_id;
+        return $user->belongsToOrganization($entry->organization_id);
     }
 
     public function delete(User $user, DailyServiceEntry $entry): bool
     {
-        return $user->id === $entry->user_id;
+        return $user->belongsToOrganization($entry->organization_id);
     }
 }

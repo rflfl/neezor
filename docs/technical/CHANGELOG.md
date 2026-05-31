@@ -1,6 +1,296 @@
 # Histórico Técnico — Nezor
 
 > Controle interno de atualizações, alterações e decisões arquiteturais do projeto.
+> **Lido por agentes de IA:** este documento resume o estado atual do projeto para facilitar o contexto.
+
+---
+
+## [0.3.0] — 2025-04-30
+
+### Commit principal
+Sessão de desenvolvimento — implementação de multi-tenancy por organização (organization_id).
+
+### Status do Projeto
+**Fase:** MVP Operacional em Produção (Laravel Cloud)  
+**URL:** https://nezor-main-3kvt0t.free.laravel.cloud  
+**Branch:** `develop` (trabalho atual)  
+**Testes:** 97 passando (231 assertions)
+
+---
+
+### Funcionalidades Implementadas Nesta Versão
+
+#### 1. Multi-tenancy por Organização (v0.3.0)
+| Aspecto | Detalhe |
+|---------|---------|
+| **Problema** | Sistema usava `user_id` para isolar dados, impossibilitando múltiplos usuários no mesmo salão |
+| **Solução** | Todas as tabelas de negócio migradas para `organization_id` com Global Scope automático |
+| **Backend** | `Organization` model, `organization_user` pivot com `role`, `TenantManager`, `TenantMiddleware`, 2 TenantFinders |
+| **Trait** | `BelongsToOrganization` aplica Global Scope + auto-preenche `organization_id` no evento `creating` |
+| **Policies** | Todas as policies verificam `$user->belongsToOrganization($model->organization_id)` |
+| **Testes** | `TestCase::setUp()` cria org padrão e seta tenant; `UserFactory` auto-anexa usuário à org atual |
+
+#### 2. Infraestrutura de Tenant
+| Componente | Função |
+|------------|--------|
+| `TenantManager` | Singleton para armazenar tenant atual da requisição |
+| `SubdomainTenantFinder` | Extrai tenant do subdomain (`salao.nezor.com.br`) |
+| `UserCurrentOrganizationFinder` | Fallback: usa `users.current_organization_id` |
+| `TenantMiddleware` | Aplica tenant na requisição (tenta subdomain → fallback usuário) |
+| `config/multitenancy.php` | Lista de subdomínios reservados (`www`, `admin`, `api`, etc.) |
+
+#### 3. Ajustes no Banco de Dados
+- **8 tabelas de negócio** alteradas: `customers`, `services`, `professionals`, `appointments`, `cash_registers`, `daily_service_entries`, `cash_transactions`, `monthly_expenses`
+- **Coluna removida:** `user_id` (tenant isolation antiga)
+- **Coluna adicionada:** `organization_id` (NOT NULL, foreign key → `organizations`)
+- **Colunas de ação preservadas:** `opened_by`, `closed_by`, `created_by` (user_id que registrou a ação, não tenant)
+
+---
+
+### Arquivos Criados
+
+**Backend (10 arquivos):**
+- `database/migrations/2026_04_24_023815_create_organizations_table.php`
+- `database/migrations/2026_04_24_023815a_create_organization_user_table.php`
+- `database/migrations/2026_04_24_023815b_add_current_organization_to_users_table.php`
+- `app/Models/Organization.php`
+- `app/Models/OrganizationUser.php`
+- `app/Services/TenantManager.php`
+- `app/Multitenancy/SubdomainTenantFinder.php`
+- `app/Multitenancy/UserCurrentOrganizationFinder.php`
+- `app/Multitenancy/TenantFinder.php`
+- `app/Http/Middleware/TenantMiddleware.php`
+- `app/Models/Concerns/BelongsToOrganization.php`
+- `app/Policies/OrganizationPolicy.php`
+- `config/multitenancy.php`
+- `database/factories/OrganizationFactory.php`
+
+### Arquivos Modificados
+
+**Backend:**
+- `app/Models/User.php` — adicionados `organizations()`, `currentOrganization()`, `belongsToOrganization()`, `isAdmin()`, `getCurrentOrganization()`
+- `app/Models/Customer.php` — usa `BelongsToOrganization`
+- `app/Models/Service.php` — usa `BelongsToOrganization`
+- `app/Models/Professional.php` — usa `BelongsToOrganization`
+- `app/Models/Appointment.php` — usa `BelongsToOrganization`
+- `app/Models/CashRegister.php` — usa `BelongsToOrganization`
+- `app/Models/DailyServiceEntry.php` — usa `BelongsToOrganization`
+- `app/Models/CashTransaction.php` — usa `BelongsToOrganization`
+- `app/Models/MonthlyExpense.php` — usa `BelongsToOrganization`
+- `app/Policies/CustomerPolicy.php` — verifica `belongsToOrganization()`
+- `app/Policies/ServicePolicy.php` — verifica `belongsToOrganization()`
+- `app/Policies/ProfessionalPolicy.php` — verifica `belongsToOrganization()`
+- `app/Policies/AppointmentPolicy.php` — verifica `belongsToOrganization()`
+- `app/Policies/CashRegisterPolicy.php` — verifica `belongsToOrganization()`
+- `app/Policies/DailyServiceEntryPolicy.php` — verifica `belongsToOrganization()`
+- `app/Policies/CashTransactionPolicy.php` — verifica `belongsToOrganization()`
+- `app/Policies/MonthlyExpensePolicy.php` — verifica `belongsToOrganization()`
+- `app/Providers/AppServiceProvider.php` — registra `OrganizationPolicy`
+- `app/Http/Controllers/Api/*Controller.php` — removidos filtros manuais por `user_id`
+- `routes/api.php` — rotas envolvidas por `TenantMiddleware`
+- `database/seeders/ProductionSeeder.php` — cria org padrão e vincula admin com role `admin`
+- `tests/TestCase.php` — cria organização padrão e seta tenant no `setUp()`
+- `database/factories/UserFactory.php` — auto-anexa usuário à org atual via `configure()`
+- `database/factories/*Factory.php` — removido `organization_id` explícito (rely on auto-fill)
+
+**Testes:**
+- `tests/Feature/Api/CustomerApiTest.php` — atualizado para `organization_id`
+- `tests/Feature/Api/ServiceApiTest.php` — atualizado para `organization_id`
+- `tests/Feature/Api/CashRegisterApiTest.php` — atualizado para `organization_id`
+- `tests/Feature/Api/DailyEntryApiTest.php` — atualizado para `organization_id`
+- `tests/Feature/Api/AppointmentApiTest.php` — atualizado para `organization_id`
+- `tests/Feature/Api/CashTransactionTest.php` — atualizado para `organization_id`
+- `tests/Feature/Api/MonthlyExpenseTest.php` — atualizado para `organization_id`
+
+---
+
+### API Endpoints (Sem alterações de rota)
+
+Nenhum endpoint novo ou removido. Todos os endpoints existentes agora automaticamente filtram por `organization_id` via Global Scope.
+
+---
+
+### Testes
+
+| Suite | Testes | Status |
+|-------|--------|--------|
+| CashTransactionTest | 14 | ✅ Passando |
+| MonthlyExpenseTest | 12 | ✅ Passando |
+| CustomerApiTest | 10 | ✅ Passando |
+| ServiceApiTest | 9 | ✅ Passando |
+| CashRegisterApiTest | 9 | ✅ Passando |
+| DailyEntryApiTest | 12 | ✅ Passando |
+| AppointmentApiTest | 8 | ✅ Passando |
+| Suites Jetstream | 23 | ✅ Passando |
+| **Total** | **97** | **✅ 231 assertions** |
+
+---
+
+### Decisões Técnicas da Versão 0.3.0
+
+1. **Single DB + `organization_id`**  
+   Hostinger não permite criação programática de bancos de dados. Optou-se por isolamento lógico com `organization_id` em vez de multi-database.
+
+2. **Global Scope em trait (`BelongsToOrganization`)**  
+   Em vez de manualmente adicionar `where('organization_id', ...)` em cada controller, o Global Scope aplica o filtro automaticamente em todas as queries. O evento `creating` auto-preenche o campo, eliminando repetição.
+
+3. **Fresh migration ao invés de migration aditiva**  
+   Como a produção ainda tem poucos dados e permite re-seed, alterou-se as migrations existentes para trocar `user_id` por `organization_id` diretamente. Isso evita migrations complexas de migração de dados.
+
+4. **Política de acesso retorna 404 para outros tenants**  
+   Com o Global Scope, registros de outras organizações são invisíveis. Tentar acessar um registro de outro tenant retorna 404 (não 403), o que é mais seguro pois não revela a existência do registro.
+
+5. **`opened_by`/`closed_by`/`created_by` preservados como `user_id`**  
+   Esses campos indicam QUEM realizou a ação, não qual tenant o registro pertence. Foram mantidos para auditoria.
+
+6. **Testes com TenantManager setado no setUp**  
+   `TestCase::setUp()` cria uma organização e seta como tenant atual. `UserFactory::configure()` auto-anexa usuários criados a essa organização. Isso permite que os testes continuem simples (`User::factory()->create()`) enquanto respeitam o isolamento por tenant.
+
+---
+
+## [0.2.0] — 2025-04-29
+
+### Commit principal
+Sessão de desenvolvimento — implementação das funcionalidades de alta prioridade pós-deploy MVP.
+
+### Status do Projeto
+**Fase:** MVP Operacional em Produção (Laravel Cloud)
+**URL:** https://nezor-main-3kvt0t.free.laravel.cloud
+**Branch:** `develop` (trabalho atual)
+**Testes:** 97 passando (231 assertions)
+
+---
+
+### Funcionalidades Implementadas Nesta Versão
+
+#### 1. CashTransactions (Transações de Caixa)
+| Aspecto | Detalhe |
+|---------|---------|
+| **Problema** | Caixa só registrava recebimentos de atendimentos. Não havia como registrar saídas, sangrias ou suprimentos |
+| **Solução** | Sistema completo de transações de caixa com 4 tipos |
+| **Backend** | Model, Migration, Controller, Policy, 2 Form Requests, 14 testes |
+| **Frontend** | Submenu no sidebar (desktop), botões mobile, página de listagem por tipo |
+| **Regra de negócio** | `expected_amount` do caixa é atualizado automaticamente: income/supply (+), expense/withdrawal (-) |
+| **Validação** | Transações só com caixa aberto |
+
+#### 2. MonthlyExpenses (Despesas Mensais)
+| Aspecto | Detalhe |
+|---------|---------|
+| **Problema** | Relatórios não consideravam despesas; lucro estava inflado |
+| **Solução** | Cadastro de despesas com 12 categorias + cálculo real do lucro |
+| **Backend** | Model, Migration, Controller, Policy, 2 Form Requests, 12 testes |
+| **Frontend** | Aba "Despesas" dentro da página Relatórios com CRUD completo |
+| **Regra de negócio** | `Lucro = Faturamento - Comissões - Despesas` |
+| **Categorias** | Água, Luz, Aluguel, Internet, Produtos, Materiais, Salário, Pró-labore, Marketing, Manutenção, Impostos, Outros |
+
+#### 3. ReportsController (Relatórios com Date Range)
+| Aspecto | Detalhe |
+|---------|---------|
+| **Problema** | Dashboard fixo em "mês atual", não permitia análise por período |
+| **Solução** | Endpoint `/api/reports` com filtros `start_date` e `end_date` |
+| **Dados retornados** | KPIs (revenue, commission, expenses, profit), rankings, gráfico de tendência, breakdown de despesas |
+| **Frontend** | Date picker funcional na página Reports + abas Resumo/Despesas |
+
+#### 4. Ajustes no Caixa
+| Aspecto | Detalhe |
+|---------|---------|
+| **Relação** | `CashRegister` agora carrega `cashTransactions` no endpoint show |
+| **Resumo** | Página do caixa mostra total por tipo de transação |
+| **Mobile** | 4 botões de ação rápida: +Entrada, +Saída, +Sangria, +Suprimento |
+
+---
+
+### Arquivos Criados
+
+**Backend (17 arquivos):**
+- `database/migrations/2026_04_29_203909_create_cash_transactions_table.php`
+- `database/migrations/2026_04_29_204000_create_monthly_expenses_table.php`
+- `app/Models/CashTransaction.php`
+- `app/Models/MonthlyExpense.php`
+- `app/Http/Controllers/Api/CashTransactionController.php`
+- `app/Http/Controllers/Api/MonthlyExpenseController.php`
+- `app/Http/Controllers/Api/ReportsController.php`
+- `app/Policies/CashTransactionPolicy.php`
+- `app/Policies/MonthlyExpensePolicy.php`
+- `app/Http/Requests/StoreCashTransactionRequest.php`
+- `app/Http/Requests/UpdateCashTransactionRequest.php`
+- `app/Http/Requests/StoreMonthlyExpenseRequest.php`
+- `app/Http/Requests/UpdateMonthlyExpenseRequest.php`
+- `database/factories/CashTransactionFactory.php`
+- `database/factories/MonthlyExpenseFactory.php`
+- `tests/Feature/Api/CashTransactionTest.php` (14 testes)
+- `tests/Feature/Api/MonthlyExpenseTest.php` (12 testes)
+
+**Frontend (1 arquivo novo, 3 modificados):**
+- `resources/js/Pages/CashTransactions.vue` (novo)
+- `resources/js/Layouts/AppLayout.vue` (submenu caixa)
+- `resources/js/Pages/CashRegister.vue` (botões mobile + transactions)
+- `resources/js/Pages/Reports.vue` (abas + despesas + date range)
+
+**Documentação:**
+- `resources/markdown/support.md` (atualizado com transações e despesas)
+
+---
+
+### Arquivos Modificados
+
+- `app/Providers/AppServiceProvider.php` — registro das novas policies
+- `app/Models/CashRegister.php` — relação `cashTransactions()`
+- `app/Http/Controllers/Api/CashRegisterController.php` — show carrega transactions
+- `routes/api.php` — 6 novas rotas
+- `routes/web.php` — rota `/caixa/transacoes/{type}`
+
+---
+
+### API Endpoints (Novos)
+
+```
+GET    /api/cash-transactions           # Listar transações (filtros: type, cash_register_id)
+POST   /api/cash-transactions           # Criar transação
+GET    /api/cash-transactions/{id}      # Mostrar transação
+PUT    /api/cash-transactions/{id}      # Atualizar transação
+DELETE /api/cash-transactions/{id}      # Excluir transação
+
+GET    /api/monthly-expenses            # Listar despesas (filtros: start_date, end_date, category)
+POST   /api/monthly-expenses            # Criar despesa
+GET    /api/monthly-expenses/{id}       # Mostrar despesa
+PUT    /api/monthly-expenses/{id}       # Atualizar despesa
+DELETE /api/monthly-expenses/{id}       # Excluir despesa
+GET    /api/monthly-expenses/categories/list  # Listar categorias únicas
+GET    /api/monthly-expenses/summary/totals   # Resumo por categoria
+
+GET    /api/reports                     # Relatório completo (filtros: start_date, end_date)
+```
+
+---
+
+### Testes
+
+| Suite | Testes | Status |
+|-------|--------|--------|
+| CashTransactionTest | 14 | ✅ Passando |
+| MonthlyExpenseTest | 12 | ✅ Passando |
+| Suites existentes | 71 | ✅ Passando |
+| **Total** | **97** | **✅ 231 assertions** |
+
+---
+
+### Decisões Técnicas da Versão 0.2.0
+
+1. **CashTransactions vinculadas ao CashRegister**  
+   Em vez de criar transações genéricas, optou-se por vincular ao `cash_register_id` para manter o histórico por dia de caixa e facilitar auditoria futura.
+
+2. **MonthlyExpenses separado de CashTransactions**  
+   Despesas operacionais (aluguel, luz) não são transações de caixa — são custos fixos/recorrentes. Manter separado permite análise financeira mais rica (despesa vs. fluxo de caixa).
+
+3. **Aba de despesas dentro de Reports**  
+   Em vez de nova página no menu, despesas ficam na aba "Despesas" da tela de Relatórios. Isso reduz complexidade de navegação e contextualiza despesas com os números financeiros.
+
+4. **Submenu no sidebar para desktop, botões na página para mobile**  
+   Desktop ganha navegação rápida via submenu. Mobile mantém UX simples com botões de ação na página do caixa.
+
+5. **ReportsController em vez de modificar DashboardController**  
+   Criado novo controller para não quebrar compatibilidade com o dashboard existente. O dashboard continua mostrando o mês atual; reports permite períodos customizados.
 
 ---
 
@@ -11,9 +301,7 @@
 `d5c422e1` — chore: remove workflows from codebase
 
 ### Resumo
-Primeira versão funcional do sistema Nezor com base no Laravel 13 + Vue 3, migrada do template padrão `laravel/laravel` para a estrutura de negócio do salão de beleza. O repositório foi publicado em https://github.com/rflfl/nezor.git e o `README.md` foi reescrito para refletir o escopo do produto.
-
----
+Primeira versão funcional do sistema Nezor com base no Laravel 13 + Vue 3, migrada do template padrão `laravel/laravel` para a estrutura de negócio do salão de beleza.
 
 ### Infraestrutura & Configuração
 
@@ -24,7 +312,6 @@ Primeira versão funcional do sistema Nezor com base no Laravel 13 + Vue 3, migr
 | Sanctum | Instalado para autenticação de SPA e tokens de API. |
 | Tailwind CSS + PostCSS | Configurado com paleta de cores customizada conforme design system (primary `#01696F`, accent `#D19900`, etc.). |
 | Vite | Build tool mantido; aliases `@` e `ziggy` configurados. |
-| GitHub Workflows | Removidos `issues.yml`, `pull-requests.yml`, `tests.yml` e `update-changelog.yml` do repositório remoto para evitar conflitos de permissão com PAT. Arquivos preservados localmente em `.github/workflows/`. |
 
 ### Banco de Dados
 
@@ -39,19 +326,14 @@ Primeira versão funcional do sistema Nezor com base no Laravel 13 + Vue 3, migr
 | `appointments` | Agendamentos com status (`scheduled`, `confirmed`, `in_progress`, `completed`, `cancelled`, `no_show`). |
 | `cash_registers` | Caixa diário com abertura, fechamento e cálculo de diferença. |
 | `daily_service_entries` | Lançamentos rápidos de atendimentos do dia (encaixes e walk-ins). |
-| `cash_transactions` | Movimentações financeiras vinculadas ao caixa (entrada, saída, sangria, suprimento). |
-| `monthly_expenses` | Despesas operacionais mensais para cálculo de lucro. |
 
-**Convenções aplicadas:**
-- Todas as tabelas multi-tenant possuem `organization_id` com índice composto.
-- `SoftDeletes` em todas as entidades de negócio.
-- Foreign keys com `cascadeOnDelete` ou `restrictOnDelete` conforme criticidade.
+**Nota:** as tabelas `cash_transactions` e `monthly_expenses` foram adicionadas na versão 0.2.0.
 
 ### Backend — API & Regras
 
 | Controller | Responsabilidade |
 |------------|------------------|
-| `Api\DashboardController` | Consolidado de indicadores: faturamento do dia, faturamento do mês, comissões, despesas, lucro mensal e caixa aberto. |
+| `Api\DashboardController` | Consolidado de indicadores: faturamento do dia, faturamento do mês, comissões, lucro mensal e caixa aberto. |
 | `Api\CustomerController` | CRUD de clientes com paginação e busca por nome/telefone. |
 | `Api\ServiceController` | CRUD de serviços com validação customizada (soma dos percentuais deve ser 100%). |
 | `Api\ProfessionalController` | CRUD de profissionais. |
@@ -59,10 +341,7 @@ Primeira versão funcional do sistema Nezor com base no Laravel 13 + Vue 3, migr
 | `Api\DailyServiceEntryController` | Lançamentos diários com vínculo opcional a caixa e agendamento. |
 | `Api\CashRegisterController` | Abertura, fechamento e transações de caixa. |
 
-**Segurança:**
-- Policies baseadas em `organization_id` para todos os recursos.
-- Global Scope (`BelongsToTenant`) aplica filtro automático por `current_organization_id` em todos os models multi-tenant.
-- Form Requests validam regras de negócio (ex: percentuais de comissão, datas, relacionamentos obrigatórios).
+**Nota:** os controllers `CashTransactionController`, `MonthlyExpenseController` e `ReportsController` foram adicionados na versão 0.2.0.
 
 ### Frontend — Vue 3 + Inertia
 
@@ -77,12 +356,9 @@ Primeira versão funcional do sistema Nezor com base no Laravel 13 + Vue 3, migr
 | `CashRegister.vue` | Controle de caixa (abertura, fechamento, transações). |
 | `Reports.vue` | Relatórios financeiros por período com gráficos. |
 
-**Bibliotecas adicionadas:**
-- `vue-router` (via Inertia), `pinia` (state management), `dayjs` (datas), `apexcharts` (gráficos).
-- Componentes UI baseados em shadcn/vue (`Button`, `Card`, `Dialog`, etc.).
-- Composables `useApi.js` (axios centralizado) e `useMask.js` (máscaras de telefone, CPF, CNPJ, moeda).
+**Nota:** a página `CashTransactions.vue` foi adicionada na versão 0.2.0.
 
-### Testes
+### Testes (versão 0.1.0)
 
 | Suite | Cobertura |
 |-------|-----------|
@@ -93,30 +369,64 @@ Primeira versão funcional do sistema Nezor com base no Laravel 13 + Vue 3, migr
 | `tests/Feature/ApiTokenPermissionsTest.php` | Permissões de tokens Sanctum. |
 | `tests/Feature/BrowserSessionsTest.php` | Encerramento de sessões ativas. |
 
-### Decisões Técnicas Relevantes
+### Decisões Técnicas da Versão 0.1.0
 
 1. **Multi-tenancy por Scoped Queries**  
-   Optou-se por Global Scope manual (`TenantScope`) + trait `BelongsToTenant` em vez de packages de terceiros. Isso garante controle total sobre o isolamento de dados e integração nativa com Eloquent, mantendo a flexibilidade para futura migração para múltiplos bancos de dados.
+   Optou-se por Global Scope manual (`TenantScope`) + trait `BelongsToTenant` em vez de packages de terceiros.
 
 2. **Daily Service Entries separado de Appointments**  
-   Criou-se a tabela `daily_service_entries` além de `appointments` para atender o fluxo operacional real do balcão: muitos atendimentos são encaixes ou walk-ins que não passam pela agenda prévia. Isso evita poluir o calendário com registros de última hora.
+   Criou-se a tabela `daily_service_entries` além de `appointments` para atender o fluxo operacional real do balcão.
 
 3. **Cálculo de comissão duplicado no banco**  
-   Os campos `professional_amount` e `salon_amount` são persistidos em `appointments` e `daily_service_entries` (não calculados on-the-fly). Isso garante auditoria histórica mesmo se o percentual do serviço for alterado posteriormente.
-
-4. **Remoção dos workflows do GitHub**  
-   Os workflows padrão do Laravel foram removidos do commit inicial porque o token de acesso pessoal (PAT) utilizado não possui escopo `workflow`. Eles podem ser re-adicionados futuramente com um token adequado ou via GitHub App.
+   Os campos `professional_amount` e `salon_amount` são persistidos (não calculados on-the-fly) para garantir auditoria histórica.
 
 ---
 
 ## Próximos Passos Planejados
 
-- [ ] Configurar CI/CD real com GitHub Actions (requer PAT com escopo `workflow`).
-- [ ] Implementar broadcasting real-time (Laravel Reverb) para agenda e caixa.
-- [ ] Adicionar envio de e-mails transacionais (Resend + Vue Email).
-- [ ] Criar seeders dedicados para demo/staging.
-- [ ] Escrever testes de integração para os controllers de API.
+### Curto prazo (alta prioridade)
+- [x] CashTransactions (entradas, saídas, sangrias, suprimentos)
+- [x] MonthlyExpenses (despesas operacionais)
+- [x] Reports com date range e cálculo real de lucro
+- [x] Multi-tenancy por organização (v0.3.0)
+- [ ] Deploy das migrations v0.3.0 em produção (Laravel Cloud)
+- [ ] Testes manuais pós-deploy no ambiente de produção
+
+### Médio prazo
+- [ ] Configurar CI/CD real com GitHub Actions
+- [ ] Implementar broadcasting real-time (Laravel Reverb) para agenda e caixa
+- [ ] Adicionar envio de e-mails transacionais (Resend + Vue Email)
+- [ ] Relatório detalhado por profissional (PDF)
+- [ ] Gráfico de despesas por categoria
+
+### Longo prazo
+- [ ] Programa de fidelidade e cashback
+- [ ] Controle de estoque de produtos
+- [ ] Emissão fiscal (NFS-e)
+- [ ] App mobile nativo
 
 ---
 
-*Documento gerado automaticamente em 25/04/2025.*
+## Convenções do Projeto
+
+### Nomenclatura de arquivos
+- Controllers: `PascalCase` + `Controller` suffix (`CustomerController.php`)
+- Models: `PascalCase` singular (`Customer.php`)
+- Migrations: `YYYY_MM_DD_HHMMSS_create_table_name_table.php`
+- Vue pages: `PascalCase.vue` (`Customers.vue`)
+- Tests: `PascalCaseTest.php` (`CustomerApiTest.php`)
+
+### Padrões de código
+- **Backend:** PHP 8.3+, typed properties, return types, Laravel Pint
+- **Frontend:** Vue 3 Composition API, TypeScript, Tailwind CSS
+- **Testes:** PHPUnit, RefreshDatabase, factories, SQLite in-memory
+- **API:** RESTful, JSON, HTTP status codes padrão
+
+### Estrutura de branches
+- `main` — produção (deploy automático via Laravel Cloud)
+- `develop` — desenvolvimento ativo
+- `feature/*` — funcionalidades isoladas
+
+---
+
+*Documento atualizado em 30/04/2025.*

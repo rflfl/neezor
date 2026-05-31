@@ -4,17 +4,28 @@ namespace App\Providers;
 
 use App\Models\Appointment;
 use App\Models\CashRegister;
+use App\Models\CashTransaction;
 use App\Models\Customer;
 use App\Models\DailyServiceEntry;
+use App\Models\MonthlyExpense;
+use App\Models\Organization;
 use App\Models\Professional;
 use App\Models\Service;
+use App\Models\ServicePackagePurchase;
+use App\Models\ServicePackageTemplate;
 use App\Policies\AppointmentPolicy;
 use App\Policies\CashRegisterPolicy;
+use App\Policies\CashTransactionPolicy;
 use App\Policies\CustomerPolicy;
 use App\Policies\DailyServiceEntryPolicy;
+use App\Policies\MonthlyExpensePolicy;
+use App\Policies\OrganizationPolicy;
 use App\Policies\ProfessionalPolicy;
+use App\Policies\ServicePackagePurchasePolicy;
+use App\Policies\ServicePackageTemplatePolicy;
 use App\Policies\ServicePolicy;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\ServiceProvider;
 
 class AppServiceProvider extends ServiceProvider
@@ -38,5 +49,33 @@ class AppServiceProvider extends ServiceProvider
         Gate::policy(Appointment::class, AppointmentPolicy::class);
         Gate::policy(CashRegister::class, CashRegisterPolicy::class);
         Gate::policy(DailyServiceEntry::class, DailyServiceEntryPolicy::class);
+        Gate::policy(CashTransaction::class, CashTransactionPolicy::class);
+        Gate::policy(MonthlyExpense::class, MonthlyExpensePolicy::class);
+        Gate::policy(Organization::class, OrganizationPolicy::class);
+        Gate::policy(ServicePackagePurchase::class, ServicePackagePurchasePolicy::class);
+        Gate::policy(ServicePackageTemplate::class, ServicePackageTemplatePolicy::class);
+
+        $this->registerSecurityAuditLogging();
+    }
+
+    private function registerSecurityAuditLogging(): void
+    {
+        Gate::after(function ($user, $ability, $result, $arguments) {
+            if (! $result) {
+                $resource = $arguments[0] ?? 'unknown';
+                $resourceId = is_object($resource) ? ($resource->id ?? 'class') : $resource;
+                $resourceClass = is_object($resource) ? get_class($resource) : 'unknown';
+
+                Log::channel('security')->warning('Authorization denied', [
+                    'user_id' => $user?->id,
+                    'ability' => $ability,
+                    'resource_class' => $resourceClass,
+                    'resource_id' => $resourceId,
+                    'ip' => request()->ip(),
+                    'url' => request()->url(),
+                    'method' => request()->method(),
+                ]);
+            }
+        });
     }
 }

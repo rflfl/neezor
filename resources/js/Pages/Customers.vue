@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref, onMounted } from 'vue';
-import { useForm } from '@inertiajs/vue3';
-import { PhUsers, PhPlus, PhMagnifyingGlass, PhX, PhPencil, PhTrash, PhPhone, PhEnvelope, PhCalendar, PhCake } from '@phosphor-icons/vue';
+import { useForm, router } from '@inertiajs/vue3';
+import { PhUsers, PhPlus, PhMagnifyingGlass, PhX, PhPencil, PhTrash, PhPhone, PhEnvelope, PhCalendar, PhCake, PhEye } from '@phosphor-icons/vue';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import { useApi } from '@/composables/useApi';
 import { useMask } from '@/composables/useMask';
@@ -162,6 +162,9 @@ function deleteCustomer(customer: any) {
               <span :class="customer.active ? 'bg-green-600/10 text-green-600' : 'bg-red-600/10 text-red-600'" class="px-2 py-1 rounded-full text-xs font-medium">
                 {{ customer.active ? 'Ativo' : 'Inativo' }}
               </span>
+              <button @click="router.visit(`/clientes/${customer.id}`)" class="p-2 text-muted hover:text-teal-600 transition-colors" title="Ver detalhes">
+                <PhEye class="w-5 h-5" />
+              </button>
               <button @click="openModal(customer)" class="p-2 text-muted hover:text-teal-600 transition-colors">
                 <PhPencil class="w-5 h-5" />
               </button>

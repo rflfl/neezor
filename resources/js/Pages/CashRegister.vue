@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref, onMounted, computed } from 'vue';
 import { useForm } from '@inertiajs/vue3';
-import { PhWallet, PhPlus, PhX, PhCurrencyCircleDollar, PhTrendUp, PhTrendDown, PhFunnel } from '@phosphor-icons/vue';
+import { PhWallet, PhPlus, PhX, PhCurrencyCircleDollar, PhArrowUp, PhArrowDown, PhMinus, PhTrendUp } from '@phosphor-icons/vue';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import { useApi } from '@/composables/useApi';
 
@@ -11,6 +11,7 @@ const cashRegister = ref<any>(null);
 const showOpenModal = ref(false);
 const showCloseModal = ref(false);
 const entries = ref([]);
+const transactions = ref([]);
 
 const form = useForm({
   opening_amount: 0,
@@ -28,9 +29,19 @@ async function fetchOpenCashRegister() {
     if (cashRegister.value?.id) {
       const data = await api.get(`/cash-registers/${cashRegister.value.id}`);
       entries.value = data.daily_service_entries || [];
+      await fetchTransactions(cashRegister.value.id);
     }
   } catch (e) {
     console.error('Erro ao buscar caixa:', e);
+  }
+}
+
+async function fetchTransactions(cashRegisterId: number) {
+  try {
+    const data = await api.get(`/cash-transactions?cash_register_id=${cashRegisterId}`);
+    transactions.value = data.data || [];
+  } catch (e) {
+    console.error('Erro ao buscar transações:', e);
   }
 }
 
@@ -58,6 +69,7 @@ async function closeCashRegister() {
     form.reset();
     cashRegister.value = null;
     entries.value = [];
+    transactions.value = [];
   } catch (e: any) {
     if (e.response?.data?.errors) {
       form.setError(e.response.data.errors);
@@ -68,6 +80,10 @@ async function closeCashRegister() {
 
 function formatCurrency(value: number) {
   return new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(value || 0);
+}
+
+function formatDate(dateStr: string) {
+  return new Date(dateStr).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
 }
 
 const expectedAmount = computed(() => parseFloat(cashRegister.value?.expected_amount || 0));
@@ -81,6 +97,21 @@ const entriesByMethod = computed(() => {
   }
   return map;
 });
+
+const transactionsByType = computed(() => {
+  const result = { income: 0, expense: 0, withdrawal: 0, supply: 0 };
+  for (const t of transactions.value) {
+    result[t.type] = (result[t.type] || 0) + parseFloat(t.amount);
+  }
+  return result;
+});
+
+const transactionTypeLabels: Record<string, { label: string; color: string; icon: any }> = {
+  income: { label: 'Entradas', color: 'text-green-600', icon: PhArrowUp },
+  expense: { label: 'Saídas', color: 'text-red-600', icon: PhArrowDown },
+  withdrawal: { label: 'Sangrias', color: 'text-orange-600', icon: PhMinus },
+  supply: { label: 'Suprimentos', color: 'text-blue-600', icon: PhTrendUp },
+};
 </script>
 
 <template>
@@ -113,6 +144,27 @@ const entriesByMethod = computed(() => {
 
       <!-- Open Cash Register Info -->
       <div v-else class="space-y-4">
+        <!-- Mobile Transaction Buttons -->
+        <div class="lg:hidden grid grid-cols-2 gap-2">
+          <a href="/caixa/transacoes/entrada" class="flex items-center justify-center gap-2 px-3 py-2 bg-green-600 text-white rounded-xl text-sm hover:bg-green-700 transition-colors">
+            <PhArrowUp class="w-4 h-4" />
+            + Entrada
+          </a>
+          <a href="/caixa/transacoes/saida" class="flex items-center justify-center gap-2 px-3 py-2 bg-red-600 text-white rounded-xl text-sm hover:bg-red-700 transition-colors">
+            <PhArrowDown class="w-4 h-4" />
+            + Saída
+          </a>
+          <a href="/caixa/transacoes/sangria" class="flex items-center justify-center gap-2 px-3 py-2 bg-orange-600 text-white rounded-xl text-sm hover:bg-orange-700 transition-colors">
+            <PhMinus class="w-4 h-4" />
+            + Sangria
+          </a>
+          <a href="/caixa/transacoes/suprimento" class="flex items-center justify-center gap-2 px-3 py-2 bg-blue-600 text-white rounded-xl text-sm hover:bg-blue-700 transition-colors">
+            <PhTrendUp class="w-4 h-4" />
+            + Suprimento
+          </a>
+        </div>
+
+        <!-- Totals Cards -->
         <div class="grid md:grid-cols-3 gap-4">
           <div class="bg-white dark:bg-zinc-900 rounded-2xl p-6 border border-border/50">
             <p class="text-sm text-muted mb-1">Abertura</p>
@@ -132,6 +184,17 @@ const entriesByMethod = computed(() => {
         <div class="flex items-center gap-2">
           <span class="w-3 h-3 rounded-full bg-green-600 animate-pulse"></span>
           <span class="text-sm text-muted">Caixa aberto desde {{ cashRegister.open_time }}</span>
+        </div>
+
+        <!-- Transactions Summary -->
+        <div v-if="transactions.length > 0" class="bg-white dark:bg-zinc-900 rounded-2xl p-6 border border-border/50">
+          <h3 class="text-lg font-semibold text-text dark:text-white mb-4">Transações do Caixa</h3>
+          <div class="grid grid-cols-2 md:grid-cols-4 gap-4">
+            <div v-for="(amount, type) in transactionsByType" :key="type" class="p-4 bg-secondary/30 rounded-xl text-center">
+              <p class="text-xs text-muted">{{ transactionTypeLabels[type]?.label || type }}</p>
+              <p class="font-semibold text-lg" :class="transactionTypeLabels[type]?.color || 'text-text'">{{ formatCurrency(amount) }}</p>
+            </div>
+          </div>
         </div>
 
         <!-- Entries -->

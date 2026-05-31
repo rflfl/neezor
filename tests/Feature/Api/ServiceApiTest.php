@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Api;
 
+use App\Models\Organization;
 use App\Models\Service;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -22,8 +23,9 @@ class ServiceApiTest extends TestCase
     // test
     public function test_lists_services_for_authenticated_user()
     {
-        Service::factory()->count(3)->create(['user_id' => $this->user->id]);
-        Service::factory()->create(); // different user
+        Service::factory()->count(3)->create();
+        $otherOrg = Organization::factory()->create();
+        Service::factory()->create(['organization_id' => $otherOrg->id]);
 
         $response = $this->actingAs($this->user)
             ->getJson('/api/services');
@@ -52,7 +54,6 @@ class ServiceApiTest extends TestCase
 
         $this->assertDatabaseHas('services', [
             'name' => 'Corte Feminino',
-            'user_id' => $this->user->id,
         ]);
     }
 
@@ -94,7 +95,6 @@ class ServiceApiTest extends TestCase
     public function test_updates_a_service()
     {
         $service = Service::factory()->create([
-            'user_id' => $this->user->id,
             'professional_percentage' => 40,
             'salon_percentage' => 60,
         ]);
@@ -113,7 +113,6 @@ class ServiceApiTest extends TestCase
     public function test_rejects_update_when_new_percentages_do_not_sum_to_100()
     {
         $service = Service::factory()->create([
-            'user_id' => $this->user->id,
             'professional_percentage' => 40,
             'salon_percentage' => 60,
         ]);
@@ -131,7 +130,7 @@ class ServiceApiTest extends TestCase
     // test
     public function test_deletes_a_service()
     {
-        $service = Service::factory()->create(['user_id' => $this->user->id]);
+        $service = Service::factory()->create();
 
         $this->actingAs($this->user)
             ->deleteJson("/api/services/{$service->id}")
@@ -143,8 +142,8 @@ class ServiceApiTest extends TestCase
     // test
     public function test_filters_services_by_category()
     {
-        Service::factory()->create(['user_id' => $this->user->id, 'category' => 'Cabelo']);
-        Service::factory()->create(['user_id' => $this->user->id, 'category' => 'Unhas']);
+        Service::factory()->create(['category' => 'Cabelo']);
+        Service::factory()->create(['category' => 'Unhas']);
 
         $response = $this->actingAs($this->user)
             ->getJson('/api/services?category=Cabelo');
@@ -156,9 +155,9 @@ class ServiceApiTest extends TestCase
     // test
     public function test_lists_categories()
     {
-        Service::factory()->create(['user_id' => $this->user->id, 'category' => 'Cabelo']);
-        Service::factory()->create(['user_id' => $this->user->id, 'category' => 'Unhas']);
-        Service::factory()->create(['user_id' => $this->user->id, 'category' => null]);
+        Service::factory()->create(['category' => 'Cabelo']);
+        Service::factory()->create(['category' => 'Unhas']);
+        Service::factory()->create(['category' => null]);
 
         $response = $this->actingAs($this->user)
             ->getJson('/api/services/categories');

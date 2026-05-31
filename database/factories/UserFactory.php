@@ -2,8 +2,10 @@
 
 namespace Database\Factories;
 
+use App\Models\Organization;
 use App\Models\Team;
 use App\Models\User;
+use App\Services\TenantManager;
 use Illuminate\Database\Eloquent\Factories\Factory;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
@@ -36,7 +38,19 @@ class UserFactory extends Factory
             'remember_token' => Str::random(10),
             'profile_photo_path' => null,
             'current_team_id' => null,
+            'current_organization_id' => null,
         ];
+    }
+
+    public function configure(): static
+    {
+        return $this->afterCreating(function (User $user) {
+            if (TenantManager::hasTenant() && !$user->current_organization_id) {
+                $org = TenantManager::getCurrentTenant();
+                $user->organizations()->attach($org, ['role' => 'admin']);
+                $user->update(['current_organization_id' => $org->id]);
+            }
+        });
     }
 
     /**
