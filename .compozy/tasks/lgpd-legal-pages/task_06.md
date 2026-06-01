@@ -34,9 +34,9 @@ Modifies `HandleInertiaRequests` to call `LegalService::userNeedsReconsent()` an
 
 ## Subtasks
 
-- [ ] 06.1 Import `LegalService` in `HandleInertiaRequests`
-- [ ] 06.2 Add `needs_reconsent` and `reconsent_deadline` to auth.user array when user is authenticated
-- [ ] 06.3 Write unit tests for the updated share() method behavior
+- [x] 06.1 Import `LegalService` in `HandleInertiaRequests`
+- [x] 06.2 Add `needs_reconsent` and `reconsent_deadline` to auth.user array when user is authenticated
+- [x] 06.3 Write unit tests for the updated share() method behavior
 
 ## Implementation Details
 
@@ -65,13 +65,13 @@ See TechSpec "System Architecture — Component Overview" for the data flow. The
 ## Tests
 
 - Unit tests:
-  - [ ] Authenticated user with current consent gets `needs_reconsent: false`
-  - [ ] Authenticated user with no consent record gets `needs_reconsent: true`
-  - [ ] Authenticated user with outdated consent gets `needs_reconsent: true`
-  - [ ] Unauthenticated user gets null auth.user without errors
-  - [ ] Existing auth.user fields (id, name, email) are still present
-  - [ ] reconsent_deadline is null when no reconsent is needed
-  - [ ] reconsent_deadline is an ISO 8601 date string when reconsent is needed
+  - [x] Authenticated user with current consent gets `needs_reconsent: false`
+  - [x] Authenticated user with no consent record gets `needs_reconsent: true`
+  - [x] Authenticated user with outdated consent gets `needs_reconsent: true`
+  - [x] Unauthenticated user gets null auth.user without errors
+  - [x] Existing auth.user fields (id, name, email) are still present
+  - [x] reconsent_deadline is null when no reconsent is needed
+  - [x] reconsent_deadline is an ISO 8601 date string when reconsent is needed
 - Test coverage target: >=80%
 - All tests must pass
 

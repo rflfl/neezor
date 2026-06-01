@@ -38,11 +38,11 @@ Creates a reusable Vue banner component that shows a dismissible notification du
 
 ## Subtasks
 
-- [ ] 07.1 Create `resources/js/Components/AppReconsentBanner.vue` with banner and overlay states
-- [ ] 07.2 Create `resources/js/Pages/ConsentRequired.vue` as the blocking page
-- [ ] 07.3 Mount `AppReconsentBanner` in `resources/js/Layouts/AppLayout.vue`
-- [ ] 07.4 Add POST to `/api/consent/reconsent` with loading/success/error states
-- [ ] 07.5 Write integration tests verifying banner and overlay behavior
+- [x] 07.1 Create `resources/js/Components/AppReconsentBanner.vue` with banner and overlay states
+- [x] 07.2 Create `resources/js/Pages/ConsentRequired.vue` as the blocking page
+- [x] 07.3 Mount `AppReconsentBanner` in `resources/js/Layouts/AppLayout.vue`
+- [x] 07.4 Add POST to `/api/consent/reconsent` with loading/success/error states
+- [x] 07.5 Write integration tests verifying banner and overlay behavior
 
 ## Implementation Details
 

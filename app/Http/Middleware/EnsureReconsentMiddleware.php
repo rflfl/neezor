@@ -14,33 +14,64 @@ class EnsureReconsentMiddleware
     {
         $user = $request->user();
 
-        if (!$user) {
+        if (! $user) {
             return $next($request);
         }
 
-        $cacheKey = "reconsent_blocked:{$user->id}";
+        if ($request->routeIs('consent-required') || $request->routeIs('consent.reconsent') || $request->routeIs('my-data.*')) {
+            return $next($request);
+        }
 
-        $isBlocked = Cache::remember($cacheKey, 300, function () use ($user) {
-            if (!LegalService::userNeedsReconsent($user)) {
-                return false;
+        $isApiRoute = $request->is('api/*');
+
+        if ($isApiRoute) {
+            if ($this->isBlockedForApi($user)) {
+                return response()->json(['message' => 'Consent required'], 403);
             }
 
-            $latestTerms = LegalService::latestConsent($user, 'terms');
-            if (!$latestTerms) {
-                return true;
-            }
+            return $next($request);
+        }
 
-            $deadline = $latestTerms->accepted_at->addDays(7);
-            return now()->greaterThan($deadline);
-        });
-
-        if ($isBlocked) {
+        if ($this->isBlockedForWeb($user)) {
             if ($request->expectsJson()) {
                 return response()->json(['message' => 'Consent required'], 403);
             }
+
             return redirect()->route('consent-required');
         }
 
         return $next($request);
+    }
+
+    private function isBlockedForWeb($user): bool
+    {
+        return Cache::remember("reconsent_blocked_web:{$user->id}", 300, function () use ($user) {
+            if (! LegalService::userNeedsReconsent($user)) {
+                return false;
+            }
+
+            $latestTerms = LegalService::latestConsent($user, 'terms');
+            if (! $latestTerms) {
+                return false;
+            }
+
+            $deadline = $latestTerms->accepted_at->addDays(7);
+
+            return now()->greaterThan($deadline);
+        });
+    }
+
+    private function isBlockedForApi($user): bool
+    {
+        return Cache::remember("reconsent_blocked_api:{$user->id}", 300, function () use ($user) {
+            $latestTerms = LegalService::latestConsent($user, 'terms');
+            if (! $latestTerms) {
+                return false;
+            }
+
+            $deadline = $latestTerms->accepted_at->addDays(7);
+
+            return now()->greaterThan($deadline);
+        });
     }
 }
