@@ -51,13 +51,4 @@ class LegalService
         return $latestTerms->version !== ConfigService::currentTermsVersion();
     }
 
-    public static function currentTermsVersion(): string
-    {
-        return ConfigService::currentTermsVersion();
     }
-
-    public static function currentPolicyVersion(): string
-    {
-        return ConfigService::currentPolicyVersion();
-    }
-}

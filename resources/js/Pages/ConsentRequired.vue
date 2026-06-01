@@ -2,7 +2,7 @@
 import { ref } from 'vue';
 import { Link, router, usePage } from '@inertiajs/vue3';
 import AppLayout from '@/layouts/AppLayout.vue';
-import AppReconsentBanner from '@/components/AppReconsentBanner.vue';
+
 import { PhWarning, PhCheck } from '@phosphor-icons/vue';
 
 const page = usePage<{
@@ -45,11 +45,6 @@ async function acceptTerms() {
 
 <template>
   <AppLayout title="Consentimento Necessário">
-    <AppReconsentBanner
-      :needs_reconsent="page.props.auth.user?.needs_reconsent ?? true"
-      :reconsent_deadline="page.props.auth.user?.reconsent_deadline ?? null"
-    />
-
     <div class="max-w-2xl mx-auto">
       <div class="bg-white dark:bg-zinc-900 border border-border/50 rounded-2xl p-8 text-center shadow-sm">
         <div class="w-16 h-16 rounded-full bg-amber-500/20 flex items-center justify-center mx-auto mb-6">
