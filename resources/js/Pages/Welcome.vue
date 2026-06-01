@@ -160,7 +160,7 @@ const jsonLd = computed(() => ({
     <script type="application/ld+json">{{ JSON.stringify(jsonLd) }}</script>
   </Head>
 
-  <div class="min-h-screen bg-slate-950 text-slate-100 overflow-x-hidden font-['Figtree']">
+  <div class="min-h-screen bg-gradient-to-b from-[#020617] via-[#0b1220] to-[#020617] text-slate-100 overflow-x-hidden font-['Figtree']">
     <!-- Navbar -->
     <nav
       class="fixed top-0 left-0 right-0 z-50 transition-all duration-300"
@@ -264,7 +264,7 @@ const jsonLd = computed(() => ({
     </section>
 
     <!-- Stats Band -->
-    <section class="relative border-y border-white/5 bg-white/[0.02]">
+    <section class="relative border-y border-white/5 bg-gradient-to-b from-white/[0.03] via-white/[0.01] to-transparent">
       <div class="max-w-7xl mx-auto px-6 py-12">
         <div class="grid grid-cols-2 md:grid-cols-4 gap-8 text-center">
           <div>
@@ -355,7 +355,7 @@ const jsonLd = computed(() => ({
     </section>
 
     <!-- Testimonials -->
-    <section id="depoimentos" class="py-24 md:py-32 relative border-y border-white/5 bg-white/[0.02]">
+    <section id="depoimentos" class="py-24 md:py-32 relative border-y border-white/5 bg-gradient-to-b from-white/[0.03] via-white/[0.01] to-transparent">
       <div class="absolute bottom-0 left-1/4 w-[300px] h-[300px] rounded-full bg-coral-500/5 blur-[120px] pointer-events-none" />
       
       <div class="max-w-7xl mx-auto px-6 relative">
@@ -480,7 +480,7 @@ const jsonLd = computed(() => ({
     </section>
 
     <!-- Footer -->
-    <footer class="border-t border-white/5 py-12 bg-slate-950">
+    <footer class="border-t border-white/5 py-12 bg-transparent">
       <div class="max-w-7xl mx-auto px-6">
         <div class="flex flex-col md:flex-row items-center justify-between gap-6">
           <div class="flex items-center gap-3">
