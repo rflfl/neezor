@@ -15,6 +15,8 @@ use App\Http\Controllers\Api\DashboardController;
 use App\Http\Controllers\Api\CashTransactionController;
 use App\Http\Controllers\Api\MonthlyExpenseController;
 use App\Http\Controllers\Api\ReportsController;
+use App\Http\Controllers\Api\ReconsentController;
+use App\Http\Controllers\Api\MyDataController;
 
 Route::get('/user', function (Request $request) {
     return $request->user();
@@ -56,4 +58,12 @@ Route::middleware(['auth', \App\Http\Middleware\TenantMiddleware::class, 'thrott
 
     // Service Package Purchases
     Route::apiResource('service-package-purchases', ServicePackagePurchaseController::class);
+
+    // Consent
+    Route::post('/consent/reconsent', [ReconsentController::class, 'store'])->name('consent.reconsent');
+
+    // My Data (LGPD)
+    Route::get('/my-data', [MyDataController::class, 'show'])->name('my-data.show');
+    Route::put('/my-data', [MyDataController::class, 'update'])->name('my-data.update');
+    Route::post('/my-data/export', [MyDataController::class, 'export'])->name('my-data.export');
 });

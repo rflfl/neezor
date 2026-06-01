@@ -1,11 +1,21 @@
 <script setup lang="ts">
 import { ref } from 'vue';
-import { Head, Link, router } from '@inertiajs/vue3';
-import { PhHouse, PhCalendar, PhUsers, PhScissors, PhWallet, PhChartLine, PhGear, PhSignOut, PhList, PhX, PhBell, PhClipboardText, PhUserCircle, PhQuestion, PhArrowUp, PhArrowDown, PhMinus, PhPlus, PhCaretDown, PhPackage } from '@phosphor-icons/vue';
+import { Head, Link, router, usePage } from '@inertiajs/vue3';
+import { PhHouse, PhCalendar, PhUsers, PhScissors, PhWallet, PhChartLine, PhGear, PhSignOut, PhList, PhX, PhBell, PhClipboardText, PhUserCircle, PhQuestion, PhArrowUp, PhArrowDown, PhMinus, PhPlus, PhCaretDown, PhPackage, PhUser } from '@phosphor-icons/vue';
+import AppReconsentBanner from '@/components/AppReconsentBanner.vue';
 
 defineProps({
   title: String,
 });
+
+const page = usePage<{
+  auth: {
+    user: {
+      needs_reconsent: boolean;
+      reconsent_deadline: string | null;
+    } | null;
+  };
+}>();
 
 const showingSidebar = ref(false);
 const cashMenuOpen = ref(false);
@@ -19,6 +29,7 @@ const navigation = [
   { name: 'Serviços', href: '/servicos', icon: PhScissors },
   { name: 'Pacotes', href: '/pacotes', icon: PhPackage },
   { name: 'Relatórios', href: '/relatorios', icon: PhChartLine },
+  { name: 'Meus Dados', href: '/meus-dados', icon: PhUser },
   { name: 'Suporte', href: '/suporte', icon: PhQuestion },
 ];
 
@@ -38,6 +49,12 @@ const logout = () => {
 <template>
   <div class="min-h-screen bg-surface dark:bg-zinc-950">
     <Head :title="title" />
+
+    <AppReconsentBanner
+      v-if="page.props.auth.user"
+      :needs_reconsent="page.props.auth.user.needs_reconsent"
+      :reconsent_deadline="page.props.auth.user.reconsent_deadline"
+    />
 
     <!-- Mobile sidebar backdrop -->
     <div
