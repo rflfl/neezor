@@ -17,6 +17,7 @@ return Application::configure(basePath: dirname(__DIR__))
             \Illuminate\Http\Middleware\AddLinkHeadersForPreloadedAssets::class,
             \App\Http\Middleware\SecurityHeaders::class,
             \App\Http\Middleware\AbsoluteSessionTimeout::class,
+            \App\Http\Middleware\EnsureReconsentMiddleware::class,
         ]);
 
         $middleware->api(append: [
