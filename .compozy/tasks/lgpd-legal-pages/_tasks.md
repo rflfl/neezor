@@ -7,7 +7,7 @@
 | 01 | Database migrations: consent_logs + config | completed | low | — |
 | 02 | Backend models and services | completed | medium | task_01 |
 | 03 | Enable Jetstream terms feature + markdown placeholders | **completed** | low | task_02 |
-| 04 | Hook consent logging on registration | pending | low | task_02 |
+| 04 | Hook consent logging on registration | **completed** | low | task_02 |
 | 05 | Fix footer legal links | pending | low | task_03 |
 | 06 | Inject reconsent prop into HandleInertiaRequests | pending | low | task_02 |
 | 07 | AppReconsentBanner Vue component + ConsentRequired page | pending | medium | task_06 |
