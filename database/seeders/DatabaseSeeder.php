@@ -20,6 +20,8 @@ class DatabaseSeeder extends Seeder
 
     public function run(): void
     {
+        $this->call(ConsentSeeder::class);
+
         // Criar usuario demo
         $owner = User::factory()->create([
             'name' => 'Proprietaria Demo',

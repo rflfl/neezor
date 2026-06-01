@@ -1,3 +1,3 @@
 # Privacy Policy
 
-Edit this file to define the privacy policy for your application.
+*This document is currently under review. Temporary placeholder version.*
