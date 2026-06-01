@@ -36,9 +36,9 @@ Creates the API controller and route to handle re-consent submissions. When a us
 
 ## Subtasks
 
-- [ ] 09.1 Create `ReconsentController` with `store()` method
-- [ ] 09.2 Register `POST /api/consent/reconsent` in `routes/api.php` with auth middleware
-- [ ] 09.3 Write integration tests for the reconsent endpoint
+- [x] 09.1 Create `ReconsentController` with `store()` method
+- [x] 09.2 Register `POST /api/consent/reconsent` in `routes/api.php` with auth middleware
+- [x] 09.3 Write integration tests for the reconsent endpoint
 
 ## Implementation Details
 
