@@ -488,8 +488,6 @@ const jsonLd = computed(() => ({
             <span class="text-lg font-bold text-white">Neezor</span>
           </div>
           <div class="flex items-center gap-6 text-sm text-slate-500">
-            <a :href="route('terms.show')" target="_blank" class="hover:text-slate-300 transition-colors">Termos de Uso</a>
-            <a :href="route('policy.show')" target="_blank" class="hover:text-slate-300 transition-colors">Política de Privacidade</a>
             <a href="#" class="hover:text-slate-300 transition-colors">Contato</a>
           </div>
           <p class="text-sm text-slate-600">&copy; {{ new Date().getFullYear() }} Neezor. Todos os direitos reservados.</p>
