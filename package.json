@@ -5,6 +5,7 @@
     "type": "module",
     "scripts": {
         "build": "vite build",
+        "check:imports": "node scripts/check-import-casing.mjs",
         "dev": "vite",
         "audit": "npm audit"
     },
