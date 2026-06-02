@@ -1,8 +1,8 @@
 {
     "$schema": "https://getcomposer.org/schema.json",
-    "name": "nezor/salon",
+    "name": "neezor/salon",
     "type": "project",
-    "description": "Nezor — Sistema SaaS para gestão de salão de beleza.",
+    "description": "Neezor — Sistema SaaS para gestão de salão de beleza.",
     "keywords": ["laravel", "framework"],
     "license": "MIT",
     "require": {

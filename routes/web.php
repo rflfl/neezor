@@ -67,4 +67,12 @@ Route::middleware([
     Route::get('/settings', function () {
         return Inertia::render('Settings');
     })->name('settings');
+
+    Route::get('/meus-dados', function () {
+        return Inertia::render('MyData');
+    })->name('my-data');
+
+    Route::get('/consent-required', function () {
+        return Inertia::render('ConsentRequired');
+    })->name('consent-required')->middleware('auth:sanctum');
 });

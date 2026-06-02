@@ -121,7 +121,7 @@ const scrollToTop = () => {
                 </div>
                 <div>
                   <h1 class="text-2xl font-bold text-text dark:text-white">Central de Suporte</h1>
-                  <p class="text-sm text-muted">Documentação completa do Nezor</p>
+                  <p class="text-sm text-muted">Documentação completa do Neezor</p>
                 </div>
               </div>
 

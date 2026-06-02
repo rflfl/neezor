@@ -3,16 +3,16 @@
 namespace App\Models;
 
 // use Illuminate\Contracts\Auth\MustVerifyEmail;
+use App\Services\TenantManager;
 use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Laravel\Fortify\TwoFactorAuthenticatable;
 use Laravel\Jetstream\HasProfilePhoto;
 use Laravel\Sanctum\HasApiTokens;
-use App\Services\TenantManager;
-use Illuminate\Database\Eloquent\Relations\BelongsTo;
-use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 
 class User extends Authenticatable
 {
@@ -93,11 +93,23 @@ class User extends Authenticatable
     public function isAdmin(int $organizationId): bool
     {
         $org = $this->organizations()->where('organizations.id', $organizationId)->first();
+
         return $org && $org->pivot->role === 'admin';
     }
 
     public function getCurrentOrganization(): ?Organization
     {
         return TenantManager::getCurrentTenant() ?? $this->currentOrganization;
+    }
+
+    public function getRoleForOrganization(?Organization $organization): ?string
+    {
+        if (! $organization) {
+            return null;
+        }
+
+        $pivot = $this->organizations()->where('organizations.id', $organization->id)->first()?->pivot;
+
+        return $pivot?->role;
     }
 }

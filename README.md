@@ -1,4 +1,4 @@
-# Nezor
+# Neezor
 
 Plataforma SaaS de gestão para salão de beleza focada em operação diária, agenda, caixa, clientes, serviços, comissões e visão financeira do negócio.
 
@@ -42,7 +42,7 @@ npm run build
 ## Variáveis de Ambiente
 
 ```env
-APP_NAME=Nezor
+APP_NAME=Neezor
 DB_CONNECTION=pgsql
 REDIS_HOST=127.0.0.1
 QUEUE_CONNECTION=redis

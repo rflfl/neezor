@@ -1,4 +1,4 @@
-# Histórico Técnico — Nezor
+# Histórico Técnico — Neezor
 
 > Controle interno de atualizações, alterações e decisões arquiteturais do projeto.
 > **Lido por agentes de IA:** este documento resume o estado atual do projeto para facilitar o contexto.
@@ -11,8 +11,7 @@
 Sessão de desenvolvimento — implementação de multi-tenancy por organização (organization_id).
 
 ### Status do Projeto
-**Fase:** MVP Operacional em Produção (Laravel Cloud)  
-**URL:** https://nezor-main-3kvt0t.free.laravel.cloud  
+**Fase:** MVP Operacional em Produção
 **Branch:** `develop` (trabalho atual)  
 **Testes:** 97 passando (231 assertions)
 
@@ -34,7 +33,7 @@ Sessão de desenvolvimento — implementação de multi-tenancy por organizaçã
 | Componente | Função |
 |------------|--------|
 | `TenantManager` | Singleton para armazenar tenant atual da requisição |
-| `SubdomainTenantFinder` | Extrai tenant do subdomain (`salao.nezor.com.br`) |
+| `SubdomainTenantFinder` | Extrai tenant do subdomain (`salao.neezor.com.br`) |
 | `UserCurrentOrganizationFinder` | Fallback: usa `users.current_organization_id` |
 | `TenantMiddleware` | Aplica tenant na requisição (tenta subdomain → fallback usuário) |
 | `config/multitenancy.php` | Lista de subdomínios reservados (`www`, `admin`, `api`, etc.) |
@@ -154,8 +153,7 @@ Nenhum endpoint novo ou removido. Todos os endpoints existentes agora automatica
 Sessão de desenvolvimento — implementação das funcionalidades de alta prioridade pós-deploy MVP.
 
 ### Status do Projeto
-**Fase:** MVP Operacional em Produção (Laravel Cloud)
-**URL:** https://nezor-main-3kvt0t.free.laravel.cloud
+**Fase:** MVP Operacional em Produção
 **Branch:** `develop` (trabalho atual)
 **Testes:** 97 passando (231 assertions)
 
@@ -301,7 +299,7 @@ GET    /api/reports                     # Relatório completo (filtros: start_da
 `d5c422e1` — chore: remove workflows from codebase
 
 ### Resumo
-Primeira versão funcional do sistema Nezor com base no Laravel 13 + Vue 3, migrada do template padrão `laravel/laravel` para a estrutura de negócio do salão de beleza.
+Primeira versão funcional do sistema Neezor com base no Laravel 13 + Vue 3, migrada do template padrão `laravel/laravel` para a estrutura de negócio do salão de beleza.
 
 ### Infraestrutura & Configuração
 
@@ -389,7 +387,7 @@ Primeira versão funcional do sistema Nezor com base no Laravel 13 + Vue 3, migr
 - [x] MonthlyExpenses (despesas operacionais)
 - [x] Reports com date range e cálculo real de lucro
 - [x] Multi-tenancy por organização (v0.3.0)
-- [ ] Deploy das migrations v0.3.0 em produção (Laravel Cloud)
+- [ ] Deploy das migrations v0.3.0 em produção
 - [ ] Testes manuais pós-deploy no ambiente de produção
 
 ### Médio prazo
@@ -423,7 +421,7 @@ Primeira versão funcional do sistema Nezor com base no Laravel 13 + Vue 3, migr
 - **API:** RESTful, JSON, HTTP status codes padrão
 
 ### Estrutura de branches
-- `main` — produção (deploy automático via Laravel Cloud)
+- `main` — produção
 - `develop` — desenvolvimento ativo
 - `feature/*` — funcionalidades isoladas
 

@@ -12,7 +12,7 @@ class SubdomainTenantFinder implements TenantFinder
         $host = $request->getHost();
         $parts = explode('.', $host);
         
-        // Se for subdomínio (ex: salon.nezor.com.br)
+        // Se for subdomínio (ex: salon.neezor.com.br)
         if (count($parts) >= 3) {
             $subdomain = $parts[0];
             

@@ -16,7 +16,7 @@ class ProductionSeeder extends Seeder
     public function run(): void
     {
         $this->command->info('========================================');
-        $this->command->info('  PRODUCTION SEED — Nezor v0.3.0');
+        $this->command->info('  PRODUCTION SEED — Neezor v0.3.0');
         $this->command->info('  Multi-tenant ready');
         $this->command->info('========================================');
 
@@ -24,7 +24,7 @@ class ProductionSeeder extends Seeder
 
         // Criar usuario admin
         $user = User::firstOrCreate(
-            ['email' => 'admin@nezor.com'],
+            ['email' => 'admin@neezor.com'],
             [
                 'name' => 'Administrador',
                 'password' => Hash::make($password),
@@ -50,7 +50,7 @@ class ProductionSeeder extends Seeder
         $user->current_organization_id = $organization->id;
         $user->save();
 
-        $this->command->info("Usuario criado/atualizado: admin@nezor.com");
+        $this->command->info("Usuario criado/atualizado: admin@neezor.com");
         $this->command->info("Organization: Salão Principal (slug: salao-principal)");
         $this->command->info("Senha gerada: {$password}");
         $this->command->info('========================================');
