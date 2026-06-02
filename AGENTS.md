@@ -77,9 +77,12 @@ database/
 └── seeders/                  # ProductionSeeder (re-seeding em prod)
 
 resources/js/
-├── Pages/                    # Vue pages via Inertia
-├── Components/               # Componentes reutilizáveis
-└── composables/              # useApi, useMask
+├── Pages/                    # Vue pages via Inertia (alias `@/Pages/`)
+├── Layouts/                  # Layouts Inertia (`@/Layouts/`)
+├── Components/               # Jetstream / app (`@/Components/`)
+├── components/ui/            # UI primitives shadcn (`@/components/ui/`)
+├── composables/              # useApi, useMask (`@/composables/`)
+└── lib/                      # utils (`@/lib/`)
 
 routes/
 ├── web.php                   # Inertia (páginas Vue)
@@ -110,6 +113,7 @@ GET    /api/reports?start_date=YYYY-MM-DD&end_date=YYYY-MM-DD
 - **Controllers:** `PascalCaseController` | **Models:** `PascalCase` singular
 - **Vue pages:** `PascalCase.vue` | **Tests:** `PascalCaseTest.php`
 - **Migrations:** `YYYY_MM_DD_HHMMSS_create_table_name_table.php`
+- **Imports Vue (Linux, case-sensitive):** use exatamente `@/Layouts/`, `@/Components/`, `@/Pages/` (PascalCase). UI em `@/components/ui/`. Nunca `@/layouts/` nem `@/components/` para pastas PascalCase. Rode `npm run check:imports` antes de commitar front-end.
 - Test pattern: `actingAs($user)->getJson('/api/endpoint')`
 - `composer run setup` não instala deps npm (flag `--ignore-scripts`) — rode `npm install` separadamente se precisar
 

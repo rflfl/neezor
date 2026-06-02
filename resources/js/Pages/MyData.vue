@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref, onMounted } from 'vue';
 import { useForm, router } from '@inertiajs/vue3';
-import AppLayout from '@/layouts/AppLayout.vue';
+import AppLayout from '@/Layouts/AppLayout.vue';
 import { PhDownloadSimple, PhPencil, PhTrash, PhCheck, PhX } from '@phosphor-icons/vue';
 
 interface UserData {

@@ -2,7 +2,7 @@
 import { ref } from 'vue';
 import { Head, Link, router, usePage } from '@inertiajs/vue3';
 import { PhHouse, PhCalendar, PhUsers, PhScissors, PhWallet, PhChartLine, PhGear, PhSignOut, PhList, PhX, PhBell, PhClipboardText, PhUserCircle, PhQuestion, PhArrowUp, PhArrowDown, PhMinus, PhPlus, PhCaretDown, PhPackage, PhUser } from '@phosphor-icons/vue';
-import AppReconsentBanner from '@/components/AppReconsentBanner.vue';
+import AppReconsentBanner from '@/Components/AppReconsentBanner.vue';
 
 defineProps({
   title: String,
