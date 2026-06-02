@@ -30,10 +30,8 @@ jobs:
     - name: Install PHP Dependencies
       run: composer install -q --no-ansi --no-interaction --no-progress --prefer-dist
 
-    - name: Install NPM Dependencies & Build
-      run: |
-        npm ci --ignore-scripts
-        npm run build
+    - name: Install NPM Dependencies
+      run: npm ci --ignore-scripts
 
     - name: Generate key
       run: php artisan key:generate
