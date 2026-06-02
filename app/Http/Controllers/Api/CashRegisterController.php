@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Events\CashRegisterClosed;
+use App\Events\CashRegisterOpened;
 use App\Http\Controllers\Controller;
 use App\Models\CashRegister;
 use Illuminate\Http\Request;
@@ -42,6 +44,8 @@ class CashRegisterController extends Controller
             'status' => 'open',
         ]);
 
+        event(new CashRegisterOpened($cashRegister));
+
         return response()->json($cashRegister, 201);
     }
 
@@ -77,6 +81,8 @@ class CashRegisterController extends Controller
                 'closed_by' => $request->user()->id,
                 'status' => 'closed',
             ]);
+
+            event(new CashRegisterClosed($cashRegister));
         }
 
         return response()->json($cashRegister);

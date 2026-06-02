@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Events\AppointmentCreated;
+use App\Events\AppointmentStatusUpdated;
 use App\Http\Controllers\Controller;
 use App\Models\Appointment;
 use App\Models\Service;
@@ -81,6 +83,8 @@ class AppointmentController extends Controller
         $appointment->load(['customer', 'professional', 'service']);
         $appointment->package_suggestion = $packageSuggestion;
 
+        event(new AppointmentCreated($appointment));
+
         return response()->json($appointment, 201);
     }
 
@@ -111,7 +115,13 @@ class AppointmentController extends Controller
             $validated['salon_amount'] = $service->price - $validated['professional_amount'];
         }
 
+        $oldStatus = $appointment->status;
+
         $appointment->update($validated);
+
+        if (isset($validated['status']) && $validated['status'] !== $oldStatus) {
+            event(new AppointmentStatusUpdated($appointment, $oldStatus, $validated['status']));
+        }
 
         return response()->json($appointment->load(['customer', 'professional', 'service']));
     }

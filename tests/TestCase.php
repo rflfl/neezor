@@ -5,6 +5,7 @@ namespace Tests;
 use App\Models\Organization;
 use App\Services\TenantManager;
 use Illuminate\Foundation\Testing\TestCase as BaseTestCase;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Schema;
 
 abstract class TestCase extends BaseTestCase
@@ -14,6 +15,8 @@ abstract class TestCase extends BaseTestCase
     protected function setUp(): void
     {
         parent::setUp();
+
+        Mail::fake();
 
         if (Schema::hasTable('organizations')) {
             $this->organization = Organization::factory()->create();
