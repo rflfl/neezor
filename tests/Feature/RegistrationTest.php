@@ -51,6 +51,7 @@ class RegistrationTest extends TestCase
 
         $response = $this->post('/register', [
             'name' => 'Test User',
+            'salon_name' => 'Salão Teste',
             'email' => 'test@example.com',
             'password' => 'password',
             'password_confirmation' => 'password',
@@ -69,6 +70,7 @@ class RegistrationTest extends TestCase
 
         $response = $this->post('/register', [
             'name' => 'Test User',
+            'salon_name' => 'Salão Teste',
             'email' => 'test@example.com',
             'password' => 'password',
             'password_confirmation' => 'password',
@@ -116,6 +118,7 @@ class RegistrationTest extends TestCase
 
         $this->post('/register', [
             'name' => 'Graceful User',
+            'salon_name' => 'Salão Graceful',
             'email' => 'graceful@example.com',
             'password' => 'password',
             'password_confirmation' => 'password',
@@ -123,5 +126,84 @@ class RegistrationTest extends TestCase
         ]);
 
         $this->assertAuthenticated();
+    }
+
+    public function test_registration_creates_organization_and_attaches_user_as_admin(): void
+    {
+        if (! Features::enabled(Features::registration())) {
+            $this->markTestSkipped('Registration support is not enabled.');
+        }
+
+        $this->post('/register', [
+            'name' => 'Dono do Salão',
+            'salon_name' => 'Salão da Esquina',
+            'email' => 'dono@example.com',
+            'password' => 'password',
+            'password_confirmation' => 'password',
+            'terms' => Jetstream::hasTermsAndPrivacyPolicyFeature(),
+        ]);
+
+        $user = \App\Models\User::where('email', 'dono@example.com')->first();
+        $this->assertNotNull($user);
+
+        $this->assertNotNull($user->current_organization_id, 'User must have a current_organization_id after registration');
+
+        $org = \App\Models\Organization::find($user->current_organization_id);
+        $this->assertNotNull($org, 'Organization must exist');
+        $this->assertEquals('Salão da Esquina', $org->name);
+        $this->assertEquals('salao-da-esquina', $org->slug);
+        $this->assertEquals('active', $org->status);
+        $this->assertEquals('trial', $org->plan);
+
+        $this->assertTrue($user->organizations()->where('organizations.id', $org->id)->exists());
+        $this->assertEquals('admin', $user->organizations()->where('organizations.id', $org->id)->first()->pivot->role);
+    }
+
+    public function test_registration_generates_unique_slug_when_name_collides(): void
+    {
+        if (! Features::enabled(Features::registration())) {
+            $this->markTestSkipped('Registration support is not enabled.');
+        }
+
+        \App\Models\Organization::create([
+            'name' => 'Salão Repetido',
+            'slug' => 'salao-repetido',
+            'status' => 'active',
+            'plan' => 'trial',
+        ]);
+
+        $this->post('/register', [
+            'name' => 'Outro Dono',
+            'salon_name' => 'Salão Repetido',
+            'email' => 'outro@example.com',
+            'password' => 'password',
+            'password_confirmation' => 'password',
+            'terms' => Jetstream::hasTermsAndPrivacyPolicyFeature(),
+        ]);
+
+        $user = \App\Models\User::where('email', 'outro@example.com')->first();
+        $this->assertNotNull($user);
+
+        $org = \App\Models\Organization::find($user->current_organization_id);
+        $this->assertEquals('salao-repetido-1', $org->slug);
+    }
+
+    public function test_registration_fails_without_salon_name(): void
+    {
+        if (! Features::enabled(Features::registration())) {
+            $this->markTestSkipped('Registration support is not enabled.');
+        }
+
+        $response = $this->post('/register', [
+            'name' => 'Sem Salão',
+            'email' => 'semsalao@example.com',
+            'password' => 'password',
+            'password_confirmation' => 'password',
+            'terms' => Jetstream::hasTermsAndPrivacyPolicyFeature(),
+        ]);
+
+        $response->assertSessionHasErrors('salon_name');
+        $this->assertGuest();
+        $this->assertDatabaseMissing('users', ['email' => 'semsalao@example.com']);
     }
 }
