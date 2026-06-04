@@ -146,7 +146,7 @@ return [
     'features' => array_values(array_filter([
         Features::registration(),
         Features::resetPasswords(),
-        config('app.env') === 'local' ? null : Features::emailVerification(),
+        Features::emailVerification(),
         Features::updateProfileInformation(),
         Features::updatePasswords(),
         Features::twoFactorAuthentication([
