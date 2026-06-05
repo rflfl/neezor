@@ -1,6 +1,5 @@
 <script setup lang="ts">
-import { ref, onMounted, computed } from 'vue';
-import { useForm } from '@inertiajs/vue3';
+import { ref, reactive, onMounted, computed } from 'vue';
 import { PhArrowUp, PhArrowDown, PhMinus, PhPlus, PhX, PhPencil, PhTrash, PhWallet } from '@phosphor-icons/vue';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import { useApi } from '@/composables/useApi';
@@ -16,13 +15,16 @@ const cashRegister = ref<any>(null);
 const showModal = ref(false);
 const editingTransaction = ref(null);
 
-const form = useForm({
+const initialState = {
   cash_register_id: '',
   type: '',
   payment_method: 'cash',
   amount: 0,
   description: '',
-});
+};
+const form = reactive({ ...initialState });
+const errors = ref<Record<string, string[]>>({});
+const loading = ref(false);
 
 const typeConfig: Record<string, { label: string; color: string; icon: any; apiType: string }> = {
   entrada: { label: 'Entradas', color: 'text-green-600', icon: PhArrowUp, apiType: 'income' },
@@ -75,7 +77,8 @@ function openModal(transaction = null) {
     form.description = transaction.description;
   } else {
     editingTransaction.value = null;
-    form.reset();
+    Object.assign(form, initialState);
+    errors.value = {};
     form.type = config.value.apiType;
     form.payment_method = 'cash';
     if (cashRegister.value?.id) {
@@ -88,35 +91,41 @@ function openModal(transaction = null) {
 function closeModal() {
   showModal.value = false;
   editingTransaction.value = null;
-  form.reset();
+  Object.assign(form, initialState);
+  errors.value = {};
 }
 
 async function saveTransaction() {
+  loading.value = true;
+  errors.value = {};
   try {
     if (editingTransaction.value) {
-      await api.put(`/cash-transactions/${editingTransaction.value.id}`, form.data());
+      await api.put(`/cash-transactions/${editingTransaction.value.id}`, { ...form });
     } else {
-      await api.post('/cash-transactions', form.data());
+      await api.post('/cash-transactions', { ...form });
     }
     closeModal();
     fetchTransactions();
     fetchCashRegister();
   } catch (e: any) {
-    if (e.response?.data?.errors) {
-      form.setError(e.response.data.errors);
-    }
+    errors.value = e.response?.data?.errors || {};
     console.error('Erro ao salvar transação:', e);
+  } finally {
+    loading.value = false;
   }
 }
 
 async function deleteTransaction(transaction: any) {
   if (confirm(`Tem certeza que deseja excluir a transação de ${formatCurrency(transaction.amount)}?`)) {
+    loading.value = true;
     try {
       await api.delete(`/cash-transactions/${transaction.id}`);
       fetchTransactions();
       fetchCashRegister();
-    } catch (e) {
+    } catch (e: any) {
       console.error('Erro ao excluir transação:', e);
+    } finally {
+      loading.value = false;
     }
   }
 }
@@ -130,7 +139,7 @@ function formatDate(dateStr: string) {
 }
 
 const totalAmount = computed(() => {
-  return transactions.value.reduce((sum: number, t: any) => sum + parseFloat(t.amount), 0);
+  return transactions.value.reduce((sum: number, t: any) => sum + (parseFloat(t.amount) || 0), 0);
 });
 </script>
 
@@ -203,7 +212,7 @@ const totalAmount = computed(() => {
               <button @click="openModal(transaction)" class="p-2 text-muted hover:text-teal-600 transition-colors">
                 <PhPencil class="w-4 h-4" />
               </button>
-              <button @click="deleteTransaction(transaction)" class="p-2 text-muted hover:text-red-600 transition-colors">
+              <button @click="deleteTransaction(transaction)" :disabled="loading" class="p-2 text-muted hover:text-red-600 transition-colors disabled:opacity-50 disabled:cursor-not-allowed">
                 <PhTrash class="w-4 h-4" />
               </button>
             </div>
@@ -249,15 +258,15 @@ const totalAmount = computed(() => {
                 </select>
               </div>
             </div>
-            <div v-if="form.errors" class="text-sm text-red-600 space-y-1">
-              <p v-for="(error, key) in form.errors" :key="key">{{ Array.isArray(error) ? error[0] : error }}</p>
+            <div v-if="Object.keys(errors).length" class="text-sm text-red-600 space-y-1">
+              <p v-for="(error, key) in errors" :key="key">{{ Array.isArray(error) ? error[0] : error }}</p>
             </div>
 
             <div class="flex justify-end gap-3 pt-4">
               <button type="button" @click="closeModal" class="px-4 py-2 text-muted hover:text-text transition-colors">
                 Cancelar
               </button>
-              <button type="submit" class="px-4 py-2 bg-teal-600 text-white rounded-xl hover:bg-teal-700 transition-colors">
+              <button type="submit" :disabled="loading" class="px-4 py-2 bg-teal-600 text-white rounded-xl hover:bg-teal-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed">
                 {{ editingTransaction ? 'Salvar' : 'Criar' }}
               </button>
             </div>

@@ -1,6 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, onMounted } from 'vue';
-import { useForm } from '@inertiajs/vue3';
+import { ref, reactive, computed, onMounted } from 'vue';
 import { PhPackage, PhPlus, PhX, PhPencil, PhTrash, PhMagnifyingGlass, PhCurrencyCircleDollar } from '@phosphor-icons/vue';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import { useApi, localDateStr } from '@/composables/useApi';
@@ -12,22 +11,29 @@ const purchases = ref([]);
 const customers = ref([]);
 const cashRegister = ref<any>(null);
 const searchCustomer = ref('');
+const selectedCustomer = ref<any>(null);
 const showTemplateModal = ref(false);
 const showSellModal = ref(false);
 const editingTemplate = ref(null);
 
-const templateForm = useForm({
+const templateInitialState = {
   name: '',
   sessions_quantity: 4,
   price: 0,
   is_active: true,
-});
+};
+const templateForm = reactive({ ...templateInitialState });
+const templateErrors = ref<Record<string, string[]>>({});
 
-const sellForm = useForm({
+const sellInitialState = {
   customer_id: '',
   package_template_id: '',
   payment_method: 'pix',
-});
+};
+const sellForm = reactive({ ...sellInitialState });
+const sellErrors = ref<Record<string, string[]>>({});
+
+const loading = ref(false);
 
 onMounted(() => {
   fetchTemplates();
@@ -83,9 +89,8 @@ function openTemplateModal(template = null) {
     templateForm.is_active = template.is_active;
   } else {
     editingTemplate.value = null;
-    templateForm.reset();
-    templateForm.sessions_quantity = 4;
-    templateForm.is_active = true;
+    Object.assign(templateForm, templateInitialState);
+    templateErrors.value = {};
   }
   showTemplateModal.value = true;
 }
@@ -93,66 +98,83 @@ function openTemplateModal(template = null) {
 function closeTemplateModal() {
   showTemplateModal.value = false;
   editingTemplate.value = null;
-  templateForm.reset();
+  Object.assign(templateForm, templateInitialState);
+  templateErrors.value = {};
 }
 
-function saveTemplate() {
-  if (editingTemplate.value) {
-    templateForm.put(`/api/service-package-templates/${editingTemplate.value.id}`, {
-      onSuccess: () => {
-        closeTemplateModal();
-        fetchTemplates();
-      }
-    });
-  } else {
-    templateForm.post('/api/service-package-templates', {
-      onSuccess: () => {
-        closeTemplateModal();
-        fetchTemplates();
-      }
-    });
+async function saveTemplate() {
+  loading.value = true;
+  templateErrors.value = {};
+  try {
+    if (editingTemplate.value) {
+      await api.put(`/service-package-templates/${editingTemplate.value.id}`, { ...templateForm });
+    } else {
+      await api.post('/service-package-templates', { ...templateForm });
+    }
+    closeTemplateModal();
+    fetchTemplates();
+  } catch (e: any) {
+    if (e.response?.data?.errors) {
+      templateErrors.value = e.response.data.errors;
+    } else {
+      console.error('Erro ao salvar modelo:', e);
+    }
+  } finally {
+    loading.value = false;
   }
 }
 
-function deleteTemplate(template: any) {
+async function deleteTemplate(template: any) {
   if (confirm(`Tem certeza que deseja excluir "${template.name}"?`)) {
-    templateForm.delete(`/api/service-package-templates/${template.id}`, {
-      onSuccess: () => fetchTemplates()
-    });
+    loading.value = true;
+    try {
+      await api.delete(`/service-package-templates/${template.id}`);
+      fetchTemplates();
+    } catch (e: any) {
+      console.error('Erro ao excluir modelo:', e);
+    } finally {
+      loading.value = false;
+    }
   }
 }
 
 function openSellModal() {
-  sellForm.reset();
-  sellForm.payment_method = 'pix';
+  Object.assign(sellForm, sellInitialState);
+  sellErrors.value = {};
   customers.value = [];
   searchCustomer.value = '';
+  selectedCustomer.value = null;
   showSellModal.value = true;
 }
 
 function closeSellModal() {
   showSellModal.value = false;
-  sellForm.reset();
+  Object.assign(sellForm, sellInitialState);
+  sellErrors.value = {};
   customers.value = [];
   searchCustomer.value = '';
+  selectedCustomer.value = null;
 }
 
 async function sellPackage() {
   if (!sellForm.customer_id || !sellForm.package_template_id) {
     return;
   }
+  loading.value = true;
+  sellErrors.value = {};
   try {
-    await sellForm.post('/api/service-package-purchases', {
-      onSuccess: () => {
-        closeSellModal();
-        fetchPurchases();
-        fetchCashRegister();
-      }
-    });
+    await api.post('/service-package-purchases', { ...sellForm });
+    closeSellModal();
+    fetchPurchases();
+    fetchCashRegister();
   } catch (e: any) {
     if (e.response?.data?.errors) {
-      sellForm.setError(e.response.data.errors);
+      sellErrors.value = e.response.data.errors;
+    } else {
+      console.error('Erro ao vender pacote:', e);
     }
+  } finally {
+    loading.value = false;
   }
 }
 
@@ -266,7 +288,7 @@ const hasOpenCashRegister = computed(() => cashRegister.value !== null);
               <button @click="openTemplateModal(template)" class="p-2 text-muted hover:text-teal-600 transition-colors">
                 <PhPencil class="w-4 h-4" />
               </button>
-              <button @click="deleteTemplate(template)" class="p-2 text-muted hover:text-red-600 transition-colors">
+              <button @click="deleteTemplate(template)" :disabled="loading" class="p-2 text-muted hover:text-red-600 transition-colors disabled:opacity-50 disabled:cursor-not-allowed">
                 <PhTrash class="w-4 h-4" />
               </button>
             </div>
@@ -388,15 +410,15 @@ const hasOpenCashRegister = computed(() => cashRegister.value !== null);
               <span class="text-muted">Valor por sessão: </span>
               <span class="font-semibold text-teal-600">{{ pricePerSession({ price: templateForm.price, sessions_quantity: templateForm.sessions_quantity }) }}</span>
             </div>
-            <div v-if="templateForm.errors" class="text-sm text-red-600 space-y-1">
-              <p v-for="(error, key) in templateForm.errors" :key="key">{{ Array.isArray(error) ? error[0] : error }}</p>
+            <div v-if="Object.keys(templateErrors).length" class="text-sm text-red-600 space-y-1">
+              <p v-for="(error, key) in templateErrors" :key="key">{{ Array.isArray(error) ? error[0] : error }}</p>
             </div>
 
             <div class="flex justify-end gap-3 pt-4">
               <button type="button" @click="closeTemplateModal" class="px-4 py-2 text-muted hover:text-text transition-colors">
                 Cancelar
               </button>
-              <button type="submit" class="px-4 py-2 bg-teal-600 text-white rounded-xl hover:bg-teal-700 transition-colors">
+              <button type="submit" :disabled="loading" class="px-4 py-2 bg-teal-600 text-white rounded-xl hover:bg-teal-700 transition-colors">
                 {{ editingTemplate ? 'Salvar' : 'Criar' }}
               </button>
             </div>
@@ -432,15 +454,15 @@ const hasOpenCashRegister = computed(() => cashRegister.value !== null);
                   v-for="c in customers"
                   :key="c.id"
                   type="button"
-                  @click="sellForm.customer_id = c.id; customers = []; searchCustomer = c.name"
+                  @click="selectedCustomer = c; sellForm.customer_id = c.id; customers = []; searchCustomer = c.name"
                   class="w-full text-left px-4 py-2 hover:bg-secondary/50 transition-colors flex justify-between"
                 >
                   <span class="font-medium text-text dark:text-white">{{ c.name }}</span>
                   <span class="text-muted text-sm">{{ c.phone }}</span>
                 </button>
               </div>
-              <div v-if="sellForm.customer_id && !customers.find(c => c.id === sellForm.customer_id)" class="mt-2 p-2 bg-teal-600/10 text-teal-600 rounded-lg text-sm">
-                Cliente selecionado: {{ sellForm.customer_id }}
+              <div v-if="selectedCustomer" class="mt-2 p-2 bg-teal-600/10 text-teal-600 rounded-lg text-sm">
+                Cliente selecionado: {{ selectedCustomer.name }}
               </div>
             </div>
 
@@ -475,8 +497,8 @@ const hasOpenCashRegister = computed(() => cashRegister.value !== null);
               </select>
             </div>
 
-            <div v-if="sellForm.errors" class="text-sm text-red-600 space-y-1">
-              <p v-for="(error, key) in sellForm.errors" :key="key">{{ Array.isArray(error) ? error[0] : error }}</p>
+            <div v-if="Object.keys(sellErrors).length" class="text-sm text-red-600 space-y-1">
+              <p v-for="(error, key) in sellErrors" :key="key">{{ Array.isArray(error) ? error[0] : error }}</p>
             </div>
 
             <div class="flex justify-end gap-3 pt-4">
@@ -485,7 +507,7 @@ const hasOpenCashRegister = computed(() => cashRegister.value !== null);
               </button>
               <button
                 type="submit"
-                :disabled="!sellForm.customer_id || !sellForm.package_template_id"
+                :disabled="loading || !sellForm.customer_id || !sellForm.package_template_id"
                 :class="[
                   'px-4 py-2 rounded-xl transition-colors',
                   sellForm.customer_id && sellForm.package_template_id

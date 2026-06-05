@@ -1,6 +1,5 @@
 <script setup lang="ts">
-import { ref, onMounted } from 'vue';
-import { useForm } from '@inertiajs/vue3';
+import { ref, reactive, onMounted } from 'vue';
 import { PhScissors, PhPlus, PhMagnifyingGlass, PhX, PhPencil, PhTrash, PhClock, PhCurrencyCircleDollar } from '@phosphor-icons/vue';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import { useApi } from '@/composables/useApi';
@@ -13,7 +12,7 @@ const search = ref('');
 const showModal = ref(false);
 const editingService = ref(null);
 
-const form = useForm({
+const initialState = {
   name: '',
   category: '',
   duration_minutes: 60,
@@ -21,7 +20,10 @@ const form = useForm({
   professional_percentage: 40,
   salon_percentage: 60,
   active: true,
-});
+};
+const form = reactive({ ...initialState });
+const errors = ref<Record<string, string[]>>({});
+const loading = ref(false);
 
 onMounted(() => {
   fetchServices();
@@ -57,9 +59,8 @@ function openModal(service = null) {
     form.active = service.active;
   } else {
     editingService.value = null;
-    form.reset();
-    form.professional_percentage = 40;
-    form.salon_percentage = 60;
+    Object.assign(form, initialState);
+    errors.value = {};
   }
   showModal.value = true;
 }
@@ -67,32 +68,43 @@ function openModal(service = null) {
 function closeModal() {
   showModal.value = false;
   editingService.value = null;
-  form.reset();
+  Object.assign(form, initialState);
+  errors.value = {};
 }
 
-function saveService() {
-  if (editingService.value) {
-    form.put(`/api/services/${editingService.value.id}`, {
-      onSuccess: () => {
-        closeModal();
-        fetchServices();
-      }
-    });
-  } else {
-    form.post('/api/services', {
-      onSuccess: () => {
-        closeModal();
-        fetchServices();
-      }
-    });
+async function saveService() {
+  loading.value = true;
+  errors.value = {};
+  try {
+    if (editingService.value) {
+      await api.put(`/services/${editingService.value.id}`, { ...form });
+    } else {
+      await api.post('/services', { ...form });
+    }
+    closeModal();
+    fetchServices();
+  } catch (e: any) {
+    if (e.response?.data?.errors) {
+      errors.value = e.response.data.errors;
+    } else {
+      console.error('Erro ao salvar servico:', e);
+    }
+  } finally {
+    loading.value = false;
   }
 }
 
-function deleteService(service: any) {
+async function deleteService(service: any) {
   if (confirm(`Tem certeza que deseja excluir ${service.name}?`)) {
-    form.delete(`/api/services/${service.id}`, {
-      onSuccess: () => fetchServices()
-    });
+    loading.value = true;
+    try {
+      await api.delete(`/services/${service.id}`);
+      fetchServices();
+    } catch (e: any) {
+      console.error('Erro ao excluir servico:', e);
+    } finally {
+      loading.value = false;
+    }
   }
 }
 
@@ -162,7 +174,7 @@ function formatCurrency(value: number) {
             <button @click="openModal(service)" class="p-2 text-muted hover:text-teal-600 transition-colors">
               <PhPencil class="w-5 h-5" />
             </button>
-            <button @click="deleteService(service)" class="p-2 text-muted hover:text-red-600 transition-colors">
+            <button @click="deleteService(service)" :disabled="loading" class="p-2 text-muted hover:text-red-600 transition-colors disabled:opacity-50 disabled:cursor-not-allowed">
               <PhTrash class="w-5 h-5" />
             </button>
           </div>
@@ -231,7 +243,7 @@ function formatCurrency(value: number) {
               <button type="button" @click="closeModal" class="px-4 py-2 text-muted hover:text-text transition-colors">
                 Cancelar
               </button>
-              <button type="submit" class="px-4 py-2 bg-teal-600 text-white rounded-xl hover:bg-teal-700 transition-colors">
+              <button type="submit" :disabled="loading" class="px-4 py-2 bg-teal-600 text-white rounded-xl hover:bg-teal-700 transition-colors disabled:opacity-50">
                 {{ editingService ? 'Salvar' : 'Criar' }}
               </button>
             </div>

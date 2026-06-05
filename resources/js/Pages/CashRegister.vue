@@ -1,6 +1,5 @@
 <script setup lang="ts">
-import { ref, onMounted, computed } from 'vue';
-import { useForm } from '@inertiajs/vue3';
+import { ref, reactive, onMounted, computed } from 'vue';
 import { PhWallet, PhPlus, PhX, PhCurrencyCircleDollar, PhArrowUp, PhArrowDown, PhMinus, PhTrendUp } from '@phosphor-icons/vue';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import { useApi } from '@/composables/useApi';
@@ -13,11 +12,14 @@ const showCloseModal = ref(false);
 const entries = ref([]);
 const transactions = ref([]);
 
-const form = useForm({
+const initialState = {
   opening_amount: 0,
   closing_amount: 0,
   closing_note: '',
-});
+};
+const form = reactive({ ...initialState });
+const errors = ref<Record<string, string[]>>({});
+const loading = ref(false);
 
 onMounted(() => {
   fetchOpenCashRegister();
@@ -46,35 +48,45 @@ async function fetchTransactions(cashRegisterId: number) {
 }
 
 async function openCashRegister() {
+  loading.value = true;
+  errors.value = {};
   try {
     await api.post('/cash-registers', { opening_amount: form.opening_amount });
     showOpenModal.value = false;
-    form.reset();
+    Object.assign(form, initialState);
+    errors.value = {};
     await fetchOpenCashRegister();
   } catch (e: any) {
     if (e.response?.data?.errors) {
-      form.setError(e.response.data.errors);
+      errors.value = e.response.data.errors;
     }
     console.error('Erro ao abrir caixa:', e);
+  } finally {
+    loading.value = false;
   }
 }
 
 async function closeCashRegister() {
+  loading.value = true;
+  errors.value = {};
   try {
     await api.put(`/cash-registers/${cashRegister.value.id}`, {
       closing_amount: form.closing_amount,
       closing_note: form.closing_note,
     });
     showCloseModal.value = false;
-    form.reset();
+    Object.assign(form, initialState);
+    errors.value = {};
     cashRegister.value = null;
     entries.value = [];
     transactions.value = [];
   } catch (e: any) {
     if (e.response?.data?.errors) {
-      form.setError(e.response.data.errors);
+      errors.value = e.response.data.errors;
     }
     console.error('Erro ao fechar caixa:', e);
+  } finally {
+    loading.value = false;
   }
 }
 
@@ -93,7 +105,7 @@ const entriesByMethod = computed(() => {
   const map: Record<string, number> = {};
   for (const entry of entries.value) {
     const method = entry.payment_method || 'outros';
-    map[method] = (map[method] || 0) + parseFloat(entry.gross_amount);
+    map[method] = (map[method] || 0) + (parseFloat(entry.gross_amount) || 0);
   }
   return map;
 });
@@ -101,7 +113,7 @@ const entriesByMethod = computed(() => {
 const transactionsByType = computed(() => {
   const result = { income: 0, expense: 0, withdrawal: 0, supply: 0 };
   for (const t of transactions.value) {
-    result[t.type] = (result[t.type] || 0) + parseFloat(t.amount);
+    result[t.type] = (result[t.type] || 0) + (parseFloat(t.amount) || 0);
   }
   return result;
 });
@@ -233,10 +245,10 @@ const transactionTypeLabels: Record<string, { label: string; color: string; icon
               <label class="block text-sm font-medium text-text dark:text-white mb-2">Valor Inicial (R$)</label>
               <input v-model="form.opening_amount" type="number" step="0.01" min="0" required class="w-full px-4 py-2 bg-secondary/30 dark:bg-zinc-800 border border-border/50 rounded-xl focus:border-teal-600 focus:ring-2 focus:ring-teal-600/20 outline-none" />
             </div>
-            <div v-if="form.errors.opening_amount" class="text-sm text-red-600">{{ form.errors.opening_amount }}</div>
+            <div v-if="errors.opening_amount" class="text-sm text-red-600">{{ errors.opening_amount?.[0] }}</div>
             <div class="flex justify-end gap-3 pt-4">
               <button type="button" @click="showOpenModal = false" class="px-4 py-2 text-muted hover:text-text">Cancelar</button>
-              <button type="submit" class="px-4 py-2 bg-teal-600 text-white rounded-xl hover:bg-teal-700">Abrir</button>
+              <button type="submit" :disabled="loading" class="px-4 py-2 bg-teal-600 text-white rounded-xl hover:bg-teal-700">Abrir</button>
             </div>
           </form>
         </div>
@@ -270,12 +282,12 @@ const transactionTypeLabels: Record<string, { label: string; color: string; icon
               <label class="block text-sm font-medium text-text dark:text-white mb-2">Observações</label>
               <textarea v-model="form.closing_note" rows="3" class="w-full px-4 py-2 bg-secondary/30 dark:bg-zinc-800 border border-border/50 rounded-xl focus:border-teal-600 focus:ring-2 focus:ring-teal-600/20 outline-none"></textarea>
             </div>
-            <div v-if="form.errors.closing_amount || form.errors.status" class="text-sm text-red-600">
-              {{ form.errors.closing_amount || form.errors.status }}
+            <div v-if="errors.closing_amount?.length || errors.status?.length" class="text-sm text-red-600">
+              {{ errors.closing_amount?.[0] || errors.status?.[0] }}
             </div>
             <div class="flex justify-end gap-3 pt-4">
               <button type="button" @click="showCloseModal = false" class="px-4 py-2 text-muted hover:text-text">Cancelar</button>
-              <button type="submit" class="px-4 py-2 bg-red-600 text-white rounded-xl hover:bg-red-700">Fechar Caixa</button>
+              <button type="submit" :disabled="loading" class="px-4 py-2 bg-red-600 text-white rounded-xl hover:bg-red-700">Fechar Caixa</button>
             </div>
           </form>
         </div>

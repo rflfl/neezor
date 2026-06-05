@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { ref, onMounted } from 'vue';
-import { useForm, router } from '@inertiajs/vue3';
+import { ref, reactive, onMounted } from 'vue';
 import AppLayout from '@/Layouts/AppLayout.vue';
+import { useApi } from '@/composables/useApi';
 import { PhDownloadSimple, PhPencil, PhTrash, PhCheck, PhX } from '@phosphor-icons/vue';
 
 interface UserData {
@@ -25,12 +25,17 @@ const orgMembership = ref<OrgMembership | null>(null);
 const isEditing = ref(false);
 const isExporting = ref(false);
 
-const form = useForm({
+const api = useApi();
+
+const initialState = {
   name: '',
   email: '',
   phone: '',
   document: '',
-});
+};
+const form = reactive({ ...initialState });
+const errors = ref<Record<string, string[]>>({});
+const loading = ref(false);
 
 onMounted(async () => {
   try {
@@ -47,6 +52,12 @@ onMounted(async () => {
     form.email = data.user.email;
     form.phone = data.user.phone || '';
     form.document = data.user.document || '';
+    Object.assign(initialState, {
+      name: data.user.name,
+      email: data.user.email,
+      phone: data.user.phone || '',
+      document: data.user.document || '',
+    });
   } catch (error) {
     console.error('Failed to load user data:', error);
   }
@@ -58,27 +69,27 @@ function startEditing() {
 
 function cancelEditing() {
   isEditing.value = false;
-  if (userData.value) {
-    form.name = userData.value.name;
-    form.email = userData.value.email;
-    form.phone = userData.value.phone || '';
-    form.document = userData.value.document || '';
-  }
+  Object.assign(form, initialState);
+  errors.value = {};
 }
 
-function saveChanges() {
-  form.put('/api/my-data', {
-    preserveScroll: true,
-    onSuccess: () => {
-      isEditing.value = false;
-      if (userData.value) {
-        userData.value.name = form.name;
-        userData.value.email = form.email;
-        userData.value.phone = form.phone || null;
-        userData.value.document = form.document || null;
-      }
-    },
-  });
+async function saveChanges() {
+  loading.value = true;
+  errors.value = {};
+  try {
+    const response = await api.put('/my-data', { ...form });
+    userData.value = response.user;
+    Object.assign(initialState, { ...form });
+    isEditing.value = false;
+  } catch (e: any) {
+    if (e.response?.data?.errors) {
+      errors.value = e.response.data.errors;
+    } else {
+      console.error('Erro ao salvar dados do usuário:', e);
+    }
+  } finally {
+    loading.value = false;
+  }
 }
 
 async function exportData(format: 'json' | 'csv') {
@@ -157,7 +168,7 @@ async function exportData(format: 'json' | 'csv') {
               type="text"
               class="w-full px-4 py-2.5 rounded-xl border border-border bg-surface text-text dark:bg-zinc-800 dark:text-white dark:border-zinc-700 focus:border-primary focus:ring-1 focus:ring-primary outline-none transition-colors"
             />
-            <p v-if="form.errors.name" class="mt-1 text-sm text-danger">{{ form.errors.name }}</p>
+            <p v-if="errors.name" class="mt-1 text-sm text-danger">{{ errors.name?.[0] }}</p>
           </div>
 
           <div>
@@ -168,7 +179,7 @@ async function exportData(format: 'json' | 'csv') {
               type="email"
               class="w-full px-4 py-2.5 rounded-xl border border-border bg-surface text-text dark:bg-zinc-800 dark:text-white dark:border-zinc-700 focus:border-primary focus:ring-1 focus:ring-primary outline-none transition-colors"
             />
-            <p v-if="form.errors.email" class="mt-1 text-sm text-danger">{{ form.errors.email }}</p>
+            <p v-if="errors.email" class="mt-1 text-sm text-danger">{{ errors.email?.[0] }}</p>
           </div>
 
           <div>
@@ -179,7 +190,7 @@ async function exportData(format: 'json' | 'csv') {
               type="text"
               class="w-full px-4 py-2.5 rounded-xl border border-border bg-surface text-text dark:bg-zinc-800 dark:text-white dark:border-zinc-700 focus:border-primary focus:ring-1 focus:ring-primary outline-none transition-colors"
             />
-            <p v-if="form.errors.phone" class="mt-1 text-sm text-danger">{{ form.errors.phone }}</p>
+            <p v-if="errors.phone" class="mt-1 text-sm text-danger">{{ errors.phone?.[0] }}</p>
           </div>
 
           <div>
@@ -190,13 +201,13 @@ async function exportData(format: 'json' | 'csv') {
               type="text"
               class="w-full px-4 py-2.5 rounded-xl border border-border bg-surface text-text dark:bg-zinc-800 dark:text-white dark:border-zinc-700 focus:border-primary focus:ring-1 focus:ring-primary outline-none transition-colors"
             />
-            <p v-if="form.errors.document" class="mt-1 text-sm text-danger">{{ form.errors.document }}</p>
+            <p v-if="errors.document" class="mt-1 text-sm text-danger">{{ errors.document?.[0] }}</p>
           </div>
 
           <div class="flex items-center gap-3 pt-2">
             <button
               type="submit"
-              :disabled="form.processing"
+              :disabled="loading"
               class="inline-flex items-center gap-2 px-4 py-2 text-sm font-semibold text-white rounded-lg bg-primary hover:bg-primary-600 disabled:opacity-50 transition-colors"
             >
               <PhCheck class="w-4 h-4" />
