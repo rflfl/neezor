@@ -58,9 +58,8 @@ class CashRegisterApiTest extends TestCase
     // test
     public function test_prevents_opening_when_already_open()
     {
-        CashRegister::factory()->create([
+        CashRegister::factory()->openToday()->create([
             'opened_by' => $this->user->id,
-            'status' => 'open',
         ]);
 
         $response = $this->actingAs($this->user)
@@ -69,7 +68,24 @@ class CashRegisterApiTest extends TestCase
             ]);
 
         $response->assertUnprocessable()
-            ->assertJsonFragment(['message' => 'Já existe um caixa aberto']);
+            ->assertJsonFragment(['message' => 'Já existe um caixa aberto'])
+            ->assertJsonStructure(['cash_register_state']);
+    }
+
+    // test
+    public function test_allows_opening_when_only_stale_register_exists()
+    {
+        CashRegister::factory()->openYesterday()->create([
+            'opened_by' => $this->user->id,
+        ]);
+
+        $response = $this->actingAs($this->user)
+            ->postJson('/api/cash-registers', [
+                'opening_amount' => 100.00,
+            ]);
+
+        $response->assertCreated()
+            ->assertJsonFragment(['status' => 'open']);
     }
 
     // test

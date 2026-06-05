@@ -29,13 +29,13 @@ class CashRegisterController extends Controller
             'opening_amount' => 'required|numeric|min:0',
         ]);
 
-        $openCashRegister = CashRegister::where('status', CashRegister::STATE_OPEN)
-            ->first();
+        $status = CashRegisterStatus::current();
 
-        if ($openCashRegister) {
+        if ($status['state'] === CashRegisterStatus::STATE_OPEN) {
             return response()->json([
                 'message' => 'Já existe um caixa aberto',
-                'errors' => ['opening_amount' => ['Já existe um caixa aberto']]
+                'errors' => ['opening_amount' => ['Já existe um caixa aberto']],
+                'cash_register_state' => $status,
             ], 422);
         }
 
