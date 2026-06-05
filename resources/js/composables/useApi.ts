@@ -40,11 +40,11 @@ export function useApi() {
     }
   }
 
-  async function put<T = any>(url: string, data?: any): Promise<T> {
+  async function put<T = any>(url: string, data?: any, config?: any): Promise<T> {
     loading.value = true;
     error.value = null;
     try {
-      const response = await window.axios.put(url, data);
+      const response = await window.axios.put(url, data, config);
       return response.data;
     } catch (e: any) {
       error.value = e;
