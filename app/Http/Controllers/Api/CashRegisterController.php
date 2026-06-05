@@ -6,8 +6,11 @@ use App\Events\CashRegisterClosed;
 use App\Events\CashRegisterOpened;
 use App\Http\Controllers\Controller;
 use App\Models\CashRegister;
+use App\Services\CashRegisterStatus;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Carbon\Carbon;
+use Illuminate\Support\Facades\Log;
 
 class CashRegisterController extends Controller
 {
@@ -59,7 +62,7 @@ class CashRegisterController extends Controller
     {
         $this->authorize('update', $cashRegister);
 
-        if ($cashRegister->status === 'closed') {
+        if ($cashRegister->status === CashRegister::STATE_CLOSED) {
             return response()->json([
                 'message' => 'Caixa já está fechado',
                 'errors' => ['status' => ['Caixa já está fechado']]
@@ -79,7 +82,7 @@ class CashRegisterController extends Controller
                 'difference_amount' => $difference,
                 'closing_note' => $validated['closing_note'] ?? null,
                 'closed_by' => $request->user()->id,
-                'status' => 'closed',
+                'status' => CashRegister::STATE_CLOSED,
             ]);
 
             event(new CashRegisterClosed($cashRegister));
@@ -99,10 +102,81 @@ class CashRegisterController extends Controller
 
     public function open(Request $request)
     {
-        $cashRegister = CashRegister::where('status', 'open')
-            ->first();
-        return $cashRegister 
-            ? response()->json($cashRegister)
-            : response()->json(null);
+        return response()->json(CashRegisterStatus::current());
+    }
+
+    public function closeStale(Request $request, CashRegister $cashRegister)
+    {
+        $this->authorize('closeStale', $cashRegister);
+
+        $validated = $request->validate([
+            'reason' => 'required|string|min:5|max:500',
+        ]);
+
+        $state = CashRegisterStatus::current();
+
+        if ($state['state'] !== CashRegisterStatus::STATE_STALE || $state['register']->id !== $cashRegister->id) {
+            return response()->json([
+                'message' => 'O caixa não está em estado de fechamento forçado',
+                'errors' => ['cash_register' => ['O caixa não está em estado de fechamento forçado']],
+                'cash_register_state' => $state,
+            ], 422);
+        }
+
+        [$closed, $fresh] = DB::transaction(function () use ($cashRegister, $request, $validated) {
+            $fresh = CashRegister::whereKey($cashRegister->id)
+                ->where('status', CashRegister::STATE_OPEN)
+                ->lockForUpdate()
+                ->first();
+
+            if (!$fresh) {
+                return [false, null];
+            }
+
+            $fresh->update([
+                'status' => CashRegister::STATE_CLOSED,
+                'closed_by' => $request->user()->id,
+                'closing_note' => $validated['reason'],
+                'counted_amount' => $fresh->expected_amount,
+                'difference_amount' => 0,
+            ]);
+
+            return [true, $fresh];
+        });
+
+        if (!$closed) {
+            return response()->json([
+                'message' => 'O caixa não está em estado de fechamento forçado',
+                'errors' => ['cash_register' => ['O caixa já foi fechado por outro administrador']],
+                'cash_register_state' => CashRegisterStatus::current(),
+            ], 422);
+        }
+
+        Log::channel('security')->info('cash_register.force_close', [
+            'register_id' => $fresh->id,
+            'actor_id' => $request->user()->id,
+            'reason' => $validated['reason'],
+            'open_date' => $fresh->open_date,
+            'expected_amount' => $fresh->expected_amount,
+            'organization_id' => $fresh->organization_id,
+        ]);
+
+        event(new CashRegisterClosed($fresh));
+
+        return response()->json($fresh);
+    }
+
+    public function stale(Request $request)
+    {
+        $this->authorize('viewStale', CashRegister::class);
+
+        $today = CashRegisterStatus::currentBusinessDay();
+
+        $staleRegisters = CashRegister::where('status', CashRegister::STATE_OPEN)
+            ->whereDate('open_date', '<', $today)
+            ->orderBy('open_date', 'desc')
+            ->get();
+
+        return response()->json($staleRegisters);
     }
 }
