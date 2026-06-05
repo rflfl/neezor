@@ -9,6 +9,7 @@ use App\Models\CashRegister;
 use App\Models\CashTransaction;
 use App\Services\CashRegisterStatus;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
 class CashTransactionController extends Controller
 {
@@ -113,7 +114,12 @@ class CashTransactionController extends Controller
     private function updateCashRegisterExpectedAmount(CashRegister $cashRegister, string $type, float $amount): void
     {
         $multiplier = in_array($type, ['expense', 'withdrawal']) ? -1 : 1;
-        $cashRegister->expected_amount = $cashRegister->expected_amount + ($amount * $multiplier);
-        $cashRegister->save();
+
+        DB::table('cash_registers')
+            ->where('id', $cashRegister->id)
+            ->update([
+                'expected_amount' => DB::raw("expected_amount + ($amount * $multiplier)"),
+                'updated_at' => now(),
+            ]);
     }
 }

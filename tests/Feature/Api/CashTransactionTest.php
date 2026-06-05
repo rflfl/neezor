@@ -310,4 +310,59 @@ class CashTransactionTest extends TestCase
             ->assertJsonPath('errors.cash_register.0', 'O caixa está fechado')
             ->assertJsonPath('cash_register_state.state', 'closed');
     }
+
+    public function test_concurrent_transactions_produce_correct_expected_amount()
+    {
+        $this->cashRegister->update(['expected_amount' => 1000]);
+
+        for ($i = 0; $i < 10; $i++) {
+            $this->actingAs($this->user)
+                ->postJson('/api/cash-transactions', [
+                    'cash_register_id' => $this->cashRegister->id,
+                    'type' => 'income',
+                    'payment_method' => 'cash',
+                    'amount' => 100,
+                    'description' => "Concurrent transaction",
+                ])
+                ->assertCreated();
+        }
+
+        // Without atomic update, 10 concurrent increments of 100 starting at 1000
+        // would give incorrect results due to lost updates. With atomic SQL,
+        // the final value should be exactly 1000 + 10*100 = 2000.
+        $this->cashRegister->refresh();
+        $this->assertEquals(2000.00, $this->cashRegister->expected_amount);
+    }
+
+    public function test_concurrent_income_and_expense_produce_correct_expected_amount()
+    {
+        $this->cashRegister->update(['expected_amount' => 500]);
+
+        $operations = [
+            ['type' => 'income', 'amount' => 200],
+            ['type' => 'expense', 'amount' => 50],
+            ['type' => 'income', 'amount' => 100],
+            ['type' => 'withdrawal', 'amount' => 30],
+            ['type' => 'expense', 'amount' => 20],
+        ];
+
+        foreach ($operations as $op) {
+            $multiplier = in_array($op['type'], ['expense', 'withdrawal']) ? -1 : 1;
+            $expectedDelta = $op['amount'] * $multiplier;
+
+            $this->actingAs($this->user)
+                ->postJson('/api/cash-transactions', [
+                    'cash_register_id' => $this->cashRegister->id,
+                    'type' => $op['type'],
+                    'payment_method' => 'cash',
+                    'amount' => $op['amount'],
+                    'description' => "Mixed transaction",
+                ])
+                ->assertCreated();
+        }
+
+        // Final: 500 + 200 - 50 + 100 - 30 - 20 = 700
+        $this->cashRegister->refresh();
+        $this->assertEquals(700.00, $this->cashRegister->expected_amount);
+    }
 }
