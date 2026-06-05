@@ -6,6 +6,7 @@ use App\Models\CashRegister;
 use App\Models\CashTransaction;
 use App\Models\Organization;
 use App\Models\User;
+use App\Services\CashRegisterStatus;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -20,9 +21,8 @@ class CashTransactionTest extends TestCase
     {
         parent::setUp();
         $this->user = User::factory()->create();
-        $this->cashRegister = CashRegister::factory()->create([
+        $this->cashRegister = CashRegister::factory()->openToday()->create([
             'opened_by' => $this->user->id,
-            'status' => 'open',
             'expected_amount' => 0,
         ]);
     }
@@ -131,7 +131,8 @@ class CashTransactionTest extends TestCase
             ->postJson('/api/cash-transactions', $data);
 
         $response->assertUnprocessable()
-            ->assertJsonValidationErrors(['cash_register_id']);
+            ->assertJsonValidationErrors(['cash_register'])
+            ->assertJsonPath('errors.cash_register.0', 'O caixa está fechado');
     }
 
     public function test_requires_valid_type()
@@ -266,5 +267,47 @@ class CashTransactionTest extends TestCase
 
         $response->assertOk();
         $this->assertCount(1, $response->json('data'));
+    }
+
+    public function test_cash_transaction_store_blocked_when_state_closed_returns_cash_register_state()
+    {
+        $this->cashRegister->update(['status' => 'closed']);
+
+        $data = [
+            'cash_register_id' => $this->cashRegister->id,
+            'type' => 'income',
+            'amount' => 100.00,
+            'description' => 'Teste',
+        ];
+
+        $response = $this->actingAs($this->user)
+            ->postJson('/api/cash-transactions', $data);
+
+        $response->assertUnprocessable()
+            ->assertJsonValidationErrors(['cash_register'])
+            ->assertJsonPath('errors.cash_register.0', 'O caixa está fechado')
+            ->assertJsonPath('cash_register_state.state', 'closed');
+    }
+
+    public function test_cash_transaction_update_blocked_when_state_closed_returns_cash_register_state()
+    {
+        $transaction = CashTransaction::factory()->create([
+            'cash_register_id' => $this->cashRegister->id,
+            'type' => 'income',
+            'amount' => 100.00,
+        ]);
+        $this->cashRegister->update(['expected_amount' => 100, 'status' => 'closed']);
+
+        $response = $this->actingAs($this->user)
+            ->putJson("/api/cash-transactions/{$transaction->id}", [
+                'type' => 'income',
+                'amount' => 150.00,
+                'description' => 'Updated',
+            ]);
+
+        $response->assertUnprocessable()
+            ->assertJsonValidationErrors(['cash_register'])
+            ->assertJsonPath('errors.cash_register.0', 'O caixa está fechado')
+            ->assertJsonPath('cash_register_state.state', 'closed');
     }
 }
