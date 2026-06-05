@@ -3,8 +3,11 @@ import { ref, reactive, onMounted, computed } from 'vue';
 import { PhWallet, PhPlus, PhX, PhCurrencyCircleDollar, PhArrowUp, PhArrowDown, PhMinus, PhTrendUp } from '@phosphor-icons/vue';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import { useApi } from '@/composables/useApi';
+import { useCashRegisterStatus, refresh, applyOpenChange, recordFailure } from '@/composables/useCashRegisterStatus';
+import CashRegisterStatusBanner from '@/Components/CashRegisterStatusBanner.vue';
 
 const api = useApi();
+const { state } = useCashRegisterStatus();
 
 const cashRegister = ref<any>(null);
 const showOpenModal = ref(false);
@@ -27,11 +30,16 @@ onMounted(() => {
 
 async function fetchOpenCashRegister() {
   try {
-    cashRegister.value = await api.get('/cash-registers/open');
-    if (cashRegister.value?.id) {
-      const data = await api.get(`/cash-registers/${cashRegister.value.id}`);
+    await refresh();
+    if (state.value.state === 'open' && state.value.register) {
+      const data = await api.get(`/cash-registers/${state.value.register.id}`);
+      cashRegister.value = data;
       entries.value = data.daily_service_entries || [];
-      await fetchTransactions(cashRegister.value.id);
+      await fetchTransactions(state.value.register.id);
+    } else {
+      cashRegister.value = null;
+      entries.value = [];
+      transactions.value = [];
     }
   } catch (e) {
     console.error('Erro ao buscar caixa:', e);
@@ -51,14 +59,18 @@ async function openCashRegister() {
   loading.value = true;
   errors.value = {};
   try {
-    await api.post('/cash-registers', { opening_amount: form.opening_amount });
+    const response = await api.post('/cash-registers', { opening_amount: form.opening_amount });
     showOpenModal.value = false;
     Object.assign(form, initialState);
     errors.value = {};
+    applyOpenChange({ state: 'open', register: response });
     await fetchOpenCashRegister();
   } catch (e: any) {
     if (e.response?.data?.errors) {
       errors.value = e.response.data.errors;
+    }
+    if (e.response?.data?.cash_register_state) {
+      recordFailure(e.response.data.cash_register_state);
     }
     console.error('Erro ao abrir caixa:', e);
   } finally {
@@ -77,12 +89,16 @@ async function closeCashRegister() {
     showCloseModal.value = false;
     Object.assign(form, initialState);
     errors.value = {};
+    applyOpenChange({ state: 'closed' });
     cashRegister.value = null;
     entries.value = [];
     transactions.value = [];
   } catch (e: any) {
     if (e.response?.data?.errors) {
       errors.value = e.response.data.errors;
+    }
+    if (e.response?.data?.cash_register_state) {
+      recordFailure(e.response.data.cash_register_state);
     }
     console.error('Erro ao fechar caixa:', e);
   } finally {
@@ -135,13 +151,28 @@ const transactionTypeLabels: Record<string, { label: string; color: string; icon
           <h2 class="text-2xl font-bold text-text dark:text-white">Caixa</h2>
           <p class="text-muted">Gerencie o caixa do dia</p>
         </div>
-        <div v-if="cashRegister?.status === 'open'" class="flex gap-2">
-          <button @click="showCloseModal = true" class="inline-flex items-center gap-2 px-4 py-2 bg-red-600 text-white rounded-xl hover:bg-red-700 transition-colors">
+        <div class="flex gap-2">
+          <span v-if="state.value.state !== 'open'" class="cursor-help" :title="state.value.state === 'closed' ? 'Abra o caixa antes de poder fechá-lo.' : 'Feche o caixa em aberto antes de abrir um novo.'">
+            <button
+              disabled
+              class="inline-flex items-center gap-2 px-4 py-2 bg-red-600 text-white rounded-xl opacity-50 cursor-not-allowed"
+            >
+              <PhX class="w-5 h-5" />
+              Fechar Caixa
+            </button>
+          </span>
+          <button
+            v-else
+            @click="showCloseModal = true"
+            class="inline-flex items-center gap-2 px-4 py-2 bg-red-600 text-white rounded-xl hover:bg-red-700 transition-colors"
+          >
             <PhX class="w-5 h-5" />
             Fechar Caixa
           </button>
         </div>
       </div>
+
+      <CashRegisterStatusBanner />
 
       <!-- Open Cash Register -->
       <div v-if="!cashRegister" class="bg-white dark:bg-zinc-900 rounded-2xl p-8 border border-border/50 text-center">
