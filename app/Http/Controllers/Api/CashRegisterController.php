@@ -186,13 +186,6 @@ class CashRegisterController extends Controller
     {
         $this->authorize('viewStale', CashRegister::class);
 
-        $today = CashRegisterStatus::currentBusinessDay();
-
-        $staleRegisters = CashRegister::where('status', CashRegister::STATE_OPEN)
-            ->whereDate('open_date', '<', $today)
-            ->orderBy('open_date', 'desc')
-            ->get();
-
-        return response()->json($staleRegisters);
+        return response()->json(CashRegisterStatus::stale());
     }
 }
