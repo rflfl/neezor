@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { ref, onMounted } from 'vue';
-import { useForm, router } from '@inertiajs/vue3';
+import { ref, reactive, onMounted } from 'vue';
+import { router } from '@inertiajs/vue3';
 import { PhUsers, PhPlus, PhMagnifyingGlass, PhX, PhPencil, PhTrash, PhPhone, PhEnvelope, PhCalendar, PhCake, PhEye } from '@phosphor-icons/vue';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import { useApi } from '@/composables/useApi';
@@ -14,14 +14,17 @@ const search = ref('');
 const showModal = ref(false);
 const editingCustomer = ref(null);
 
-const form = useForm({
+const initialState = {
   name: '',
   phone: '',
   email: '',
   birth_date: '',
   notes: '',
   active: true,
-});
+};
+const form = reactive({ ...initialState });
+const errors = ref<Record<string, string[]>>({});
+const loading = ref(false);
 
 const statusOptions = [
   { value: 'all', label: 'Todos' },
@@ -54,7 +57,8 @@ function openModal(customer = null) {
     form.active = customer.active;
   } else {
     editingCustomer.value = null;
-    form.reset();
+    Object.assign(form, initialState);
+    errors.value = {};
   }
   showModal.value = true;
 }
@@ -62,32 +66,43 @@ function openModal(customer = null) {
 function closeModal() {
   showModal.value = false;
   editingCustomer.value = null;
-  form.reset();
+  Object.assign(form, initialState);
+  errors.value = {};
 }
 
-function saveCustomer() {
-  if (editingCustomer.value) {
-    form.put(`/api/customers/${editingCustomer.value.id}`, {
-      onSuccess: () => {
-        closeModal();
-        fetchCustomers();
-      }
-    });
-  } else {
-    form.post('/api/customers', {
-      onSuccess: () => {
-        closeModal();
-        fetchCustomers();
-      }
-    });
+async function saveCustomer() {
+  loading.value = true;
+  errors.value = {};
+  try {
+    if (editingCustomer.value) {
+      await api.put(`/customers/${editingCustomer.value.id}`, { ...form });
+    } else {
+      await api.post('/customers', { ...form });
+    }
+    closeModal();
+    fetchCustomers();
+  } catch (e: any) {
+    if (e.response?.data?.errors) {
+      errors.value = e.response.data.errors;
+    } else {
+      console.error('Erro ao salvar cliente:', e);
+    }
+  } finally {
+    loading.value = false;
   }
 }
 
-function deleteCustomer(customer: any) {
+async function deleteCustomer(customer: any) {
   if (confirm(`Tem certeza que deseja excluir ${customer.name}?`)) {
-    form.delete(`/api/customers/${customer.id}`, {
-      onSuccess: () => fetchCustomers()
-    });
+    loading.value = true;
+    try {
+      await api.delete(`/customers/${customer.id}`);
+      fetchCustomers();
+    } catch (e: any) {
+      console.error('Erro ao excluir cliente:', e);
+    } finally {
+      loading.value = false;
+    }
   }
 }
 </script>
@@ -168,7 +183,7 @@ function deleteCustomer(customer: any) {
               <button @click="openModal(customer)" class="p-2 text-muted hover:text-teal-600 transition-colors">
                 <PhPencil class="w-5 h-5" />
               </button>
-              <button @click="deleteCustomer(customer)" class="p-2 text-muted hover:text-red-600 transition-colors">
+              <button @click="deleteCustomer(customer)" :disabled="loading" class="p-2 text-muted hover:text-red-600 transition-colors disabled:opacity-50 disabled:cursor-not-allowed">
                 <PhTrash class="w-5 h-5" />
               </button>
             </div>
@@ -235,7 +250,7 @@ function deleteCustomer(customer: any) {
               <button type="button" @click="closeModal" class="px-4 py-2 text-muted hover:text-text transition-colors">
                 Cancelar
               </button>
-              <button type="submit" class="px-4 py-2 bg-teal-600 text-white rounded-xl hover:bg-teal-700 transition-colors">
+              <button type="submit" :disabled="loading" class="px-4 py-2 bg-teal-600 text-white rounded-xl hover:bg-teal-700 transition-colors disabled:opacity-50">
                 {{ editingCustomer ? 'Salvar' : 'Criar' }}
               </button>
             </div>
