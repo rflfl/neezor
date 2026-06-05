@@ -102,14 +102,16 @@ class User extends Authenticatable implements MustVerifyEmail
         return TenantManager::getCurrentTenant() ?? $this->currentOrganization;
     }
 
-    public function getRoleForOrganization(?Organization $organization): ?string
+    public function getRoleForOrganization(?Organization $organization): string
     {
         if (! $organization) {
-            return null;
+            return 'attendant';
         }
 
         $pivot = $this->organizations()->where('organizations.id', $organization->id)->first()?->pivot;
 
-        return $pivot?->role;
+        $role = $pivot?->role;
+
+        return in_array($role, ['admin', 'attendant'], true) ? $role : 'attendant';
     }
 }

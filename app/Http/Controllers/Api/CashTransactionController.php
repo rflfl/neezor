@@ -73,17 +73,19 @@ class CashTransactionController extends Controller
     {
         $this->authorize('update', $cashTransaction);
 
+        $cashRegister = $cashTransaction->cashRegister;
+
         $status = CashRegisterStatus::current();
 
-        if ($status['state'] !== CashRegisterStatus::STATE_OPEN) {
+        if ($status['state'] !== CashRegisterStatus::STATE_OPEN
+            || $cashRegister->status === CashRegister::STATE_CLOSED
+            || $cashRegister->id !== $status['register']->id) {
             return response()->json([
                 'message' => 'Não é possível alterar transações de caixa fechado',
                 'errors' => ['cash_register' => ['O caixa está fechado']],
                 'cash_register_state' => $status,
             ], 422);
         }
-
-        $cashRegister = $cashTransaction->cashRegister;
 
         $this->updateCashRegisterExpectedAmount($cashRegister, $cashTransaction->type, -$cashTransaction->amount);
 
@@ -102,9 +104,17 @@ class CashTransactionController extends Controller
 
         $status = CashRegisterStatus::current();
 
-        if ($status['state'] === CashRegisterStatus::STATE_OPEN && $cashRegister->id === $status['register']->id) {
-            $this->updateCashRegisterExpectedAmount($cashRegister, $cashTransaction->type, -$cashTransaction->amount);
+        if ($status['state'] !== CashRegisterStatus::STATE_OPEN
+            || $cashRegister->status === CashRegister::STATE_CLOSED
+            || $cashRegister->id !== $status['register']->id) {
+            return response()->json([
+                'message' => 'Não é possível excluir transações de caixa fechado',
+                'errors' => ['cash_register' => ['O caixa está fechado']],
+                'cash_register_state' => $status,
+            ], 422);
         }
+
+        $this->updateCashRegisterExpectedAmount($cashRegister, $cashTransaction->type, -$cashTransaction->amount);
 
         $cashTransaction->delete();
 

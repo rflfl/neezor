@@ -365,4 +365,73 @@ class CashTransactionTest extends TestCase
         $this->cashRegister->refresh();
         $this->assertEquals(700.00, $this->cashRegister->expected_amount);
     }
+
+    public function test_prevents_updating_transaction_when_different_register_is_open()
+    {
+        $transaction = CashTransaction::factory()->create([
+            'cash_register_id' => $this->cashRegister->id,
+            'type' => 'income',
+            'amount' => 100.00,
+        ]);
+        $this->cashRegister->update(['expected_amount' => 100, 'status' => 'closed']);
+
+        $otherRegister = CashRegister::factory()->openToday()->create([
+            'opened_by' => $this->user->id,
+            'expected_amount' => 0,
+        ]);
+
+        $response = $this->actingAs($this->user)
+            ->putJson("/api/cash-transactions/{$transaction->id}", [
+                'type' => 'income',
+                'amount' => 150.00,
+                'description' => 'Updated',
+            ]);
+
+        $response->assertUnprocessable()
+            ->assertJsonValidationErrors(['cash_register'])
+            ->assertJsonPath('errors.cash_register.0', 'O caixa está fechado');
+    }
+
+    public function test_prevents_deleting_transaction_when_register_is_closed()
+    {
+        $transaction = CashTransaction::factory()->create([
+            'cash_register_id' => $this->cashRegister->id,
+            'type' => 'income',
+            'amount' => 100.00,
+        ]);
+        $this->cashRegister->update(['expected_amount' => 100, 'status' => 'closed']);
+
+        $response = $this->actingAs($this->user)
+            ->deleteJson("/api/cash-transactions/{$transaction->id}");
+
+        $response->assertUnprocessable()
+            ->assertJsonValidationErrors(['cash_register'])
+            ->assertJsonPath('errors.cash_register.0', 'O caixa está fechado');
+
+        $this->assertDatabaseHas('cash_transactions', ['id' => $transaction->id]);
+    }
+
+    public function test_prevents_deleting_transaction_when_different_register_is_open()
+    {
+        $transaction = CashTransaction::factory()->create([
+            'cash_register_id' => $this->cashRegister->id,
+            'type' => 'income',
+            'amount' => 100.00,
+        ]);
+        $this->cashRegister->update(['expected_amount' => 100, 'status' => 'closed']);
+
+        $otherRegister = CashRegister::factory()->openToday()->create([
+            'opened_by' => $this->user->id,
+            'expected_amount' => 0,
+        ]);
+
+        $response = $this->actingAs($this->user)
+            ->deleteJson("/api/cash-transactions/{$transaction->id}");
+
+        $response->assertUnprocessable()
+            ->assertJsonValidationErrors(['cash_register'])
+            ->assertJsonPath('errors.cash_register.0', 'O caixa está fechado');
+
+        $this->assertDatabaseHas('cash_transactions', ['id' => $transaction->id]);
+    }
 }
