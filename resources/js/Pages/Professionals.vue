@@ -1,6 +1,5 @@
 <script setup lang="ts">
-import { ref, onMounted } from 'vue';
-import { useForm } from '@inertiajs/vue3';
+import { ref, reactive, onMounted } from 'vue';
 import { PhUsers, PhPlus, PhMagnifyingGlass, PhX, PhPencil, PhTrash, PhPhone, PhEnvelope, PhPercent } from '@phosphor-icons/vue';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import { useApi } from '@/composables/useApi';
@@ -14,13 +13,16 @@ const search = ref('');
 const showModal = ref(false);
 const editingProfessional = ref(null);
 
-const form = useForm({
+const initialState = {
   name: '',
   phone: '',
   email: '',
   default_commission_percentage: 40,
   active: true,
-});
+};
+const form = reactive({ ...initialState });
+const errors = ref<Record<string, string[]>>({});
+const loading = ref(false);
 
 const statusOptions = [
   { value: 'all', label: 'Todos' },
@@ -52,9 +54,7 @@ function openModal(professional = null) {
     form.active = professional.active;
   } else {
     editingProfessional.value = null;
-    form.reset();
-    form.default_commission_percentage = 40;
-    form.active = true;
+    Object.assign(form, initialState);
   }
   showModal.value = true;
 }
@@ -62,33 +62,41 @@ function openModal(professional = null) {
 function closeModal() {
   showModal.value = false;
   editingProfessional.value = null;
-  form.reset();
+  Object.assign(form, initialState);
+  errors.value = {};
 }
 
 async function saveProfessional() {
+  loading.value = true;
+  errors.value = {};
   try {
     if (editingProfessional.value) {
-      await api.put(`/professionals/${editingProfessional.value.id}`, form.data());
+      await api.put(`/professionals/${editingProfessional.value.id}`, { ...form });
     } else {
-      await api.post('/professionals', form.data());
+      await api.post('/professionals', { ...form });
     }
     closeModal();
     fetchProfessionals();
   } catch (e: any) {
     if (e.response?.data?.errors) {
-      form.setError(e.response.data.errors);
+      errors.value = e.response.data.errors;
     }
     console.error('Erro ao salvar profissional:', e);
+  } finally {
+    loading.value = false;
   }
 }
 
 async function deleteProfessional(professional: any) {
   if (confirm(`Tem certeza que deseja excluir ${professional.name}?`)) {
+    loading.value = true;
     try {
       await api.delete(`/professionals/${professional.id}`);
       fetchProfessionals();
-    } catch (e) {
+    } catch (e: any) {
       console.error('Erro ao excluir profissional:', e);
+    } finally {
+      loading.value = false;
     }
   }
 }
@@ -167,7 +175,7 @@ async function deleteProfessional(professional: any) {
               <button @click="openModal(professional)" class="p-2 text-muted hover:text-teal-600 transition-colors">
                 <PhPencil class="w-5 h-5" />
               </button>
-              <button @click="deleteProfessional(professional)" class="p-2 text-muted hover:text-red-600 transition-colors">
+              <button @click="deleteProfessional(professional)" :disabled="loading" class="p-2 text-muted hover:text-red-600 transition-colors disabled:opacity-50 disabled:cursor-not-allowed">
                 <PhTrash class="w-5 h-5" />
               </button>
             </div>
@@ -224,15 +232,15 @@ async function deleteProfessional(professional: any) {
               <input type="checkbox" v-model="form.active" class="w-4 h-4 rounded border-border text-teal-600" />
               <span class="text-sm text-muted">Profissional ativo</span>
             </label>
-            <div v-if="form.errors" class="text-sm text-red-600 space-y-1">
-              <p v-for="(error, key) in form.errors" :key="key">{{ Array.isArray(error) ? error[0] : error }}</p>
+            <div v-if="Object.keys(errors).length" class="text-sm text-red-600 space-y-1">
+              <p v-for="(error, key) in errors" :key="key">{{ Array.isArray(error) ? error[0] : error }}</p>
             </div>
 
             <div class="flex justify-end gap-3 pt-4">
               <button type="button" @click="closeModal" class="px-4 py-2 text-muted hover:text-text transition-colors">
                 Cancelar
               </button>
-              <button type="submit" class="px-4 py-2 bg-teal-600 text-white rounded-xl hover:bg-teal-700 transition-colors">
+              <button type="submit" :disabled="loading" class="px-4 py-2 bg-teal-600 text-white rounded-xl hover:bg-teal-700 transition-colors">
                 {{ editingProfessional ? 'Salvar' : 'Criar' }}
               </button>
             </div>

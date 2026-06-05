@@ -1,6 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, onMounted } from 'vue';
-import { useForm } from '@inertiajs/vue3';
+import { ref, computed, onMounted, reactive } from 'vue';
 import { PhChartLine, PhCalendar, PhCurrencyCircleDollar, PhUsers, PhScissors, PhWallet, PhFunnel, PhReceipt, PhPlus, PhX, PhTrash } from '@phosphor-icons/vue';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import { useApi, localDateStr } from '@/composables/useApi';
@@ -10,18 +9,21 @@ const api = useApi();
 const startDate = ref('');
 const endDate = ref('');
 const report = ref<any>(null);
-const loading = ref(false);
+const reportLoading = ref(false);
+const expenseLoading = ref(false);
 const activeTab = ref<'resumo' | 'despesas'>('resumo');
 const expenses = ref<any[]>([]);
 const showExpenseModal = ref(false);
 const editingExpense = ref<any>(null);
 
-const expenseForm = useForm({
+const expenseInitialState = {
   expense_date: localDateStr(),
   category: 'Outros',
   description: '',
   amount: 0,
-});
+};
+const expenseForm = reactive({ ...expenseInitialState });
+const errors = ref<Record<string, string[]>>({});
 
 const categoryOptions = [
   'Água', 'Luz', 'Aluguel', 'Internet', 'Produtos', 'Materiais',
@@ -38,14 +40,14 @@ onMounted(() => {
 });
 
 async function fetchReport() {
-  loading.value = true;
+  reportLoading.value = true;
   try {
     const data = await api.get(`/reports?start_date=${startDate.value}&end_date=${endDate.value}`);
     report.value = data;
   } catch (e) {
     console.error('Erro ao carregar relatório:', e);
   } finally {
-    loading.value = false;
+    reportLoading.value = false;
   }
 }
 
@@ -71,9 +73,8 @@ function openExpenseModal(expense = null) {
     expenseForm.amount = expense.amount;
   } else {
     editingExpense.value = null;
-    expenseForm.reset();
-    expenseForm.expense_date = localDateStr();
-    expenseForm.category = 'Outros';
+    Object.assign(expenseForm, expenseInitialState);
+    errors.value = {};
   }
   showExpenseModal.value = true;
 }
@@ -81,35 +82,43 @@ function openExpenseModal(expense = null) {
 function closeExpenseModal() {
   showExpenseModal.value = false;
   editingExpense.value = null;
-  expenseForm.reset();
+  Object.assign(expenseForm, expenseInitialState);
+  errors.value = {};
 }
 
 async function saveExpense() {
+  expenseLoading.value = true;
+  errors.value = {};
   try {
     if (editingExpense.value) {
-      await api.put(`/monthly-expenses/${editingExpense.value.id}`, expenseForm.data());
+      await api.put(`/monthly-expenses/${editingExpense.value.id}`, { ...expenseForm });
     } else {
-      await api.post('/monthly-expenses', expenseForm.data());
+      await api.post('/monthly-expenses', { ...expenseForm });
     }
     closeExpenseModal();
     fetchExpenses();
     fetchReport();
   } catch (e: any) {
     if (e.response?.data?.errors) {
-      expenseForm.setError(e.response.data.errors);
+      errors.value = e.response.data.errors;
     }
     console.error('Erro ao salvar despesa:', e);
+  } finally {
+    expenseLoading.value = false;
   }
 }
 
 async function deleteExpense(expense: any) {
   if (confirm(`Tem certeza que deseja excluir a despesa "${expense.description}"?`)) {
+    expenseLoading.value = true;
     try {
       await api.delete(`/monthly-expenses/${expense.id}`);
       fetchExpenses();
       fetchReport();
-    } catch (e) {
+    } catch (e: any) {
       console.error('Erro ao excluir despesa:', e);
+    } finally {
+      expenseLoading.value = false;
     }
   }
 }
@@ -122,7 +131,7 @@ const periodLabel = computed(() => {
 });
 
 const totalExpenses = computed(() => {
-  return expenses.value.reduce((sum, e) => sum + parseFloat(e.amount), 0);
+  return expenses.value.reduce((sum, e) => sum + (parseFloat(e.amount) || 0), 0);
 });
 </script>
 
@@ -179,7 +188,7 @@ const totalExpenses = computed(() => {
           </button>
         </div>
 
-        <div v-if="loading" class="flex items-center justify-center py-20">
+        <div v-if="reportLoading" class="flex items-center justify-center py-20">
           <div class="w-8 h-8 border-4 border-teal-600 border-t-transparent rounded-full animate-spin"></div>
         </div>
 
@@ -335,7 +344,7 @@ const totalExpenses = computed(() => {
                 <button @click="openExpenseModal(expense)" class="p-2 text-muted hover:text-teal-600 transition-colors">
                   <PhFunnel class="w-4 h-4" />
                 </button>
-                <button @click="deleteExpense(expense)" class="p-2 text-muted hover:text-red-600 transition-colors">
+                <button @click="deleteExpense(expense)" :disabled="expenseLoading" class="p-2 text-muted hover:text-red-600 transition-colors disabled:opacity-50 disabled:cursor-not-allowed">
                   <PhTrash class="w-4 h-4" />
                 </button>
               </div>
@@ -381,15 +390,15 @@ const totalExpenses = computed(() => {
               <label class="block text-sm font-medium text-text dark:text-white mb-2">Valor (R$) *</label>
               <input v-model="expenseForm.amount" type="number" step="0.01" min="0.01" required class="w-full px-4 py-2 bg-secondary/30 dark:bg-zinc-800 border border-border/50 rounded-xl focus:border-teal-600 focus:ring-2 focus:ring-teal-600/20 outline-none" />
             </div>
-            <div v-if="expenseForm.errors" class="text-sm text-red-600 space-y-1">
-              <p v-for="(error, key) in expenseForm.errors" :key="key">{{ Array.isArray(error) ? error[0] : error }}</p>
+            <div v-if="Object.keys(errors).length" class="text-sm text-red-600 space-y-1">
+              <p v-for="(error, key) in errors" :key="key">{{ Array.isArray(error) ? error[0] : error }}</p>
             </div>
 
             <div class="flex justify-end gap-3 pt-4">
               <button type="button" @click="closeExpenseModal" class="px-4 py-2 text-muted hover:text-text transition-colors">
                 Cancelar
               </button>
-              <button type="submit" class="px-4 py-2 bg-teal-600 text-white rounded-xl hover:bg-teal-700 transition-colors">
+              <button type="submit" :disabled="expenseLoading" class="px-4 py-2 bg-teal-600 text-white rounded-xl hover:bg-teal-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed">
                 {{ editingExpense ? 'Salvar' : 'Criar' }}
               </button>
             </div>

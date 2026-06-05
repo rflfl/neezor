@@ -1,6 +1,5 @@
 <script setup lang="ts">
-import { ref, onMounted, computed } from 'vue';
-import { useForm } from '@inertiajs/vue3';
+import { ref, reactive, onMounted, computed } from 'vue';
 import { PhClipboardText, PhPlus, PhX, PhPencil, PhTrash, PhCurrencyCircleDollar, PhUser, PhScissors, PhPackage } from '@phosphor-icons/vue';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import { useApi, localDateStr } from '@/composables/useApi';
@@ -17,8 +16,9 @@ const editingEntry = ref(null);
 const selectedDate = ref(localDateStr());
 const packageSuggestion = ref<any>(null);
 const pendingEntryId = ref<any>(null);
+const pendingCustomerId = ref<any>(null);
 
-const form = useForm({
+const initialState = {
   customer_id: '',
   professional_id: '',
   service_id: '',
@@ -28,7 +28,10 @@ const form = useForm({
   payment_status: 'pending',
   payment_method: 'cash',
   notes: '',
-});
+};
+const form = reactive({ ...initialState });
+const errors = ref<Record<string, string[]>>({});
+const loading = ref(false);
 
 const paymentStatusLabels: Record<string, string> = {
   pending: 'Pendente',
@@ -94,7 +97,8 @@ function openModal(entry = null) {
     form.notes = entry.notes || '';
   } else {
     editingEntry.value = null;
-    form.reset();
+    Object.assign(form, initialState);
+    errors.value = {};
     form.service_date = selectedDate.value;
     form.professional_percentage = 40;
     form.payment_status = 'pending';
@@ -106,21 +110,25 @@ function openModal(entry = null) {
 function closeModal() {
   showModal.value = false;
   editingEntry.value = null;
-  form.reset();
+  Object.assign(form, initialState);
+  errors.value = {};
 }
 
 async function saveEntry() {
+  loading.value = true;
+  errors.value = {};
   try {
     let response: any;
     if (editingEntry.value) {
-      response = await api.put(`/daily-service-entries/${editingEntry.value.id}`, form.data());
+      response = await api.put(`/daily-service-entries/${editingEntry.value.id}`, { ...form });
     } else {
-      response = await api.post('/daily-service-entries', form.data());
+      response = await api.post('/daily-service-entries', { ...form });
     }
     closeModal();
 
     if (response.package_suggestion) {
       pendingEntryId.value = response.id;
+      pendingCustomerId.value = response.customer_id;
       packageSuggestion.value = response.package_suggestion;
     } else {
       fetchEntries();
@@ -128,20 +136,25 @@ async function saveEntry() {
     }
   } catch (e: any) {
     if (e.response?.data?.errors) {
-      form.setError(e.response.data.errors);
+      errors.value = e.response.data.errors;
     }
     console.error('Erro ao salvar lancamento:', e);
+  } finally {
+    loading.value = false;
   }
 }
 
 async function deleteEntry(entry: any) {
   if (confirm(`Tem certeza que deseja excluir o atendimento de ${entry.customer?.name}?`)) {
+    loading.value = true;
     try {
       await api.delete(`/daily-service-entries/${entry.id}`);
       fetchEntries();
       fetchCashRegister();
-    } catch (e) {
+    } catch (e: any) {
       console.error('Erro ao excluir lancamento:', e);
+    } finally {
+      loading.value = false;
     }
   }
 }
@@ -162,15 +175,15 @@ function formatCurrency(value: number) {
 }
 
 async function confirmPackageUse() {
-  if (!packageSuggestion.value || !pendingEntryId.value) return;
+  if (!packageSuggestion.value || !pendingEntryId.value || !pendingCustomerId.value) return;
   try {
-    const customerId = editingEntry.value?.customer_id || form.customer_id;
-    await api.post(`/customers/${customerId}/use-package`, {
+    await api.post(`/customers/${pendingCustomerId.value}/use-package`, {
       purchase_id: packageSuggestion.value.purchase_id,
       daily_entry_id: pendingEntryId.value,
     });
     packageSuggestion.value = null;
     pendingEntryId.value = null;
+    pendingCustomerId.value = null;
     fetchEntries();
     fetchCashRegister();
   } catch (e) {
@@ -181,14 +194,15 @@ async function confirmPackageUse() {
 function declinePackageUse() {
   packageSuggestion.value = null;
   pendingEntryId.value = null;
+  pendingCustomerId.value = null;
   fetchEntries();
   fetchCashRegister();
 }
 
 const dayTotals = computed(() => {
-  const gross = entries.value.reduce((sum, e) => sum + parseFloat(e.gross_amount), 0);
-  const commission = entries.value.reduce((sum, e) => sum + parseFloat(e.professional_amount), 0);
-  const salon = entries.value.reduce((sum, e) => sum + parseFloat(e.salon_amount), 0);
+  const gross = entries.value.reduce((sum, e) => sum + (parseFloat(e.gross_amount) || 0), 0);
+  const commission = entries.value.reduce((sum, e) => sum + (parseFloat(e.professional_amount) || 0), 0);
+  const salon = entries.value.reduce((sum, e) => sum + (parseFloat(e.salon_amount) || 0), 0);
   return { gross, commission, salon };
 });
 </script>
@@ -290,7 +304,7 @@ const dayTotals = computed(() => {
               <button @click="openModal(entry)" class="p-2 text-muted hover:text-teal-600 transition-colors">
                 <PhPencil class="w-4 h-4" />
               </button>
-              <button @click="deleteEntry(entry)" class="p-2 text-muted hover:text-red-600 transition-colors">
+              <button @click="deleteEntry(entry)" :disabled="loading" class="p-2 text-muted hover:text-red-600 transition-colors disabled:opacity-50 disabled:cursor-not-allowed">
                 <PhTrash class="w-4 h-4" />
               </button>
             </div>
@@ -379,15 +393,15 @@ const dayTotals = computed(() => {
               <label class="block text-sm font-medium text-text dark:text-white mb-2">Observações</label>
               <textarea v-model="form.notes" rows="2" class="w-full px-4 py-2 bg-secondary/30 dark:bg-zinc-800 border border-border/50 rounded-xl focus:border-teal-600 focus:ring-2 focus:ring-teal-600/20 outline-none"></textarea>
             </div>
-            <div v-if="form.errors" class="text-sm text-red-600 space-y-1">
-              <p v-for="(error, key) in form.errors" :key="key">{{ Array.isArray(error) ? error[0] : error }}</p>
+            <div v-if="Object.keys(errors).length" class="text-sm text-red-600 space-y-1">
+              <p v-for="(error, key) in errors" :key="key">{{ Array.isArray(error) ? error[0] : error }}</p>
             </div>
 
             <div class="flex justify-end gap-3 pt-4">
               <button type="button" @click="closeModal" class="px-4 py-2 text-muted hover:text-text transition-colors">
                 Cancelar
               </button>
-              <button type="submit" class="px-4 py-2 bg-teal-600 text-white rounded-xl hover:bg-teal-700 transition-colors">
+              <button type="submit" :disabled="loading" class="px-4 py-2 bg-teal-600 text-white rounded-xl hover:bg-teal-700 transition-colors">
                 {{ editingEntry ? 'Salvar' : 'Criar' }}
               </button>
             </div>
