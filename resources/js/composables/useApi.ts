@@ -26,11 +26,11 @@ export function useApi() {
     }
   }
 
-  async function post<T = any>(url: string, data?: any): Promise<T> {
+  async function post<T = any>(url: string, data?: any, config?: any): Promise<T> {
     loading.value = true;
     error.value = null;
     try {
-      const response = await window.axios.post(url, data);
+      const response = await window.axios.post(url, data, config);
       return response.data;
     } catch (e: any) {
       error.value = e;
@@ -54,11 +54,11 @@ export function useApi() {
     }
   }
 
-  async function patch<T = any>(url: string, data?: any): Promise<T> {
+  async function patch<T = any>(url: string, data?: any, config?: any): Promise<T> {
     loading.value = true;
     error.value = null;
     try {
-      const response = await window.axios.patch(url, data);
+      const response = await window.axios.patch(url, data, config);
       return response.data;
     } catch (e: any) {
       error.value = e;
@@ -68,11 +68,11 @@ export function useApi() {
     }
   }
 
-  async function del<T = any>(url: string): Promise<T> {
+  async function del<T = any>(url: string, config?: any): Promise<T> {
     loading.value = true;
     error.value = null;
     try {
-      const response = await window.axios.delete(url);
+      const response = await window.axios.delete(url, config);
       return response.data;
     } catch (e: any) {
       error.value = e;
