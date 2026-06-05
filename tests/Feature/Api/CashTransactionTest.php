@@ -50,7 +50,6 @@ class CashTransactionTest extends TestCase
     public function test_creates_an_income_transaction()
     {
         $data = [
-            'cash_register_id' => $this->cashRegister->id,
             'type' => 'income',
             'payment_method' => 'cash',
             'amount' => 150.00,
@@ -74,12 +73,32 @@ class CashTransactionTest extends TestCase
         $this->assertEquals(150.00, $this->cashRegister->expected_amount);
     }
 
+    public function test_transaction_without_cash_register_id_uses_current_register()
+    {
+        $data = [
+            'type' => 'income',
+            'payment_method' => 'cash',
+            'amount' => 200.00,
+            'description' => 'Sem caixa informado',
+        ];
+
+        $response = $this->actingAs($this->user)
+            ->postJson('/api/cash-transactions', $data);
+
+        $response->assertCreated();
+
+        $this->assertDatabaseHas('cash_transactions', [
+            'description' => 'Sem caixa informado',
+            'cash_register_id' => $this->cashRegister->id,
+            'amount' => 200.00,
+        ]);
+    }
+
     public function test_creates_an_expense_transaction()
     {
         $this->cashRegister->update(['expected_amount' => 500]);
 
         $data = [
-            'cash_register_id' => $this->cashRegister->id,
             'type' => 'expense',
             'payment_method' => 'cash',
             'amount' => 50.00,
@@ -100,7 +119,6 @@ class CashTransactionTest extends TestCase
         $this->cashRegister->update(['expected_amount' => 500]);
 
         $data = [
-            'cash_register_id' => $this->cashRegister->id,
             'type' => 'withdrawal',
             'payment_method' => 'cash',
             'amount' => 100.00,
@@ -121,7 +139,6 @@ class CashTransactionTest extends TestCase
         $this->cashRegister->update(['status' => 'closed']);
 
         $data = [
-            'cash_register_id' => $this->cashRegister->id,
             'type' => 'income',
             'amount' => 100.00,
             'description' => 'Teste',
@@ -138,7 +155,6 @@ class CashTransactionTest extends TestCase
     public function test_requires_valid_type()
     {
         $data = [
-            'cash_register_id' => $this->cashRegister->id,
             'type' => 'invalid',
             'amount' => 100.00,
             'description' => 'Teste',
@@ -154,7 +170,6 @@ class CashTransactionTest extends TestCase
     public function test_requires_positive_amount()
     {
         $data = [
-            'cash_register_id' => $this->cashRegister->id,
             'type' => 'income',
             'amount' => 0,
             'description' => 'Teste',
@@ -274,7 +289,6 @@ class CashTransactionTest extends TestCase
         $this->cashRegister->update(['status' => 'closed']);
 
         $data = [
-            'cash_register_id' => $this->cashRegister->id,
             'type' => 'income',
             'amount' => 100.00,
             'description' => 'Teste',
@@ -318,7 +332,6 @@ class CashTransactionTest extends TestCase
         for ($i = 0; $i < 10; $i++) {
             $this->actingAs($this->user)
                 ->postJson('/api/cash-transactions', [
-                    'cash_register_id' => $this->cashRegister->id,
                     'type' => 'income',
                     'payment_method' => 'cash',
                     'amount' => 100,
@@ -352,7 +365,6 @@ class CashTransactionTest extends TestCase
 
             $this->actingAs($this->user)
                 ->postJson('/api/cash-transactions', [
-                    'cash_register_id' => $this->cashRegister->id,
                     'type' => $op['type'],
                     'payment_method' => 'cash',
                     'amount' => $op['amount'],
