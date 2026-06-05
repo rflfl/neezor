@@ -57,7 +57,7 @@ class CashRegisterStatus
 
         $today = self::currentBusinessDay();
 
-        return CashRegister::where('status', CashRegister::STATE_OPEN)
+        return CashRegister::where('status', self::STATE_OPEN)
             ->whereDate('open_date', '<', $today)
             ->orderBy('open_date', 'desc')
             ->get();
