@@ -101,6 +101,7 @@ class CashTransactionController extends Controller
         $this->authorize('delete', $cashTransaction);
 
         $cashRegister = $cashTransaction->cashRegister;
+        $this->authorize('update', $cashRegister);
 
         $status = CashRegisterStatus::current();
 
