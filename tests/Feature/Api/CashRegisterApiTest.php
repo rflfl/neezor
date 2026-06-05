@@ -134,6 +134,49 @@ class CashRegisterApiTest extends TestCase
     }
 
     // test
+    public function test_close_fires_cash_register_closed_event()
+    {
+        \Illuminate\Support\Facades\Event::fake();
+
+        $cashRegister = CashRegister::factory()->create([
+            'organization_id' => $this->organization->id,
+            'opened_by' => $this->user->id,
+            'status' => CashRegister::STATE_OPEN,
+            'expected_amount' => 500.00,
+        ]);
+
+        $this->actingAs($this->user)
+            ->putJson("/api/cash-registers/{$cashRegister->id}", [
+                'closing_amount' => 495.00,
+            ])->assertOk();
+
+        \Illuminate\Support\Facades\Event::assertDispatched(\App\Events\CashRegisterClosed::class);
+    }
+
+    // test
+    public function test_prevents_race_condition_double_close()
+    {
+        $cashRegister = CashRegister::factory()->create([
+            'opened_by' => $this->user->id,
+            'status' => CashRegister::STATE_OPEN,
+            'expected_amount' => 500.00,
+        ]);
+
+        $this->actingAs($this->user)
+            ->putJson("/api/cash-registers/{$cashRegister->id}", [
+                'closing_amount' => 495.00,
+            ])->assertOk();
+
+        $response = $this->actingAs($this->user)
+            ->putJson("/api/cash-registers/{$cashRegister->id}", [
+                'closing_amount' => 100.00,
+            ]);
+
+        $response->assertUnprocessable()
+            ->assertJsonFragment(['message' => 'Caixa já está fechado']);
+    }
+
+    // test
     public function test_returns_open_cash_register()
     {
         $cashRegister = CashRegister::factory()->create([
