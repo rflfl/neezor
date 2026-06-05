@@ -3,8 +3,11 @@ import { ref, reactive, onMounted, computed } from 'vue';
 import { PhClipboardText, PhPlus, PhX, PhPencil, PhTrash, PhCurrencyCircleDollar, PhUser, PhScissors, PhPackage } from '@phosphor-icons/vue';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import { useApi, localDateStr } from '@/composables/useApi';
+import { useCashRegisterStatus, refresh, recordFailure } from '@/composables/useCashRegisterStatus';
+import CashRegisterStatusBanner from '@/Components/CashRegisterStatusBanner.vue';
 
 const api = useApi();
+const { state } = useCashRegisterStatus();
 
 const entries = ref([]);
 const customers = ref([]);
@@ -77,7 +80,10 @@ async function fetchRelatedData() {
 
 async function fetchCashRegister() {
   try {
-    cashRegister.value = await api.get('/cash-registers/open');
+    await refresh();
+    cashRegister.value = state.value.state === 'open' || state.value.state === 'stale'
+      ? state.value.register
+      : null;
   } catch (e) {
     console.error('Erro ao buscar caixa:', e);
   }
@@ -138,6 +144,9 @@ async function saveEntry() {
     if (e.response?.data?.errors) {
       errors.value = e.response.data.errors;
     }
+    if (e.response?.data?.cash_register_state) {
+      recordFailure(e.response.data.cash_register_state);
+    }
     console.error('Erro ao salvar lancamento:', e);
   } finally {
     loading.value = false;
@@ -152,6 +161,9 @@ async function deleteEntry(entry: any) {
       fetchEntries();
       fetchCashRegister();
     } catch (e: any) {
+      if (e.response?.data?.cash_register_state) {
+        recordFailure(e.response.data.cash_register_state);
+      }
       console.error('Erro ao excluir lancamento:', e);
     } finally {
       loading.value = false;
@@ -216,11 +228,27 @@ const dayTotals = computed(() => {
           <h2 class="text-2xl font-bold text-text dark:text-white">Lançamentos do Dia</h2>
           <p class="text-muted">Registre os atendimentos realizados</p>
         </div>
-        <button @click="openModal()" class="inline-flex items-center gap-2 px-4 py-2 bg-teal-600 text-white rounded-xl hover:bg-teal-700 transition-colors">
+        <span v-if="state.value.state !== 'open'" class="cursor-help" :title="'Caixa fechado. Abra o caixa para registrar lançamentos.'">
+          <button
+            @click="openModal()"
+            disabled
+            class="inline-flex items-center gap-2 px-4 py-2 bg-teal-600 text-white rounded-xl opacity-50 cursor-not-allowed"
+          >
+            <PhPlus class="w-5 h-5" />
+            Novo Lançamento
+          </button>
+        </span>
+        <button
+          v-else
+          @click="openModal()"
+          class="inline-flex items-center gap-2 px-4 py-2 bg-teal-600 text-white rounded-xl hover:bg-teal-700 transition-colors"
+        >
           <PhPlus class="w-5 h-5" />
           Novo Lançamento
         </button>
       </div>
+
+      <CashRegisterStatusBanner />
 
       <!-- Date Navigation -->
       <div class="bg-white dark:bg-zinc-900 rounded-2xl p-4 border border-border/50">

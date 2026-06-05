@@ -5,11 +5,28 @@ namespace Database\Factories;
 use App\Models\CashRegister;
 use App\Models\Organization;
 use App\Models\User;
+use App\Services\CashRegisterStatus;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
 class CashRegisterFactory extends Factory
 {
     protected $model = CashRegister::class;
+
+    public function openToday(): static
+    {
+        return $this->state(fn () => [
+            'open_date' => CashRegisterStatus::currentBusinessDay(),
+            'status' => CashRegister::STATE_OPEN,
+        ]);
+    }
+
+    public function openYesterday(): static
+    {
+        return $this->state(fn () => [
+            'open_date' => now()->subDay()->format('Y-m-d'),
+            'status' => CashRegister::STATE_OPEN,
+        ]);
+    }
 
     public function definition(): array
     {

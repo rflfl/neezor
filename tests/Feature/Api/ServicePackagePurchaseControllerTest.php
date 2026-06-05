@@ -8,6 +8,7 @@ use App\Models\Organization;
 use App\Models\ServicePackagePurchase;
 use App\Models\ServicePackageTemplate;
 use App\Models\User;
+use App\Services\CashRegisterStatus;
 use App\Services\TenantManager;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use PHPUnit\Framework\Attributes\Test;
@@ -59,7 +60,7 @@ class ServicePackagePurchaseControllerTest extends TestCase
             'sessions_quantity' => 4,
             'price' => 120.00,
         ]);
-        CashRegister::factory()->create(['status' => 'open', 'expected_amount' => 0]);
+CashRegister::factory()->openToday()->create(['expected_amount' => 0]);
 
         $response = $this->postJson('/api/service-package-purchases', [
             'customer_id' => $customer->id,
@@ -83,7 +84,7 @@ class ServicePackagePurchaseControllerTest extends TestCase
 
         $customer = Customer::factory()->create();
         $template = ServicePackageTemplate::factory()->create(['price' => 120.00]);
-        CashRegister::factory()->create(['status' => 'open']);
+        CashRegister::factory()->openToday()->create();
 
         $this->postJson('/api/service-package-purchases', [
             'customer_id' => $customer->id,
@@ -109,14 +110,15 @@ class ServicePackagePurchaseControllerTest extends TestCase
 
         $customer = Customer::factory()->create();
         $template = ServicePackageTemplate::factory()->create(['price' => 120.00]);
-        $cashRegister = CashRegister::factory()->create(['status' => 'open', 'expected_amount' => 0]);
+        $cashRegister = CashRegister::factory()->openToday()->create(['expected_amount' => 0]);
 
-        $this->postJson('/api/service-package-purchases', [
+        $response = $this->postJson('/api/service-package-purchases', [
             'customer_id' => $customer->id,
             'package_template_id' => $template->id,
             'payment_method' => 'cash',
         ]);
 
+        $response->assertCreated();
         $cashRegister->refresh();
         $this->assertEquals('120.00', $cashRegister->expected_amount);
     }
@@ -155,7 +157,7 @@ class ServicePackagePurchaseControllerTest extends TestCase
 
         $customer = Customer::factory()->create();
         $template = ServicePackageTemplate::factory()->create(['is_active' => true]);
-        CashRegister::factory()->create(['status' => 'open']);
+        CashRegister::factory()->openToday()->create();
 
         $response = $this->postJson('/api/service-package-purchases', [
             'customer_id' => $customer->id,
@@ -177,7 +179,7 @@ class ServicePackagePurchaseControllerTest extends TestCase
 
         $customer = Customer::factory()->create();
         $template = ServicePackageTemplate::factory()->create(['is_active' => false]);
-        CashRegister::factory()->create(['status' => 'open']);
+        CashRegister::factory()->openToday()->create();
 
         $response = $this->postJson('/api/service-package-purchases', [
             'customer_id' => $customer->id,
@@ -199,7 +201,7 @@ class ServicePackagePurchaseControllerTest extends TestCase
         $this->actingAs($user);
 
         $template = ServicePackageTemplate::factory()->create(['is_active' => true]);
-        CashRegister::factory()->create(['status' => 'open']);
+        CashRegister::factory()->openToday()->create();
 
         $response = $this->postJson('/api/service-package-purchases', [
             'customer_id' => 99999,
@@ -209,5 +211,28 @@ class ServicePackagePurchaseControllerTest extends TestCase
 
         $response->assertStatus(422)
             ->assertJsonValidationErrors(['customer_id']);
+    }
+
+    #[Test]
+    public function store_returns_422_with_cash_register_state_when_no_open_register()
+    {
+        $organization = Organization::factory()->create();
+        TenantManager::setCurrentTenant($organization);
+
+        $user = User::factory()->create();
+        $this->actingAs($user);
+
+        $customer = Customer::factory()->create();
+        $template = ServicePackageTemplate::factory()->create(['is_active' => true]);
+
+        $response = $this->postJson('/api/service-package-purchases', [
+            'customer_id' => $customer->id,
+            'package_template_id' => $template->id,
+            'payment_method' => 'pix',
+        ]);
+
+        $response->assertStatus(422)
+            ->assertJsonPath('cash_register_state.state', 'closed')
+            ->assertJsonPath('errors.cash_register.0', 'Não há caixa aberto');
     }
 }

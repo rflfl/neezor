@@ -12,6 +12,9 @@ class CashRegister extends Model
 {
     use HasFactory, SoftDeletes, BelongsToOrganization;
 
+    public const STATE_OPEN = 'open';
+    public const STATE_CLOSED = 'closed';
+
     protected $fillable = [
         'opened_by',
         'closed_by',
