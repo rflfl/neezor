@@ -29,7 +29,7 @@ class CashRegisterController extends Controller
             'opening_amount' => 'required|numeric|min:0',
         ]);
 
-        $openCashRegister = CashRegister::where('status', 'open')
+        $openCashRegister = CashRegister::where('status', CashRegister::STATE_OPEN)
             ->first();
 
         if ($openCashRegister) {
@@ -44,7 +44,7 @@ class CashRegisterController extends Controller
             'open_date' => Carbon::today(),
             'open_time' => Carbon::now()->format('H:i:s'),
             'opening_amount' => $validated['opening_amount'],
-            'status' => 'open',
+            'status' => CashRegister::STATE_OPEN,
         ]);
 
         event(new CashRegisterOpened($cashRegister));
@@ -62,30 +62,46 @@ class CashRegisterController extends Controller
     {
         $this->authorize('update', $cashRegister);
 
-        if ($cashRegister->status === CashRegister::STATE_CLOSED) {
-            return response()->json([
-                'message' => 'Caixa já está fechado',
-                'errors' => ['status' => ['Caixa já está fechado']]
-            ], 422);
-        }
-
         if ($request->has('closing_amount')) {
             $validated = $request->validate([
                 'closing_amount' => 'required|numeric|min:0',
                 'closing_note' => 'nullable|string',
             ]);
 
-            $difference = $validated['closing_amount'] - $cashRegister->expected_amount;
+            [$closed, $fresh] = DB::transaction(function () use ($cashRegister, $validated, $request) {
+                $fresh = CashRegister::whereKey($cashRegister->id)
+                    ->where('status', CashRegister::STATE_OPEN)
+                    ->lockForUpdate()
+                    ->first();
 
-            $cashRegister->update([
-                'counted_amount' => $validated['closing_amount'],
-                'difference_amount' => $difference,
-                'closing_note' => $validated['closing_note'] ?? null,
-                'closed_by' => $request->user()->id,
-                'status' => CashRegister::STATE_CLOSED,
-            ]);
+                if (!$fresh) {
+                    return [false, null];
+                }
 
-            event(new CashRegisterClosed($cashRegister));
+                $difference = $validated['closing_amount'] - $fresh->expected_amount;
+
+                $fresh->update([
+                    'counted_amount' => $validated['closing_amount'],
+                    'difference_amount' => $difference,
+                    'closing_note' => $validated['closing_note'] ?? null,
+                    'closed_by' => $request->user()->id,
+                    'status' => CashRegister::STATE_CLOSED,
+                ]);
+
+                return [true, $fresh];
+            });
+
+            if (!$closed) {
+                return response()->json([
+                    'message' => 'Caixa já está fechado',
+                    'errors' => ['status' => ['Caixa já está fechado']],
+                    'cash_register_state' => CashRegisterStatus::current(),
+                ], 422);
+            }
+
+            event(new CashRegisterClosed($fresh));
+
+            return response()->json($fresh);
         }
 
         return response()->json($cashRegister);
