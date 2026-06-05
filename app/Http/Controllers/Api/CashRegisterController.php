@@ -31,10 +31,15 @@ class CashRegisterController extends Controller
 
         $status = CashRegisterStatus::current();
 
-        if ($status['state'] === CashRegisterStatus::STATE_OPEN) {
+        if ($status['state'] !== CashRegisterStatus::STATE_CLOSED) {
+            $message = $status['state'] === CashRegisterStatus::STATE_STALE
+                ? 'Não é possível abrir um novo caixa. Feche o caixa em aberto de '
+                    . $status['register']->open_date . ' primeiro.'
+                : 'Já existe um caixa aberto';
+
             return response()->json([
-                'message' => 'Já existe um caixa aberto',
-                'errors' => ['opening_amount' => ['Já existe um caixa aberto']],
+                'message' => $message,
+                'errors' => ['opening_amount' => [$message]],
                 'cash_register_state' => $status,
             ], 422);
         }

@@ -73,9 +73,9 @@ class CashRegisterApiTest extends TestCase
     }
 
     // test
-    public function test_allows_opening_when_only_stale_register_exists()
+    public function test_prevents_opening_when_stale_register_exists()
     {
-        CashRegister::factory()->openYesterday()->create([
+        $register = CashRegister::factory()->openYesterday()->create([
             'opened_by' => $this->user->id,
         ]);
 
@@ -84,8 +84,12 @@ class CashRegisterApiTest extends TestCase
                 'opening_amount' => 100.00,
             ]);
 
-        $response->assertCreated()
-            ->assertJsonFragment(['status' => 'open']);
+        $response->assertUnprocessable()
+            ->assertJsonFragment([
+                'message' => 'Não é possível abrir um novo caixa. Feche o caixa em aberto de '
+                    . $register->open_date . ' primeiro.',
+            ])
+            ->assertJsonStructure(['cash_register_state']);
     }
 
     // test
