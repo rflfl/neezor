@@ -34,7 +34,7 @@ class CashRegisterController extends Controller
         if ($status['state'] !== CashRegisterStatus::STATE_CLOSED) {
             $message = $status['state'] === CashRegisterStatus::STATE_STALE
                 ? 'Não é possível abrir um novo caixa. Feche o caixa em aberto de '
-                    . $status['register']->open_date . ' primeiro.'
+                    . Carbon::parse($status['register']->open_date)->format('d/m/Y') . ' primeiro.'
                 : 'Já existe um caixa aberto';
 
             return response()->json([

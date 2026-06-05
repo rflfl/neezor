@@ -87,7 +87,7 @@ class CashRegisterApiTest extends TestCase
         $response->assertUnprocessable()
             ->assertJsonFragment([
                 'message' => 'Não é possível abrir um novo caixa. Feche o caixa em aberto de '
-                    . $register->open_date . ' primeiro.',
+                    . \Carbon\Carbon::parse($register->open_date)->format('d/m/Y') . ' primeiro.',
             ])
             ->assertJsonStructure(['cash_register_state']);
     }
