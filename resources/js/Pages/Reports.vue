@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { ref, computed, onMounted, reactive } from 'vue';
+import { ref, computed, onMounted, reactive, watch } from 'vue';
 import { PhChartLine, PhCalendar, PhCurrencyCircleDollar, PhUsers, PhScissors, PhWallet, PhFunnel, PhReceipt, PhPlus, PhX, PhTrash } from '@phosphor-icons/vue';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import MultiSelect from '@/Components/MultiSelect.vue';
+import { firstError } from '@/lib/utils';
 import { useApi, localDateStr } from '@/composables/useApi';
 
 const api = useApi();
@@ -27,6 +28,11 @@ const expenseForm = reactive({ ...expenseInitialState });
 const errors = ref<Record<string, string[]>>({});
 
 const expenseCategoryOptions = ref<{id: number; name: string}[]>([]);
+const expenseCategoryFilterIds = ref<number[]>([]);
+
+watch(expenseCategoryFilterIds, () => {
+  fetchExpenses();
+});
 
 onMounted(() => {
   const today = new Date();
@@ -52,7 +58,13 @@ async function fetchReport() {
 
 async function fetchExpenses() {
   try {
-    const data = await api.get(`/monthly-expenses?start_date=${startDate.value}&end_date=${endDate.value}`);
+    const params = new URLSearchParams();
+    params.set('start_date', startDate.value);
+    params.set('end_date', endDate.value);
+    if (expenseCategoryFilterIds.value.length) {
+      params.set('category_ids', expenseCategoryFilterIds.value.join(','));
+    }
+    const data = await api.get(`/monthly-expenses?${params.toString()}`);
     expenses.value = data.data || [];
   } catch (e) {
     console.error('Erro ao carregar despesas:', e);
@@ -321,6 +333,17 @@ const totalExpenses = computed(() => {
             </button>
           </div>
 
+          <div class="flex flex-col sm:flex-row items-start sm:items-center gap-3 mb-4">
+            <label id="expenses-filter-label" class="text-sm font-medium text-muted whitespace-nowrap">Filtrar por categoria:</label>
+            <MultiSelect
+              v-model="expenseCategoryFilterIds"
+              :options="expenseCategoryOptions"
+              placeholder="Todas as categorias"
+              aria-labelledby="expenses-filter-label"
+              class="w-full sm:w-72"
+            />
+          </div>
+
           <!-- Total -->
           <div class="bg-secondary/30 rounded-2xl p-6">
             <p class="text-sm text-muted mb-1">Total de Despesas</p>
@@ -392,7 +415,7 @@ const totalExpenses = computed(() => {
             </div>
             <div>
               <label id="expense-category-label" class="block text-sm font-medium text-text dark:text-white mb-2">Categorias</label>
-              <MultiSelect v-model="expenseForm.category_ids" :options="expenseCategoryOptions" placeholder="Selecione categorias" aria-labelledby="expense-category-label" />
+              <MultiSelect v-model="expenseForm.category_ids" :options="expenseCategoryOptions" placeholder="Selecione categorias" aria-labelledby="expense-category-label" :error="firstError(errors, 'category_ids')" />
             </div>
             <div>
               <label class="block text-sm font-medium text-text dark:text-white mb-2">Descrição *</label>
