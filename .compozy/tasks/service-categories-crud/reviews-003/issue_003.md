@@ -3,7 +3,7 @@ provider: manual
 pr:
 round: 3
 round_created_at: 2026-06-08T13:36:19Z
-status: pending
+status: resolved
 file: database/migrations/2026_06_08_124530_convert_category_unique_indexes_to_partial.php
 line: 28
 severity: medium
@@ -62,5 +62,6 @@ Option 1 is the durable fix. Add a test that simulates the race (or at minimum, 
 
 ## Triage
 
-- Decision: `UNREVIEWED`
-- Notes:
+- Decision: `VALID`
+- Root cause: MySQL branch drops the old unique index and recreates an identical non-partial unique index (no-op). MySQL lacks `WHERE` clause support for `CREATE UNIQUE INDEX`.
+- Fix: Use a MySQL generated column (`active_name` — `NULL` when soft-deleted, `name` when active) with a unique index on `(organization_id, active_name)`. MySQL allows multiple NULLs in unique indexes, achieving the same effect as a partial index.

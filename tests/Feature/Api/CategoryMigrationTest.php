@@ -36,6 +36,15 @@ class CategoryMigrationTest extends TestCase
         $this->assertStringContainsString('UNIQUE', $indexSql);
     }
 
+    public function test_service_categories_unique_index_is_partial_excluding_deleted_rows()
+    {
+        $indexes = DB::select("SELECT sql FROM sqlite_master WHERE type = 'index' AND tbl_name = 'service_categories' AND sql LIKE '%UNIQUE%'");
+        $indexSql = collect($indexes)->pluck('sql')->filter()->implode(' ');
+        $this->assertStringContainsString('deleted_at IS NULL', $indexSql,
+            'The unique index on service_categories must be a partial index excluding soft-deleted rows'
+        );
+    }
+
     public function test_service_categories_has_foreign_key_on_organization_id()
     {
         $fks = DB::select("PRAGMA foreign_key_list(service_categories)");
@@ -64,6 +73,15 @@ class CategoryMigrationTest extends TestCase
         $this->assertStringContainsString('organization_id', $indexSql);
         $this->assertStringContainsString('name', $indexSql);
         $this->assertStringContainsString('UNIQUE', $indexSql);
+    }
+
+    public function test_expense_categories_unique_index_is_partial_excluding_deleted_rows()
+    {
+        $indexes = DB::select("SELECT sql FROM sqlite_master WHERE type = 'index' AND tbl_name = 'expense_categories' AND sql LIKE '%UNIQUE%'");
+        $indexSql = collect($indexes)->pluck('sql')->filter()->implode(' ');
+        $this->assertStringContainsString('deleted_at IS NULL', $indexSql,
+            'The unique index on expense_categories must be a partial index excluding soft-deleted rows'
+        );
     }
 
     public function test_expense_categories_has_foreign_key_on_organization_id()
