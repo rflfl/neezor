@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, reactive, onMounted } from 'vue';
+import { ref, reactive, onMounted, watch } from 'vue';
 import { PhScissors, PhPlus, PhX, PhPencil, PhTrash, PhClock, PhCurrencyCircleDollar } from '@phosphor-icons/vue';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import MultiSelect from '@/Components/MultiSelect.vue';
@@ -10,6 +10,7 @@ const api = useApi();
 
 const services = ref([]);
 const serviceCategoryOptions = ref<{id: number; name: string}[]>([]);
+const categoryFilterIds = ref<number[]>([]);
 const showModal = ref(false);
 const editingService = ref(null);
 
@@ -31,9 +32,18 @@ onMounted(() => {
   fetchServiceCategoryOptions();
 });
 
+watch(categoryFilterIds, () => {
+  fetchServices();
+});
+
 async function fetchServices() {
   try {
-    const data = await api.get('/services');
+    const params = new URLSearchParams();
+    if (categoryFilterIds.value.length) {
+      params.set('category_ids', categoryFilterIds.value.join(','));
+    }
+    const qs = params.toString();
+    const data = await api.get(`/services${qs ? `?${qs}` : ''}`);
     services.value = data.data || [];
   } catch (e) {
     console.error('Erro ao buscar servicos:', e);
@@ -127,6 +137,18 @@ function formatCurrency(value: number) {
           <PhPlus class="w-5 h-5" />
           Novo Serviço
         </button>
+      </div>
+
+      <!-- Filter Bar -->
+      <div class="flex flex-col sm:flex-row items-start sm:items-center gap-3">
+        <label id="services-filter-label" class="text-sm font-medium text-muted whitespace-nowrap">Filtrar por categoria:</label>
+        <MultiSelect
+          v-model="categoryFilterIds"
+          :options="serviceCategoryOptions"
+          placeholder="Todas as categorias"
+          aria-labelledby="services-filter-label"
+          class="w-full sm:w-72"
+        />
       </div>
 
       <!-- Services Grid -->

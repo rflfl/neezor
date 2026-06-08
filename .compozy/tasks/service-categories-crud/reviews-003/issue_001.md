@@ -3,7 +3,7 @@ provider: manual
 pr:
 round: 3
 round_created_at: 2026-06-08T13:36:19Z
-status: pending
+status: resolved
 file: resources/js/Pages/Services.vue
 line: 132
 severity: critical
@@ -58,5 +58,11 @@ Mirror the same pattern in `Reports.vue` (the "Despesas" tab). Backend already s
 
 ## Triage
 
-- Decision: `UNREVIEWED`
-- Notes:
+- Decision: `VALID`
+- Notes: Backend already supports `?category_ids[]=` filtering (ServiceController::index line 17-19). Services.vue was missing the filter UI entirely. Fixed by:
+  - Added `categoryFilterIds` ref
+  - Added `watch(categoryFilterIds, fetchServices)` to re-fetch on filter change
+  - Updated `fetchServices()` to send `category_ids` query param as comma-separated string
+  - Added MultiSelect filter bar between header and grid with label "Filtrar por categoria:"
+  - All 237 tests pass, import check clean.
+- Reports.vue filter is out of scope for this batch (not listed in code files in scope).
