@@ -318,6 +318,15 @@ class ExpenseCategoryApiTest extends TestCase
             ->assertJsonPath('data.0.name', 'Aluguel');
     }
 
+    public function test_index_authorization_denies_without_tenant(): void
+    {
+        TenantManager::clearCurrentTenant();
+
+        $this->assertFalse($this->adminUser->can('viewAny', ExpenseCategory::class));
+
+        TenantManager::setCurrentTenant($this->organization);
+    }
+
     public function test_store_requires_name_returns_422(): void
     {
         $response = $this->actingAs($this->adminUser)
