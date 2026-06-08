@@ -4,6 +4,8 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\Service;
+use App\Models\ServiceCategory;
+use App\Services\TenantManager;
 use Illuminate\Http\Request;
 
 class ServiceController extends Controller
@@ -11,7 +13,11 @@ class ServiceController extends Controller
     public function index(Request $request)
     {
         $query = Service::query()
-            ->when($request->category, fn($q) => $q->where('category', $request->category))
+            ->with('categories:id,name')
+            ->when($request->input('category_ids'), function ($q, $ids) {
+                $ids = is_array($ids) ? $ids : explode(',', $ids);
+                $q->whereHas('categories', fn($cq) => $cq->whereIn('service_categories.id', $ids));
+            })
             ->orderBy('name');
 
         if ($request->active !== null) {
@@ -27,11 +33,12 @@ class ServiceController extends Controller
 
         $validated = $request->validate([
             'name' => 'required|string|max:255',
-            'category' => 'nullable|string|max:255',
             'duration_minutes' => 'required|integer|min:5|max:480',
             'price' => 'required|numeric|min:0',
             'professional_percentage' => 'required|numeric|min:0|max:100',
             'salon_percentage' => 'required|numeric|min:0|max:100',
+            'category_ids' => ['nullable', 'array'],
+            'category_ids.*' => ['integer', 'exists:service_categories,id,organization_id,' . TenantManager::getTenantId()],
         ]);
 
         $professionalPercentage = (float) $validated['professional_percentage'];
@@ -48,7 +55,9 @@ class ServiceController extends Controller
 
         $service = Service::create($validated);
 
-        return response()->json($service, 201);
+        $service->categories()->sync($request->input('category_ids', []));
+
+        return response()->json($service->load('categories'), 201);
     }
 
     public function show(Service $service)
@@ -63,12 +72,13 @@ class ServiceController extends Controller
 
         $validated = $request->validate([
             'name' => 'sometimes|string|max:255',
-            'category' => 'nullable|string|max:255',
             'duration_minutes' => 'sometimes|integer|min:5|max:480',
             'price' => 'sometimes|numeric|min:0',
             'professional_percentage' => 'sometimes|numeric|min:0|max:100',
             'salon_percentage' => 'sometimes|numeric|min:0|max:100',
             'active' => 'sometimes|boolean',
+            'category_ids' => ['nullable', 'array'],
+            'category_ids.*' => ['integer', 'exists:service_categories,id,organization_id,' . TenantManager::getTenantId()],
         ]);
 
         if (isset($validated['professional_percentage']) || isset($validated['salon_percentage'])) {
@@ -87,7 +97,11 @@ class ServiceController extends Controller
 
         $service->update($validated);
 
-        return response()->json($service);
+        if ($request->has('category_ids')) {
+            $service->categories()->sync($request->input('category_ids', []));
+        }
+
+        return response()->json($service->load('categories'));
     }
 
     public function destroy(Service $service)
@@ -99,9 +113,7 @@ class ServiceController extends Controller
 
     public function categories(Request $request)
     {
-        $categories = Service::whereNotNull('category')
-            ->distinct()
-            ->pluck('category');
+        $categories = ServiceCategory::orderBy('name')->pluck('name');
 
         return response()->json($categories);
     }

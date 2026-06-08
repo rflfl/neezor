@@ -3,8 +3,10 @@
 namespace App\Models;
 
 use App\Models\Concerns\BelongsToOrganization;
+use App\Models\ServiceCategory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
 class Service extends Model
@@ -25,7 +27,6 @@ class Service extends Model
 
     protected $fillable = [
         'name',
-        'category',
         'duration_minutes',
         'price',
         'professional_percentage',
@@ -49,5 +50,11 @@ class Service extends Model
     public function dailyServiceEntries()
     {
         return $this->hasMany(DailyServiceEntry::class);
+    }
+
+    public function categories(): BelongsToMany
+    {
+        return $this->belongsToMany(ServiceCategory::class, 'service_category_service')
+            ->withTimestamps();
     }
 }

@@ -1,20 +1,21 @@
 <script setup lang="ts">
 import { ref, reactive, onMounted } from 'vue';
-import { PhScissors, PhPlus, PhMagnifyingGlass, PhX, PhPencil, PhTrash, PhClock, PhCurrencyCircleDollar } from '@phosphor-icons/vue';
+import { PhScissors, PhPlus, PhX, PhPencil, PhTrash, PhClock, PhCurrencyCircleDollar } from '@phosphor-icons/vue';
 import AppLayout from '@/Layouts/AppLayout.vue';
+import MultiSelect from '@/Components/MultiSelect.vue';
+import { firstError } from '@/lib/utils';
 import { useApi } from '@/composables/useApi';
 
 const api = useApi();
 
 const services = ref([]);
-const categories = ref([]);
-const search = ref('');
+const serviceCategoryOptions = ref<{id: number; name: string}[]>([]);
 const showModal = ref(false);
 const editingService = ref(null);
 
 const initialState = {
   name: '',
-  category: '',
+  category_ids: [] as number[],
   duration_minutes: 60,
   price: 0,
   professional_percentage: 40,
@@ -27,23 +28,23 @@ const loading = ref(false);
 
 onMounted(() => {
   fetchServices();
-  fetchCategories();
+  fetchServiceCategoryOptions();
 });
 
 async function fetchServices() {
   try {
-    const data = await api.get(`/services?search=${search.value}`);
+    const data = await api.get('/services');
     services.value = data.data || [];
   } catch (e) {
     console.error('Erro ao buscar servicos:', e);
   }
 }
 
-async function fetchCategories() {
+async function fetchServiceCategoryOptions() {
   try {
-    categories.value = await api.get('/services/categories');
+    serviceCategoryOptions.value = await api.get('/service-categories/list/all');
   } catch (e) {
-    console.error('Erro ao buscar categorias:', e);
+    console.error('Erro ao buscar opcoes de categorias:', e);
   }
 }
 
@@ -51,7 +52,7 @@ function openModal(service = null) {
   if (service) {
     editingService.value = service;
     form.name = service.name;
-    form.category = service.category || '';
+    form.category_ids = service.categories?.map((c: any) => c.id) || [];
     form.duration_minutes = service.duration_minutes;
     form.price = service.price;
     form.professional_percentage = service.professional_percentage;
@@ -138,7 +139,13 @@ function formatCurrency(value: number) {
           <div class="flex items-start justify-between mb-4">
             <div>
               <h3 class="font-semibold text-text dark:text-white">{{ service.name }}</h3>
-              <span v-if="service.category" class="text-xs text-muted">{{ service.category }}</span>
+              <div v-if="service.categories?.length" class="mt-1 flex flex-wrap gap-1">
+                <span
+                  v-for="cat in service.categories"
+                  :key="cat.id"
+                  class="inline-block px-2 py-0.5 bg-secondary/50 rounded-full text-xs text-muted"
+                >{{ cat.name }}</span>
+              </div>
             </div>
             <span :class="service.active ? 'bg-green-600/10 text-green-600' : 'bg-red-600/10 text-red-600'" class="px-2 py-1 rounded-full text-xs font-medium">
               {{ service.active ? 'Ativo' : 'Inativo' }}
@@ -208,11 +215,8 @@ function formatCurrency(value: number) {
               <input v-model="form.name" type="text" required class="w-full px-4 py-2 bg-secondary/30 dark:bg-zinc-800 border border-border/50 rounded-xl focus:border-teal-600 focus:ring-2 focus:ring-teal-600/20 outline-none" />
             </div>
             <div>
-              <label class="block text-sm font-medium text-text dark:text-white mb-2">Categoria</label>
-              <input v-model="form.category" type="text" list="categories" class="w-full px-4 py-2 bg-secondary/30 dark:bg-zinc-800 border border-border/50 rounded-xl focus:border-teal-600 focus:ring-2 focus:ring-teal-600/20 outline-none" />
-              <datalist id="categories">
-                <option v-for="cat in categories" :key="cat" :value="cat" />
-              </datalist>
+              <label id="service-category-label" class="block text-sm font-medium text-text dark:text-white mb-2">Categorias</label>
+              <MultiSelect v-model="form.category_ids" :options="serviceCategoryOptions" placeholder="Selecione categorias" aria-labelledby="service-category-label" :error="firstError(errors, 'category_ids')" />
             </div>
             <div class="grid grid-cols-2 gap-4">
               <div>
