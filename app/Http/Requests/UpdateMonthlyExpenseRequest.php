@@ -2,8 +2,8 @@
 
 namespace App\Http\Requests;
 
+use App\Services\TenantManager;
 use Illuminate\Foundation\Http\FormRequest;
-use Illuminate\Validation\Rule;
 
 class UpdateMonthlyExpenseRequest extends FormRequest
 {
@@ -16,22 +16,10 @@ class UpdateMonthlyExpenseRequest extends FormRequest
     {
         return [
             'expense_date' => ['sometimes', 'date'],
-            'category' => ['sometimes', 'string', 'max:255', Rule::in([
-                'Água',
-                'Luz',
-                'Aluguel',
-                'Internet',
-                'Produtos',
-                'Materiais',
-                'Salário',
-                'Pró-labore',
-                'Marketing',
-                'Manutenção',
-                'Impostos',
-                'Outros',
-            ])],
             'description' => ['sometimes', 'string', 'max:500'],
             'amount' => ['sometimes', 'numeric', 'min:0.01'],
+            'category_ids' => ['sometimes', 'array'],
+            'category_ids.*' => ['integer', 'exists:expense_categories,id,organization_id,' . TenantManager::getTenantId()],
         ];
     }
 }

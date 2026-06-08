@@ -7,10 +7,12 @@ use App\Models\CashRegister;
 use App\Models\CashTransaction;
 use App\Models\Customer;
 use App\Models\DailyServiceEntry;
+use App\Models\ExpenseCategory;
 use App\Models\MonthlyExpense;
 use App\Models\Organization;
 use App\Models\Professional;
 use App\Models\Service;
+use App\Models\ServiceCategory;
 use App\Models\ServicePackagePurchase;
 use App\Models\ServicePackageTemplate;
 use App\Policies\AppointmentPolicy;
@@ -18,9 +20,11 @@ use App\Policies\CashRegisterPolicy;
 use App\Policies\CashTransactionPolicy;
 use App\Policies\CustomerPolicy;
 use App\Policies\DailyServiceEntryPolicy;
+use App\Policies\ExpenseCategoryPolicy;
 use App\Policies\MonthlyExpensePolicy;
 use App\Policies\OrganizationPolicy;
 use App\Policies\ProfessionalPolicy;
+use App\Policies\ServiceCategoryPolicy;
 use App\Policies\ServicePackagePurchasePolicy;
 use App\Policies\ServicePackageTemplatePolicy;
 use App\Policies\ServicePolicy;
@@ -54,6 +58,8 @@ class AppServiceProvider extends ServiceProvider
         Gate::policy(Organization::class, OrganizationPolicy::class);
         Gate::policy(ServicePackagePurchase::class, ServicePackagePurchasePolicy::class);
         Gate::policy(ServicePackageTemplate::class, ServicePackageTemplatePolicy::class);
+        Gate::policy(ServiceCategory::class, ServiceCategoryPolicy::class);
+        Gate::policy(ExpenseCategory::class, ExpenseCategoryPolicy::class);
 
         $this->registerSecurityAuditLogging();
     }

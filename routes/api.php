@@ -17,6 +17,8 @@ use App\Http\Controllers\Api\MonthlyExpenseController;
 use App\Http\Controllers\Api\ReportsController;
 use App\Http\Controllers\Api\ReconsentController;
 use App\Http\Controllers\Api\MyDataController;
+use App\Http\Controllers\Api\ServiceCategoryController;
+use App\Http\Controllers\Api\ExpenseCategoryController;
 
 Route::get('/user', function (Request $request) {
     return $request->user();
@@ -38,6 +40,10 @@ Route::middleware(['auth', \App\Http\Middleware\TenantMiddleware::class, 'thrott
     Route::get('/customers/{customer}/packages', [CustomerController::class, 'packages']);
     Route::post('/customers/{customer}/use-package', [UsePackageSessionController::class, 'use']);
 
+    // Rotas específicas DEVEM vir antes dos apiResource para evitar conflito
+    Route::get('/service-categories/list/all', [ServiceCategoryController::class, 'listAll']);
+    Route::apiResource('service-categories', ServiceCategoryController::class);
+
     Route::apiResource('services', ServiceController::class);
     Route::apiResource('professionals', ProfessionalController::class);
     Route::apiResource('appointments', AppointmentController::class);
@@ -47,10 +53,15 @@ Route::middleware(['auth', \App\Http\Middleware\TenantMiddleware::class, 'thrott
     // Cash Transactions
     Route::apiResource('cash-transactions', CashTransactionController::class);
 
+    // Rotas específicas DEVEM vir antes dos apiResource para evitar conflito
+    Route::get('/expense-categories/list/all', [ExpenseCategoryController::class, 'listAll']);
+    Route::apiResource('expense-categories', ExpenseCategoryController::class);
+
     // Monthly Expenses
-    Route::apiResource('monthly-expenses', MonthlyExpenseController::class);
+    // Rotas específicas DEVEM vir antes dos apiResource para evitar conflito
     Route::get('/monthly-expenses/categories/list', [MonthlyExpenseController::class, 'categories']);
     Route::get('/monthly-expenses/summary/totals', [MonthlyExpenseController::class, 'summary']);
+    Route::apiResource('monthly-expenses', MonthlyExpenseController::class);
 
     // Reports
     Route::get('/reports', ReportsController::class);

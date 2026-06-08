@@ -9,7 +9,9 @@ use App\Models\Customer;
 use App\Models\Service;
 use App\Models\Professional;
 use App\Models\MonthlyExpense;
+use App\Services\TenantManager;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Carbon\Carbon;
 
 class ReportsController extends Controller
@@ -99,9 +101,16 @@ class ReportsController extends Controller
         }
 
         // Expenses breakdown
-        $expensesByCategory = MonthlyExpense::whereBetween('expense_date', [$startDate, $endDate])
-            ->selectRaw('category, SUM(amount) as total')
-            ->groupBy('category')
+        $expensesByCategory = DB::table('expense_category_monthly_expense as ecme')
+            ->join('expense_categories as ec', 'ec.id', '=', 'ecme.expense_category_id')
+            ->join('monthly_expenses as me', 'me.id', '=', 'ecme.monthly_expense_id')
+            ->where('me.organization_id', TenantManager::getTenantId())
+            ->where('ec.organization_id', TenantManager::getTenantId())
+            ->whereNull('me.deleted_at')
+            ->whereNull('ec.deleted_at')
+            ->whereBetween('me.expense_date', [$startDate, $endDate])
+            ->groupBy('ec.id', 'ec.name')
+            ->selectRaw('ec.id as id, ec.name as category, SUM(me.amount) as total')
             ->orderByDesc('total')
             ->get();
 

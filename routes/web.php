@@ -38,6 +38,14 @@ Route::middleware([
         return Inertia::render('Services');
     })->name('services');
 
+    Route::get('/categorias-servicos', function () {
+        return Inertia::render('ServiceCategories');
+    })->name('service-categories');
+
+    Route::get('/categorias-despesas', function () {
+        return Inertia::render('ExpenseCategories');
+    })->name('expense-categories');
+
     Route::get('/caixa', function () {
         return Inertia::render('CashRegister');
     })->name('cash-register');

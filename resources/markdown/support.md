@@ -10,13 +10,18 @@ Bem-vindo à documentação de suporte do **Neezor**, a plataforma de gestão pa
 2. [Dashboard](#dashboard)
 3. [Agenda](#agenda)
 4. [Clientes](#clientes)
-5. [Serviços](#serviços)
-6. [Lançamentos Diários](#lancamentos-diarios)
-7. [Caixa](#caixa)
-8. [Transações de Caixa](#transacoes-de-caixa)
-9. [Comissões](#comissoes)
-10. [Relatórios](#relatorios)
-11. [Dúvidas Frequentes FAQ](#duvidas-frequentes)
+5. [Profissionais](#profissionais)
+6. [Serviços](#servicos)
+7. [Categorias de Serviços](#categorias-de-servicos)
+8. [Categorias de Despesas](#categorias-de-despesas)
+9. [Lançamentos Diários](#lancamentos-diarios)
+10. [Caixa](#caixa)
+11. [Transações de Caixa](#transacoes-de-caixa)
+12. [Pacotes de Serviços](#pacotes-de-servicos)
+13. [Comissões](#comissoes)
+14. [Relatórios](#relatorios)
+15. [Privacidade e LGPD](#privacidade-e-lgpd)
+16. [Dúvidas Frequentes FAQ](#duvidas-frequentes)
 
 ---
 
@@ -180,6 +185,35 @@ O sistema **impede o cadastro de dois clientes com o mesmo telefone** dentro do 
 
 ---
 
+## Profissionais
+
+A área de **Profissionais** mantém o cadastro de quem realiza os atendimentos no salão. Cada profissional pode ter um percentual padrão de comissão e, se quiser, comissões especiais por serviço.
+
+### Cadastrar uma Profissional
+
+1. Acesse o menu **Profissionais** e clique em "Nova Profissional"
+2. Preencha:
+   - **Nome** (obrigatório)
+   - **Telefone** (opcional)
+   - **E-mail** (opcional)
+   - **Percentual padrão de comissão** (opcional): sugerido automaticamente nos lançamentos quando o serviço não tem percentual próprio
+3. Salve
+
+### Ativar e Inativar
+
+Profissionais inativos não aparecem nas listas de seleção da agenda nem dos lançamentos, mas todo o histórico financeiro e de comissões permanece intacto.
+
+### Histórico da Profissional
+
+Ao abrir o cadastro, o sistema mostra os relacionamentos da profissional:
+
+- **Agendamentos** recentes
+- **Lançamentos diários** recentes
+
+Você também pode conferir o **ranking de comissões** na área de **Relatórios**, filtrando pelo nome da profissional.
+
+---
+
 ## Serviços
 
 O **Catálogo de Serviços** centraliza tudo o que o salão oferece, com valores de venda e regras de repasse para as profissionais.
@@ -189,7 +223,7 @@ O **Catálogo de Serviços** centraliza tudo o que o salão oferece, com valores
 1. Acesse **Serviços** e clique em "Novo Serviço"
 2. Preencha os campos:
    - **Nome**: nome do serviço (ex: Corte Feminino)
-   - **Categoria**: grupo do serviço (ex: Corte, Coloração, Tratamento)
+   - **Categorias**: selecione uma ou mais categorias (ex: Corte, Coloração, Tratamento). Veja mais em [Categorias de Serviços](#categorias-de-servicos)
    - **Duração**: tempo médio em minutos (ex: 60)
    - **Valor**: preço cobrado do cliente (ex: R$ 120,00)
    - **% Profissional**: quanto a profissional ganha (ex: 40%)
@@ -210,6 +244,97 @@ Você pode alterar o valor de um serviço a qualquer momento. **Importante**: a 
 ### Percentuais Específicos
 
 Se uma profissional tiver uma negociação diferente para um serviço específico, você pode alterar o percentual diretamente no lançamento ou no agendamento, sem precisar reconfigurar o serviço no catálogo.
+
+---
+
+## Categorias de Serviços
+
+As **Categorias de Serviços** organizam o catálogo de serviços do salão em agrupamentos lógicos (ex: Cabelo, Manicure, Estética) para facilitar filtros, relatórios e a busca no formulário de lançamento. Cada serviço pode pertencer a **uma ou mais categorias** simultaneamente.
+
+### Onde Encontrar
+
+Acesse o menu **Cadastros** → **Categorias de Serviços** (ou **Serviços** → "Categorias"). Você também pode gerenciar pela rota `/categorias-servicos`.
+
+### Cadastrar uma Categoria
+
+1. Clique em "Nova Categoria"
+2. Preencha o **Nome** (ex: "Cabelo", "Coloração", "Estética Facial")
+3. Salve
+
+> O sistema impede duas categorias com o mesmo nome dentro do mesmo salão. Caso a categoria tenha sido desativada (excluída), o nome é liberado para uso novamente.
+
+### Vincular a um Serviço
+
+No cadastro ou edição de um **Serviço**, selecione uma ou mais categorias no campo **Categorias** (componente de seleção múltipla). O serviço passa a aparecer nos filtros de cada categoria.
+
+### Editar e Excluir
+
+- **Editar**: renomeie a categoria. A alteração reflete imediatamente em todos os serviços vinculados.
+- **Excluir**: ao tentar excluir, o sistema informa quantos serviços estão vinculados.
+  - Se a contagem for **maior que zero**, a exclusão é **bloqueada** com a mensagem: *"Categoria possui N serviços vinculados. Reatribua antes de excluir."*
+  - Se for **zero**, a exclusão é feita e a categoria vai para a lixeira (soft delete), podendo ser restaurada ou ter o nome reutilizado.
+
+### Filtros nos Serviços e Lançamentos
+
+A lista de serviços e os filtros de lançamentos diários suportam a seleção por categoria, permitindo encontrar rapidamente todos os serviços de um mesmo grupo (ex: todos os serviços de "Coloração").
+
+### Categorias Pré-definidas no Cadastro
+
+Ao cadastrar um novo salão, **as categorias de serviço não são criadas automaticamente** — você deve criar as categorias que refletem o seu negócio. Isso permite flexibilidade total (cada salão tem sua própria organização).
+
+---
+
+## Categorias de Despesas
+
+As **Categorias de Despesas** organizam os gastos operacionais do salão (Água, Luz, Aluguel, etc.) e alimentam o **breakdown por categoria** no Relatório de Despesas. Cada despesa pode ser vinculada a **uma ou mais categorias** simultaneamente.
+
+### Onde Encontrar
+
+Acesse o menu **Cadastros** → **Categorias de Despesas** (ou pela rota `/categorias-despesas`).
+
+### Categorias Pré-definidas (Padrão do Sistema)
+
+Ao cadastrar um novo salão, o sistema cria automaticamente as **12 categorias padrão** para você já começar a lançar despesas sem fricção:
+
+| Categoria | Uso comum |
+|-----------|-----------|
+| **Água** | Conta mensal de água |
+| **Luz** | Conta de energia elétrica |
+| **Aluguel** | Aluguel do salão |
+| **Internet** | Plano de internet |
+| **Produtos** | Shampoos, condicionadores, produtos para revenda |
+| **Materiais** | Luvas, papel alumínio, descartáveis |
+| **Salário** | Salário de funcionários fixos |
+| **Pró-labore** | Retirada da proprietária |
+| **Marketing** | Anúncios, impulsionamento, panfletos |
+| **Manutenção** | Consertos, pintura, equipamentos |
+| **Impostos** | DAS, ISS, outros impostos |
+| **Outros** | Despesas que não se encaixam nas demais |
+
+> As categorias padrão existem em **cada salão separadamente**, garantindo que cada organização tenha sua própria lista.
+
+### Cadastrar uma Categoria Personalizada
+
+1. Clique em "Nova Categoria de Despesa"
+2. Preencha o **Nome** (ex: "Treinamentos", "Material de Limpeza")
+3. Salve
+
+> O nome deve ser único dentro do seu salão. Categorias desativadas liberam o nome para reuso.
+
+### Vincular a uma Despesa Mensal
+
+No cadastro de uma **Despesa Mensal** (em **Relatórios** → aba **Despesas** → "Nova Despesa"), selecione uma ou mais categorias no campo **Categorias**. A despesa passa a ser contabilizada nos relatórios por categoria.
+
+### Editar e Excluir
+
+- **Editar**: renomeie a categoria. A alteração reflete nos relatórios imediatamente.
+- **Excluir**: ao tentar excluir, o sistema informa quantas despesas estão vinculadas.
+  - Se a contagem for **maior que zero**, a exclusão é **bloqueada** com a mensagem: *"Categoria possui N despesas vinculadas. Reatribua antes de excluir."*
+  - Se for **zero**, a exclusão é feita e a categoria vai para a lixeira (soft delete).
+
+### Relatório por Categoria
+
+Na aba **Despesas** do Relatório, o sistema exibe o **totalizador por categoria** mostrando quanto foi gasto em cada categoria no período selecionado. Categorias desativadas (excluídas) não aparecem nesse totalizador.
 
 ---
 
@@ -381,6 +506,169 @@ Clique no tipo desejado para ir diretamente à página de cadastro.
 
 ---
 
+## Pacotes de Serviços
+
+Os **Pacotes de Serviços** permitem vender ao cliente um conjunto de sessões de um mesmo serviço por um preço único (ex: "Pacote de 5 sessões de Manicure por R$ 200"). Cada pacote comprado mantém o **controle automático de sessões restantes**, garantindo que o cliente use exatamente as sessões contratadas.
+
+### Onde Encontrar
+
+Acesse o menu **Pacotes** (rota `/pacotes`). A área é dividida em duas partes:
+
+- **Modelos de Pacote**: definição dos pacotes que o salão oferece
+- **Pacotes Vendidos**: pacotes adquiridos pelos clientes, com sessões restantes
+
+### Criar um Modelo de Pacote
+
+1. Acesse **Pacotes** e clique em "Novo Modelo"
+2. Preencha:
+   - **Nome**: descrição do pacote (ex: "Manicure - 5 sessões", "Hidratação Mensal")
+   - **Quantidade de sessões**: número total de sessões incluídas (ex: 5)
+   - **Preço**: valor total cobrado pelo pacote
+   - **Ativo**: deixe marcado para que o pacote apareça como opção na hora da venda
+3. Salve
+
+> Modelos inativos ficam ocultos para novas vendas, mas continuam disponíveis para os clientes que já compraram.
+
+### Vender um Pacote a uma Cliente
+
+1. Acesse o cadastro da cliente (menu **Clientes** → selecione a cliente)
+2. Clique em "Vender Pacote" (ou em **Pacotes** → "Nova Venda")
+3. Selecione:
+   - **Cliente**
+   - **Modelo de pacote**
+   - **Forma de pagamento** (Dinheiro, Cartão, PIX ou Misto)
+4. Confirme
+
+> **Importante**: o caixa precisa estar **aberto** para registrar a venda. O sistema cria automaticamente uma **transação de caixa do tipo Entrada** com o valor do pacote e adiciona esse valor ao saldo esperado do caixa.
+
+Ao concluir, o sistema gera um registro de **compra de pacote** com a quantidade de sessões totais e restantes (igual ao total no momento da venda).
+
+### Usar uma Sessão do Pacote
+
+Quando a cliente for consumir uma sessão do pacote (em um agendamento ou lançamento), o sistema permite **utilizar a sessão** vinculada à compra:
+
+1. Abra o atendimento (agendamento ou lançamento) da cliente
+2. Clique em "Usar Pacote"
+3. Selecione a **compra de pacote** da cliente (o sistema lista apenas as que possuem sessões restantes)
+4. Confirme
+
+Após o uso:
+
+- A sessão é debitada automaticamente
+- O sistema registra um **histórico de uso do pacote**
+- A cliente vê o saldo atualizado nas próximas consultas
+
+> Se a cliente não tiver sessões restantes, o sistema exibe a mensagem *"Sem sessões disponíveis neste pacote"* e bloqueia o uso.
+
+### Acompanhar Pacotes da Cliente
+
+No cadastro da cliente, a aba **Pacotes** mostra:
+
+- **Pacotes ativos** (com sessões restantes)
+- **Pacotes esgotados** (sessões restantes = 0)
+- **Histórico de uso**: data e atendimento que consumiu cada sessão
+
+### Edição e Cancelamento
+
+- **Editar modelo**: alterar nome, preço ou sessões totais afeta apenas **novas vendas**. Compras já feitas mantêm o preço e a quantidade contratada.
+- **Cancelar compra**: ao excluir uma venda de pacote, todas as sessões voltam para "0 utilizadas" e a transação de caixa associada também é revertida (enquanto o caixa estiver aberto).
+
+### Pacotes nos Relatórios
+
+Os valores vendidos como pacote aparecem no **faturamento** (a partir da venda) e no **fluxo de caixa**. As sessões consumidas depois **não geram novo lançamento financeiro** — o faturamento já foi reconhecido na venda.
+
+---
+
+## Privacidade e LGPD
+
+O Neezor está em conformidade com a **Lei Geral de Proteção de Dados (LGPD — Lei 13.709/2018)**. Esta seção explica quais dados pessoais o sistema armazena, como eles são usados e quais são os seus direitos.
+
+### Dados Pessoais Coletados
+
+Para operar a plataforma, o Neezor armazena:
+
+| Dado | Origem | Finalidade |
+|------|--------|------------|
+| **Nome completo** | Cadastro do usuário e das clientes | Identificação no sistema |
+| **E-mail** | Cadastro do usuário | Login, recuperação de senha, comunicações operacionais |
+| **Telefone** | Cadastro do usuário e das clientes | Identificação única da cliente, contato |
+| **Documento (CPF/CNPJ)** | Informado opcionalmente pelo usuário | Emissão de notas fiscais (quando aplicável) |
+| **Consentimentos** | Aceite dos Termos de Uso e da Política de Privacidade | Cumprimento da LGPD — registra versão, data, IP e navegador |
+| **Logs de acesso** | Sessões autenticadas | Auditoria de segurança |
+
+> Os dados ficam **vinculados ao seu salão (organização)** e isolados de outros salões via tenancy. Cada salão só enxerga os seus próprios dados.
+
+### Onde Atualizar Seus Dados
+
+1. No menu superior, clique no seu avatar
+2. Selecione **Configurações** → **Meus Dados**
+3. Edite nome, e-mail, telefone ou documento
+4. Clique em "Salvar"
+
+Todas as alterações ficam registradas e podem ser revisadas na tela de **Meus Dados**.
+
+### Exportação dos Seus Dados (Portabilidade)
+
+A LGPD garante o direito de **portabilidade** dos seus dados. O Neezor oferece dois formatos:
+
+- **JSON** (legível por humanos, com formatação): use se quiser revisar todos os seus dados
+- **CSV** (pronto para planilha): use se quiser abrir no Excel/Google Sheets
+
+Para exportar:
+
+1. Acesse **Meus Dados**
+2. Clique em "Exportar"
+3. Escolha o formato (JSON ou CSV)
+4. O arquivo é baixado imediatamente
+
+O arquivo contém seus dados pessoais, sua associação ao salão e a data/hora da exportação.
+
+### Termos de Uso e Política de Privacidade
+
+Antes de usar a plataforma, todos os usuários devem aceitar:
+
+- **Termos de Uso** — regras de uso da plataforma
+- **Política de Privacidade** — como seus dados são tratados
+
+O sistema registra a **versão aceita**, a **data/hora**, o **endereço IP** e o **navegador** utilizado no momento do aceite.
+
+### Reconsentimento (Atualização de Versão)
+
+Quando os Termos de Uso ou a Política de Privacidade forem atualizados:
+
+1. No próximo login, o sistema detecta a nova versão
+2. Você é redirecionado para a tela **"Consentimento necessário"** (rota `/consent-required`)
+3. A nova versão é destacada para leitura
+4. Clique em "Aceitar" para continuar usando a plataforma
+5. O novo consentimento é registrado
+
+> **Importante**: sem o aceite da versão atualizada, as áreas operacionais ficam **bloqueadas**. Você continua logado, mas precisa aceitar antes de usar a agenda, o caixa, etc.
+
+### Direitos do Titular
+
+A LGPD garante ao titular dos dados vários direitos, incluindo:
+
+- **Acesso**: saber quais dados o sistema possui sobre você (use a exportação acima)
+- **Correção**: atualizar dados incompletos ou desatualizados (use a tela **Meus Dados**)
+- **Portabilidade**: baixar seus dados em formato estruturado (veja exportação acima)
+- **Revogação do consentimento**: retirar o aceite dos Termos ou da Política
+
+Para exercer outros direitos (eliminação, oposição, revisão de decisões automatizadas) ou tirar dúvidas sobre tratamento de dados, entre em contato pelo **suporte@neezor.com.br**.
+
+### Segurança e Auditoria
+
+Para proteger seus dados, o Neezor implementa:
+
+- **Autenticação forte** via Laravel Jetstream
+- **Isolamento por organização** (multi-tenancy): um salão nunca enxerga os dados de outro
+- **Criptografia** de dados sensíveis
+- **Logs de auditoria de segurança** registrando tentativas de acesso negado
+- **Política de soft delete** que preserva histórico sem perda de integridade
+
+> Em caso de incidente de segurança, a equipe do Neezor segue o procedimento de comunicação previsto na LGPD, notificando os titulares afetados e a ANPD quando aplicável.
+
+---
+
 ## Comissões
 
 O cálculo de **Comissões** é automático e é parte central do Neezor. Ele garante transparência sobre quanto cada profissional deve receber e quanto fica para o salão.
@@ -478,29 +766,12 @@ Aqui você gerencia todas as despesas operacionais que afetam o lucro do salão.
 2. Clique em "Nova Despesa"
 3. Preencha:
    - **Data**: quando a despesa ocorreu
-   - **Categoria**: selecione entre as opções pré-definidas
+   - **Categorias**: selecione uma ou mais categorias. O salão já vem com 12 categorias padrão — veja a lista completa em [Categorias de Despesas](#categorias-de-despesas)
    - **Descrição**: detalhe do que foi pago
    - **Valor**: em reais
 4. Salve
 
-#### Categorias de Despesa
-
-| Categoria | Exemplos |
-|-----------|----------|
-| **Água** | Conta mensal de água |
-| **Luz** | Conta mensal de energia elétrica |
-| **Aluguel** | Aluguel do salão |
-| **Internet** | Plano de internet do estabelecimento |
-| **Produtos** | Compra de produtos para uso nos atendimentos |
-| **Materiais** | Luvas, papel alumínio, toalhas descartáveis |
-| **Salário** | Salário de funcionários fixos |
-| **Pró-labore** | Retirada da proprietária |
-| **Marketing** | Anúncios, impulsionamento, panfletos |
-| **Manutenção** | Consertos de equipamentos, pintura |
-| **Impostos** | DAS, ISS, outros impostos |
-| **Outros** | Despesas que não se encaixam nas categorias acima |
-
-> **Dica**: despesas cadastradas aparecem automaticamente no cálculo do lucro na aba Resumo.
+> **Dica**: despesas cadastradas aparecem automaticamente no cálculo do lucro na aba Resumo. A quebra por categoria é exibida na seção *Despesas por Categoria* do relatório.
 
 #### Edição e Exclusão
 
@@ -614,6 +885,54 @@ R: A despesa é salva e automaticamente subtraída do lucro na aba Resumo. Ela t
 **P: Posso editar uma despesa depois de cadastrada?**
 R: Sim. Na aba Despesas, clique no ícone de edição ao lado da despesa. O lucro é recalculado automaticamente.
 
+### Categorias
+
+**P: O que acontece se eu excluir uma categoria que ainda tem serviços/despesas vinculados?**
+R: O sistema bloqueia a exclusão e mostra quantos itens estão vinculados. Reatribua esses itens para outra categoria antes de excluir.
+
+**P: Posso recriar uma categoria de serviço/despesa com o mesmo nome depois de excluída?**
+R: Sim. A exclusão é lógica (soft delete), o que libera o nome imediatamente para reuso.
+
+**P: As categorias vêm prontas no cadastro?**
+R: Apenas as **Categorias de Despesas** vêm com 12 opções pré-definidas (Água, Luz, Aluguel, etc.). As **Categorias de Serviços** você cria conforme o que faz sentido para o seu salão.
+
+**P: Um serviço pode estar em mais de uma categoria?**
+R: Sim. Use o campo de seleção múltipla no cadastro/edição do serviço para vincular quantas categorias quiser.
+
+### Pacotes de Serviços
+
+**P: Posso vender um pacote sem caixa aberto?**
+R: Não. A venda do pacote registra uma transação de caixa, então o caixa precisa estar aberto.
+
+**P: O que acontece com as sessões se a cliente cancelar a compra?**
+R: Ao cancelar a venda do pacote (enquanto o caixa estiver aberto), todas as sessões voltam a "0 utilizadas" e a transação de caixa é revertida.
+
+**P: Como contabilizo o uso de uma sessão de pacote?**
+R: Ao abrir o atendimento (agendamento ou lançamento) da cliente, clique em "Usar Pacote" e selecione a compra. O sistema debita a sessão automaticamente.
+
+**P: As sessões usadas aparecem no relatório?**
+R: Sim. No cadastro da cliente, a aba "Pacotes" mostra o histórico de cada sessão utilizada (data e atendimento).
+
+**P: Posso alterar o preço de um modelo de pacote depois de vendido?**
+R: Você pode alterar o modelo, mas **compras já feitas mantêm o preço contratado**. Apenas vendas futuras usarão o novo preço.
+
+### Privacidade e LGPD
+
+**P: Quais dados pessoais o Neezor armazena?**
+R: Nome, e-mail, telefone, documento (quando informado) e registros de consentimento. Esses dados ficam vinculados à sua conta e ao seu salão (organização). Veja mais em [Privacidade e LGPD](#privacidade-e-lgpd).
+
+**P: Como atualizo meus dados pessoais?**
+R: No menu superior, acesse **Configurações** → **Meus Dados**. Você pode editar nome, e-mail, telefone e documento. A alteração é registrada e fica disponível para auditoria.
+
+**P: Posso exportar uma cópia dos meus dados?**
+R: Sim. Em **Meus Dados**, clique em "Exportar". Você pode baixar um arquivo **JSON** (completo, legível por humanos) ou **CSV** (pronto para abrir em planilha). O arquivo inclui seus dados pessoais e sua associação ao salão.
+
+**P: O que acontece se os Termos ou a Política de Privacidade forem atualizados?**
+R: Você verá a tela **"Consentimento necessário"** no próximo acesso, com a nova versão destacada. Basta revisar e clicar em "Aceitar" para registrar o novo consentimento. Sem esse aceite, as áreas operacionais ficam bloqueadas.
+
+**P: Posso revogar o consentimento?**
+R: O sistema registra consentimentos de aceite dos Termos de Uso e da Política de Privacidade. Para revogação ou exercício de outros direitos previstos na LGPD (acesso, correção, portabilidade, eliminação), entre em contato pelo **suporte@neezor.com.br** — a equipe orientará sobre o procedimento aplicável.
+
 ### Segurança
 
 **P: Quem pode fechar o caixa?**
@@ -623,7 +942,10 @@ R: Apenas usuários com perfil de **proprietária** ou **gerente** podem fechar 
 R: Apenas a **proprietária** pode alterar percentuais de serviços já criados.
 
 **P: Meus dados estão seguros?**
-R: Sim. O Neezor usa autenticação via Laravel Jetstream, validação de acesso por organização, proteção de rotas e criptografia de dados sensíveis.
+R: Sim. O Neezor usa autenticação via Laravel Jetstream, validação de acesso por organização, proteção de rotas, criptografia de dados sensíveis e registros de auditoria para tentativas de acesso indevido.
+
+**P: O sistema registra tentativas de acesso negado?**
+R: Sim. O Neezor mantém um log de auditoria de segurança. Toda vez que o sistema nega acesso a um recurso (ex: usuário de outro salão tentando ver uma categoria), o evento é registrado para investigação.
 
 ---
 
