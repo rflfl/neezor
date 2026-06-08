@@ -206,4 +206,35 @@ class RegistrationTest extends TestCase
         $this->assertGuest();
         $this->assertDatabaseMissing('users', ['email' => 'semsalao@example.com']);
     }
+
+    public function test_registration_seeds_default_expense_categories_for_new_tenant(): void
+    {
+        if (! Features::enabled(Features::registration())) {
+            $this->markTestSkipped('Registration support is not enabled.');
+        }
+
+        $this->post('/register', [
+            'name' => 'Novo Dono',
+            'salon_name' => 'Salão Com Categorias',
+            'email' => 'com-categorias@example.com',
+            'password' => 'password',
+            'password_confirmation' => 'password',
+            'terms' => Jetstream::hasTermsAndPrivacyPolicyFeature(),
+        ]);
+
+        $user = \App\Models\User::where('email', 'com-categorias@example.com')->first();
+        $this->assertNotNull($user);
+
+        $org = \App\Models\Organization::find($user->current_organization_id);
+        $this->assertNotNull($org);
+
+        foreach (\App\Models\ExpenseCategory::DEFAULTS as $name) {
+            $this->assertDatabaseHas('expense_categories', [
+                'organization_id' => $org->id,
+                'name' => $name,
+            ]);
+        }
+
+        $this->assertEquals(count(\App\Models\ExpenseCategory::DEFAULTS), \App\Models\ExpenseCategory::where('organization_id', $org->id)->count());
+    }
 }

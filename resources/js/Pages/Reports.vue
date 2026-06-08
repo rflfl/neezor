@@ -1,7 +1,9 @@
 <script setup lang="ts">
-import { ref, computed, onMounted, reactive } from 'vue';
+import { ref, computed, onMounted, reactive, watch } from 'vue';
 import { PhChartLine, PhCalendar, PhCurrencyCircleDollar, PhUsers, PhScissors, PhWallet, PhFunnel, PhReceipt, PhPlus, PhX, PhTrash } from '@phosphor-icons/vue';
 import AppLayout from '@/Layouts/AppLayout.vue';
+import MultiSelect from '@/Components/MultiSelect.vue';
+import { firstError } from '@/lib/utils';
 import { useApi, localDateStr } from '@/composables/useApi';
 
 const api = useApi();
@@ -18,17 +20,19 @@ const editingExpense = ref<any>(null);
 
 const expenseInitialState = {
   expense_date: localDateStr(),
-  category: 'Outros',
+  category_ids: [] as number[],
   description: '',
   amount: 0,
 };
 const expenseForm = reactive({ ...expenseInitialState });
 const errors = ref<Record<string, string[]>>({});
 
-const categoryOptions = [
-  'Água', 'Luz', 'Aluguel', 'Internet', 'Produtos', 'Materiais',
-  'Salário', 'Pró-labore', 'Marketing', 'Manutenção', 'Impostos', 'Outros',
-];
+const expenseCategoryOptions = ref<{id: number; name: string}[]>([]);
+const expenseCategoryFilterIds = ref<number[]>([]);
+
+watch(expenseCategoryFilterIds, () => {
+  fetchExpenses();
+});
 
 onMounted(() => {
   const today = new Date();
@@ -37,6 +41,7 @@ onMounted(() => {
   endDate.value = localDateStr(today);
   fetchReport();
   fetchExpenses();
+  fetchExpenseCategoryOptions();
 });
 
 async function fetchReport() {
@@ -53,10 +58,24 @@ async function fetchReport() {
 
 async function fetchExpenses() {
   try {
-    const data = await api.get(`/monthly-expenses?start_date=${startDate.value}&end_date=${endDate.value}`);
+    const params = new URLSearchParams();
+    params.set('start_date', startDate.value);
+    params.set('end_date', endDate.value);
+    if (expenseCategoryFilterIds.value.length) {
+      params.set('category_ids', expenseCategoryFilterIds.value.join(','));
+    }
+    const data = await api.get(`/monthly-expenses?${params.toString()}`);
     expenses.value = data.data || [];
   } catch (e) {
     console.error('Erro ao carregar despesas:', e);
+  }
+}
+
+async function fetchExpenseCategoryOptions() {
+  try {
+    expenseCategoryOptions.value = await api.get('/expense-categories/list/all');
+  } catch (e) {
+    console.error('Erro ao buscar opcoes de categorias:', e);
   }
 }
 
@@ -68,7 +87,7 @@ function openExpenseModal(expense = null) {
   if (expense) {
     editingExpense.value = expense;
     expenseForm.expense_date = expense.expense_date;
-    expenseForm.category = expense.category;
+    expenseForm.category_ids = expense.categories?.map((c: any) => c.id) || [];
     expenseForm.description = expense.description;
     expenseForm.amount = expense.amount;
   } else {
@@ -314,6 +333,17 @@ const totalExpenses = computed(() => {
             </button>
           </div>
 
+          <div class="flex flex-col sm:flex-row items-start sm:items-center gap-3 mb-4">
+            <label id="expenses-filter-label" class="text-sm font-medium text-muted whitespace-nowrap">Filtrar por categoria:</label>
+            <MultiSelect
+              v-model="expenseCategoryFilterIds"
+              :options="expenseCategoryOptions"
+              placeholder="Todas as categorias"
+              aria-labelledby="expenses-filter-label"
+              class="w-full sm:w-72"
+            />
+          </div>
+
           <!-- Total -->
           <div class="bg-secondary/30 rounded-2xl p-6">
             <p class="text-sm text-muted mb-1">Total de Despesas</p>
@@ -333,8 +363,15 @@ const totalExpenses = computed(() => {
                 </div>
                 <div>
                   <p class="font-medium text-text dark:text-white">{{ expense.description }}</p>
-                  <div class="flex items-center gap-2 text-sm text-muted">
-                    <span class="px-2 py-0.5 bg-secondary/50 rounded-full text-xs">{{ expense.category }}</span>
+                  <div class="flex items-center gap-2 text-sm text-muted flex-wrap">
+                    <span
+                      v-if="expense.categories?.length"
+                      class="px-2 py-0.5 bg-secondary/50 rounded-full text-xs"
+                    >{{ expense.categories.map(c => c.name).join(', ') }}</span>
+                    <span
+                      v-else
+                      class="px-2 py-0.5 bg-secondary/50 rounded-full text-xs text-muted"
+                    >Sem categoria</span>
                     <span>{{ new Date(expense.expense_date).toLocaleDateString('pt-BR') }}</span>
                   </div>
                 </div>
@@ -377,10 +414,8 @@ const totalExpenses = computed(() => {
               <input v-model="expenseForm.expense_date" type="date" required class="w-full px-4 py-2 bg-secondary/30 dark:bg-zinc-800 border border-border/50 rounded-xl focus:border-teal-600 focus:ring-2 focus:ring-teal-600/20 outline-none" />
             </div>
             <div>
-              <label class="block text-sm font-medium text-text dark:text-white mb-2">Categoria *</label>
-              <select v-model="expenseForm.category" required class="w-full px-4 py-2 bg-secondary/30 dark:bg-zinc-800 border border-border/50 rounded-xl focus:border-teal-600 focus:ring-2 focus:ring-teal-600/20 outline-none">
-                <option v-for="cat in categoryOptions" :key="cat" :value="cat">{{ cat }}</option>
-              </select>
+              <label id="expense-category-label" class="block text-sm font-medium text-text dark:text-white mb-2">Categorias</label>
+              <MultiSelect v-model="expenseForm.category_ids" :options="expenseCategoryOptions" placeholder="Selecione categorias" aria-labelledby="expense-category-label" :error="firstError(errors, 'category_ids')" />
             </div>
             <div>
               <label class="block text-sm font-medium text-text dark:text-white mb-2">Descrição *</label>

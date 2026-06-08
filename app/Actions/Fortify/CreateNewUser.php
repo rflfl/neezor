@@ -2,6 +2,7 @@
 
 namespace App\Actions\Fortify;
 
+use App\Models\ExpenseCategory;
 use App\Models\Organization;
 use App\Models\User;
 use App\Services\LegalService;
@@ -61,6 +62,8 @@ class CreateNewUser implements CreatesNewUsers
             $user->update(['current_organization_id' => $organization->id]);
 
             TenantManager::setCurrentTenant($organization);
+
+            ExpenseCategory::seedDefaultsForCurrentTenant();
 
             try {
                 $this->legalService->recordConsent($user, null, request());

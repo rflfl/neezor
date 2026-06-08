@@ -4,7 +4,9 @@ namespace Tests\Feature\Api;
 
 use App\Models\Organization;
 use App\Models\Service;
+use App\Models\ServiceCategory;
 use App\Models\User;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -142,22 +144,50 @@ class ServiceApiTest extends TestCase
     // test
     public function test_filters_services_by_category()
     {
-        Service::factory()->create(['category' => 'Cabelo']);
-        Service::factory()->create(['category' => 'Unhas']);
+        $cabelo = ServiceCategory::factory()->create(['name' => 'Cabelo']);
+        $unhas = ServiceCategory::factory()->create(['name' => 'Unhas']);
+
+        $cabeloService = Service::factory()->withoutCategory()->create();
+        $cabeloService->categories()->attach($cabelo->id);
+
+        $unhasService = Service::factory()->withoutCategory()->create();
+        $unhasService->categories()->attach($unhas->id);
 
         $response = $this->actingAs($this->user)
-            ->getJson('/api/services?category=Cabelo');
+            ->getJson('/api/services?category_ids[]=' . $cabelo->id);
 
         $response->assertOk();
         $this->assertCount(1, $response->json('data'));
     }
 
     // test
+    public function test_filter_by_category_ids(): void
+    {
+        $cat1 = ServiceCategory::factory()->create(['name' => 'Cabelo']);
+        $cat2 = ServiceCategory::factory()->create(['name' => 'Barba']);
+
+        $service1 = Service::factory()->withoutCategory()->create();
+        $service1->categories()->attach($cat1->id);
+
+        $service2 = Service::factory()->withoutCategory()->create();
+        $service2->categories()->attach($cat2->id);
+
+        $service3 = Service::factory()->withoutCategory()->create();
+        $service3->categories()->attach([$cat1->id, $cat2->id]);
+
+        $response = $this->actingAs($this->user)
+            ->getJson('/api/services?category_ids[]=' . $cat1->id);
+
+        $response->assertOk();
+        $data = $response->json('data');
+        $this->assertCount(2, $data);
+    }
+
+    // test
     public function test_lists_categories()
     {
-        Service::factory()->create(['category' => 'Cabelo']);
-        Service::factory()->create(['category' => 'Unhas']);
-        Service::factory()->create(['category' => null]);
+        ServiceCategory::factory()->create(['name' => 'Cabelo']);
+        ServiceCategory::factory()->create(['name' => 'Unhas']);
 
         $response = $this->actingAs($this->user)
             ->getJson('/api/services/categories');
@@ -166,6 +196,230 @@ class ServiceApiTest extends TestCase
         $categories = $response->json();
         $this->assertContains('Cabelo', $categories);
         $this->assertContains('Unhas', $categories);
-        $this->assertNotContains(null, $categories);
+    }
+
+    // test
+    public function test_categories_relation_is_belongs_to_many(): void
+    {
+        $service = Service::factory()->create();
+        $this->assertInstanceOf(BelongsToMany::class, $service->categories());
+    }
+
+    // test
+    public function test_categories_relation_starts_empty(): void
+    {
+        $service = Service::factory()->withoutCategory()->create();
+        $this->assertCount(0, $service->categories()->get());
+    }
+
+    // test
+    public function test_categories_attach_works(): void
+    {
+        $service = Service::factory()->withoutCategory()->create();
+        $category = ServiceCategory::factory()->create();
+        $service->categories()->attach($category->id);
+
+        $this->assertCount(1, $service->categories()->get());
+        $this->assertEquals($category->id, $service->categories()->first()->id);
+    }
+
+    // test
+    public function test_categories_sync_replaces_prior_links(): void
+    {
+        $service = Service::factory()->withoutCategory()->create();
+        $cat1 = ServiceCategory::factory()->create();
+        $cat2 = ServiceCategory::factory()->create();
+        $cat3 = ServiceCategory::factory()->create();
+
+        $service->categories()->attach($cat1->id);
+        $service->categories()->sync([$cat2->id, $cat3->id]);
+
+        $cids = $service->categories()->pluck('service_categories.id')->sort()->values()->toArray();
+        $this->assertEquals([$cat2->id, $cat3->id], $cids);
+    }
+
+    // test
+    public function test_categories_load_returns_id_and_name(): void
+    {
+        $service = Service::factory()->withoutCategory()->create();
+        $category = ServiceCategory::factory()->create(['name' => 'Cabelo']);
+        $service->categories()->attach($category->id);
+
+        $service->load('categories');
+        $this->assertCount(1, $service->categories);
+        $this->assertArrayHasKey('id', $service->categories->first()->toArray());
+        $this->assertArrayHasKey('name', $service->categories->first()->toArray());
+        $this->assertEquals('Cabelo', $service->categories->first()->name);
+    }
+
+    // test
+    public function test_creates_service_with_category_ids(): void
+    {
+        $category1 = ServiceCategory::factory()->create(['name' => 'Cabelo']);
+        $category2 = ServiceCategory::factory()->create(['name' => 'Barba']);
+
+        $response = $this->actingAs($this->user)
+            ->postJson('/api/services', [
+                'name' => 'Corte',
+                'duration_minutes' => 30,
+                'price' => 50,
+                'professional_percentage' => 50,
+                'salon_percentage' => 50,
+                'category_ids' => [$category1->id, $category2->id],
+            ]);
+
+        $response->assertCreated()
+            ->assertJsonFragment(['name' => 'Corte']);
+
+        $serviceId = $response->json('id');
+        $this->assertDatabaseHas('service_category_service', [
+            'service_id' => $serviceId,
+            'service_category_id' => $category1->id,
+        ]);
+        $this->assertDatabaseHas('service_category_service', [
+            'service_id' => $serviceId,
+            'service_category_id' => $category2->id,
+        ]);
+
+        $response->assertJsonStructure(['categories']);
+        $this->assertCount(2, $response->json('categories'));
+    }
+
+    // test
+    public function test_rejects_invalid_category_id_on_service_create(): void
+    {
+        $response = $this->actingAs($this->user)
+            ->postJson('/api/services', [
+                'name' => 'Corte',
+                'duration_minutes' => 30,
+                'price' => 50,
+                'professional_percentage' => 50,
+                'salon_percentage' => 50,
+                'category_ids' => [999],
+            ]);
+
+        $response->assertUnprocessable()
+            ->assertJsonValidationErrors(['category_ids.0']);
+    }
+
+    // test
+    public function test_rejects_cross_tenant_category_id_on_service_create(): void
+    {
+        $otherOrg = Organization::factory()->create();
+        $otherCategory = ServiceCategory::factory()->create(['organization_id' => $otherOrg->id]);
+
+        $response = $this->actingAs($this->user)
+            ->postJson('/api/services', [
+                'name' => 'Corte',
+                'duration_minutes' => 30,
+                'price' => 50,
+                'professional_percentage' => 50,
+                'salon_percentage' => 50,
+                'category_ids' => [$otherCategory->id],
+            ]);
+
+        $response->assertUnprocessable()
+            ->assertJsonValidationErrors(['category_ids.0']);
+    }
+
+    // test
+    public function test_updates_service_category_ids(): void
+    {
+        $service = Service::factory()->create([
+            'professional_percentage' => 50,
+            'salon_percentage' => 50,
+        ]);
+        $cat1 = ServiceCategory::factory()->create();
+        $cat2 = ServiceCategory::factory()->create();
+        $cat3 = ServiceCategory::factory()->create();
+
+        $service->categories()->attach($cat1->id);
+
+        $response = $this->actingAs($this->user)
+            ->putJson("/api/services/{$service->id}", [
+                'category_ids' => [$cat2->id, $cat3->id],
+            ]);
+
+        $response->assertOk();
+
+        $cids = $service->categories()->pluck('service_categories.id')->sort()->values()->toArray();
+        $this->assertEquals([$cat2->id, $cat3->id], $cids);
+
+        $this->assertCount(2, $response->json('categories'));
+    }
+
+    // test
+    public function test_service_category_ids_defaults_to_empty_on_create(): void
+    {
+        $response = $this->actingAs($this->user)
+            ->postJson('/api/services', [
+                'name' => 'Corte',
+                'duration_minutes' => 30,
+                'price' => 50,
+                'professional_percentage' => 50,
+                'salon_percentage' => 50,
+            ]);
+
+        $response->assertCreated();
+        $serviceId = $response->json('id');
+        $this->assertCount(0, Service::find($serviceId)->categories);
+    }
+
+    // test
+    public function test_categories_endpoint_sources_from_service_categories(): void
+    {
+        ServiceCategory::factory()->create(['name' => 'Cabelo']);
+        ServiceCategory::factory()->create(['name' => 'Estética']);
+        ServiceCategory::factory()->create(['name' => 'Barba']);
+
+        Service::factory()->create(['category' => 'OldCategory']);
+
+        $response = $this->actingAs($this->user)
+            ->getJson('/api/services/categories');
+
+        $response->assertOk();
+        $categories = $response->json();
+        $this->assertContains('Cabelo', $categories);
+        $this->assertContains('Estética', $categories);
+        $this->assertNotContains('OldCategory', $categories);
+    }
+
+    // test
+    public function test_index_eager_loads_categories_payload(): void
+    {
+        $cabelo = ServiceCategory::factory()->create(['name' => 'Cabelo']);
+        $service = Service::factory()->withoutCategory()->create();
+        $service->categories()->attach($cabelo->id);
+
+        $response = $this->actingAs($this->user)
+            ->getJson('/api/services');
+
+        $response->assertOk();
+        $first = collect($response->json('data'))->firstWhere('id', $service->id);
+        $this->assertNotNull($first, 'Service should be present in index payload');
+        $this->assertArrayHasKey('categories', $first);
+        $this->assertCount(1, $first['categories']);
+        $this->assertEquals('Cabelo', $first['categories'][0]['name']);
+    }
+
+    // test
+    public function test_rejects_null_category_ids_on_update(): void
+    {
+        $service = Service::factory()->create([
+            'professional_percentage' => 50,
+            'salon_percentage' => 50,
+        ]);
+        $category = ServiceCategory::factory()->create();
+        $service->categories()->attach($category->id);
+
+        $response = $this->actingAs($this->user)
+            ->putJson("/api/services/{$service->id}", [
+                'category_ids' => null,
+            ]);
+
+        $response->assertUnprocessable()
+            ->assertJsonValidationErrors(['category_ids']);
+
+        $this->assertTrue($service->categories()->where('service_categories.id', $category->id)->exists(), 'Existing categories must not be detached by null');
     }
 }

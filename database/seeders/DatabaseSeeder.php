@@ -6,9 +6,11 @@ use App\Models\Appointment;
 use App\Models\CashRegister;
 use App\Models\Customer;
 use App\Models\DailyServiceEntry;
+use App\Models\ExpenseCategory;
 use App\Models\Organization;
 use App\Models\Professional;
 use App\Models\Service;
+use App\Models\ServiceCategory;
 use App\Models\User;
 use App\Services\TenantManager;
 use Carbon\Carbon;
@@ -58,27 +60,37 @@ class DatabaseSeeder extends Seeder
         $professionals = Professional::factory()->count(5)->create();
         $this->command->info("{$professionals->count()} profissionais criados");
 
+        // Criar categorias de servico e despesa
+        $serviceCategories = ServiceCategory::factory()->count(5)->create();
+        $this->command->info("{$serviceCategories->count()} categorias de servico criadas");
+
+        ExpenseCategory::seedDefaultsForCurrentTenant();
+        $expenseCategories = ExpenseCategory::all();
+        $this->command->info("{$expenseCategories->count()} categorias de despesa criadas");
+
         // Criar servicos
         $servicesData = [
-            ['name' => 'Corte Feminino', 'category' => 'Cabelo', 'duration_minutes' => 60, 'price' => 80, 'professional_percentage' => 40],
-            ['name' => 'Corte Masculino', 'category' => 'Cabelo', 'duration_minutes' => 30, 'price' => 50, 'professional_percentage' => 40],
-            ['name' => 'Coloração', 'category' => 'Cabelo', 'duration_minutes' => 120, 'price' => 200, 'professional_percentage' => 35],
-            ['name' => 'Mechas', 'category' => 'Cabelo', 'duration_minutes' => 150, 'price' => 250, 'professional_percentage' => 35],
-            ['name' => 'Escova', 'category' => 'Cabelo', 'duration_minutes' => 45, 'price' => 60, 'professional_percentage' => 40],
-            ['name' => 'Hidratação', 'category' => 'Cabelo', 'duration_minutes' => 60, 'price' => 90, 'professional_percentage' => 40],
-            ['name' => 'Progressiva', 'category' => 'Cabelo', 'duration_minutes' => 180, 'price' => 300, 'professional_percentage' => 30],
-            ['name' => 'Manicure', 'category' => 'Unhas', 'duration_minutes' => 45, 'price' => 45, 'professional_percentage' => 50],
-            ['name' => 'Pedicure', 'category' => 'Unhas', 'duration_minutes' => 60, 'price' => 55, 'professional_percentage' => 50],
-            ['name' => 'Massagem Relaxante', 'category' => 'Estética', 'duration_minutes' => 60, 'price' => 120, 'professional_percentage' => 45],
-            ['name' => 'Limpeza de Pele', 'category' => 'Estética', 'duration_minutes' => 90, 'price' => 150, 'professional_percentage' => 40],
-            ['name' => 'Design de Sobrancelhas', 'category' => 'Estética', 'duration_minutes' => 30, 'price' => 40, 'professional_percentage' => 50],
+            ['name' => 'Corte Feminino', 'duration_minutes' => 60, 'price' => 80, 'professional_percentage' => 40],
+            ['name' => 'Corte Masculino', 'duration_minutes' => 30, 'price' => 50, 'professional_percentage' => 40],
+            ['name' => 'Coloração', 'duration_minutes' => 120, 'price' => 200, 'professional_percentage' => 35],
+            ['name' => 'Mechas', 'duration_minutes' => 150, 'price' => 250, 'professional_percentage' => 35],
+            ['name' => 'Escova', 'duration_minutes' => 45, 'price' => 60, 'professional_percentage' => 40],
+            ['name' => 'Hidratação', 'duration_minutes' => 60, 'price' => 90, 'professional_percentage' => 40],
+            ['name' => 'Progressiva', 'duration_minutes' => 180, 'price' => 300, 'professional_percentage' => 30],
+            ['name' => 'Manicure', 'duration_minutes' => 45, 'price' => 45, 'professional_percentage' => 50],
+            ['name' => 'Pedicure', 'duration_minutes' => 60, 'price' => 55, 'professional_percentage' => 50],
+            ['name' => 'Massagem Relaxante', 'duration_minutes' => 60, 'price' => 120, 'professional_percentage' => 45],
+            ['name' => 'Limpeza de Pele', 'duration_minutes' => 90, 'price' => 150, 'professional_percentage' => 40],
+            ['name' => 'Design de Sobrancelhas', 'duration_minutes' => 30, 'price' => 40, 'professional_percentage' => 50],
         ];
 
         $services = collect();
         foreach ($servicesData as $svc) {
-            $services->push(Service::factory()->create(array_merge($svc, [
+            $service = Service::factory()->withoutCategory()->create(array_merge($svc, [
                 'salon_percentage' => 100 - $svc['professional_percentage'],
-            ])));
+            ]));
+            $service->categories()->attach($serviceCategories->random()->id);
+            $services->push($service);
         }
         $this->command->info("{$services->count()} servicos criados");
 
