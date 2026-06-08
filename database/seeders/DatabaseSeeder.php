@@ -126,7 +126,7 @@ class DatabaseSeeder extends Seeder
         $cashRegisters = collect();
         for ($i = -15; $i <= 0; $i++) {
             $date = $today->copy()->addDays($i);
-            $status = $i === 0 ? 'open' : (rand(0, 10) > 2 ? 'closed' : 'open');
+            $status = $i === 0 ? CashRegister::STATE_OPEN : CashRegister::STATE_CLOSED;
             $openingAmount = fake()->randomFloat(2, 100, 300);
             $expectedAmount = fake()->randomFloat(2, 500, 3000);
 

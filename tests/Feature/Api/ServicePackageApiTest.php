@@ -146,7 +146,7 @@ class ServicePackageApiTest extends TestCase
     #[Test]
     public function sell_package_creates_purchase_with_correct_sessions()
     {
-        $cashRegister = CashRegister::factory()->create(['status' => 'open']);
+        $cashRegister = CashRegister::factory()->openToday()->create();
         $customer = Customer::factory()->create();
         $template = ServicePackageTemplate::factory()->create([
             'sessions_quantity' => 6,
@@ -177,8 +177,7 @@ class ServicePackageApiTest extends TestCase
     #[Test]
     public function sell_package_creates_cash_transaction()
     {
-        $cashRegister = CashRegister::factory()->create([
-            'status' => 'open',
+        $cashRegister = CashRegister::factory()->openToday()->create([
             'expected_amount' => 0,
         ]);
         $customer = Customer::factory()->create();

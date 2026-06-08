@@ -33,7 +33,7 @@ class PackageComponentTest extends TestCase
             'sessions_quantity' => 4,
             'price' => 120.00,
         ]);
-        $this->cashRegister = CashRegister::factory()->create(['status' => 'open', 'expected_amount' => 0]);
+        $this->cashRegister = CashRegister::factory()->openToday()->create(['expected_amount' => 0]);
     }
 
     #[Test]

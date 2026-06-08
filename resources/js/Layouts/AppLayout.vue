@@ -3,6 +3,7 @@ import { ref } from 'vue';
 import { Head, Link, router, usePage } from '@inertiajs/vue3';
 import { PhHouse, PhCalendar, PhUsers, PhScissors, PhWallet, PhChartLine, PhGear, PhSignOut, PhList, PhX, PhBell, PhClipboardText, PhUserCircle, PhQuestion, PhArrowUp, PhArrowDown, PhMinus, PhPlus, PhCaretDown, PhPackage, PhUser } from '@phosphor-icons/vue';
 import AppReconsentBanner from '@/Components/AppReconsentBanner.vue';
+import CashRegisterStaleCleanupBanner from '@/Components/CashRegisterStaleCleanupBanner.vue';
 
 defineProps({
   title: String,
@@ -11,8 +12,13 @@ defineProps({
 const page = usePage<{
   auth: {
     user: {
+      id: number;
+      name: string;
+      email: string;
       needs_reconsent: boolean;
       reconsent_deadline: string | null;
+      role: 'admin' | 'attendant';
+      organization_id: number;
     } | null;
   };
 }>();
@@ -55,6 +61,8 @@ const logout = () => {
       :needs_reconsent="page.props.auth.user.needs_reconsent"
       :reconsent_deadline="page.props.auth.user.reconsent_deadline"
     />
+
+    <CashRegisterStaleCleanupBanner v-if="page.props.auth.user?.role === 'admin'" />
 
     <!-- Mobile sidebar backdrop -->
     <div

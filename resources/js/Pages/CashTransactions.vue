@@ -3,12 +3,15 @@ import { ref, reactive, onMounted, computed } from 'vue';
 import { PhArrowUp, PhArrowDown, PhMinus, PhPlus, PhX, PhPencil, PhTrash, PhWallet } from '@phosphor-icons/vue';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import { useApi } from '@/composables/useApi';
+import { useCashRegisterStatus, refresh, recordFailure } from '@/composables/useCashRegisterStatus';
+import CashRegisterStatusBanner from '@/Components/CashRegisterStatusBanner.vue';
 
 const props = defineProps<{
   type: string;
 }>();
 
 const api = useApi();
+const { state } = useCashRegisterStatus();
 
 const transactions = ref([]);
 const cashRegister = ref<any>(null);
@@ -49,9 +52,12 @@ onMounted(() => {
 
 async function fetchCashRegister() {
   try {
-    cashRegister.value = await api.get('/cash-registers/open');
-    if (cashRegister.value?.id) {
-      form.cash_register_id = cashRegister.value.id;
+    await refresh();
+    cashRegister.value = state.value.state === 'open' || state.value.state === 'stale'
+      ? state.value.register
+      : null;
+    if (state.value.state === 'open' && state.value.register) {
+      form.cash_register_id = state.value.register.id;
     }
   } catch (e) {
     console.error('Erro ao buscar caixa:', e);
@@ -109,6 +115,9 @@ async function saveTransaction() {
     fetchCashRegister();
   } catch (e: any) {
     errors.value = e.response?.data?.errors || {};
+    if (e.response?.data?.cash_register_state) {
+      recordFailure(e.response.data.cash_register_state);
+    }
     console.error('Erro ao salvar transação:', e);
   } finally {
     loading.value = false;
@@ -123,6 +132,9 @@ async function deleteTransaction(transaction: any) {
       fetchTransactions();
       fetchCashRegister();
     } catch (e: any) {
+      if (e.response?.data?.cash_register_state) {
+        recordFailure(e.response.data.cash_register_state);
+      }
       console.error('Erro ao excluir transação:', e);
     } finally {
       loading.value = false;
@@ -155,15 +167,27 @@ const totalAmount = computed(() => {
             <p class="text-muted">Gerencie as {{ config.label.toLowerCase() }} do caixa</p>
           </div>
         </div>
+        <span v-if="state.state !== 'open'" class="cursor-help" :title="'Caixa fechado. Abra o caixa para registrar transações.'">
+          <button
+            @click="openModal()"
+            disabled
+            class="inline-flex items-center gap-2 px-4 py-2 bg-teal-600 text-white rounded-xl opacity-50 cursor-not-allowed"
+          >
+            <PhPlus class="w-5 h-5" />
+            Nova {{ config.label.slice(0, -1) }}
+          </button>
+        </span>
         <button
+          v-else
           @click="openModal()"
-          :disabled="!cashRegister"
-          class="inline-flex items-center gap-2 px-4 py-2 bg-teal-600 text-white rounded-xl hover:bg-teal-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+          class="inline-flex items-center gap-2 px-4 py-2 bg-teal-600 text-white rounded-xl hover:bg-teal-700 transition-colors"
         >
           <PhPlus class="w-5 h-5" />
           Nova {{ config.label.slice(0, -1) }}
         </button>
       </div>
+
+      <CashRegisterStatusBanner />
 
       <!-- Cash Register Status -->
       <div v-if="!cashRegister" class="bg-yellow-50 dark:bg-yellow-900/20 border border-yellow-200 dark:border-yellow-800 rounded-2xl p-4 flex items-center gap-3">

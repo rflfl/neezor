@@ -52,9 +52,8 @@ class DailyEntryApiTest extends TestCase
     // test
     public function test_creates_a_paid_entry_linked_to_open_cash_register()
     {
-        $cashRegister = CashRegister::factory()->create([
+        $cashRegister = CashRegister::factory()->openToday()->create([
             'opened_by' => $this->user->id,
-            'status' => 'open',
             'expected_amount' => 0,
         ]);
 
@@ -159,9 +158,8 @@ class DailyEntryApiTest extends TestCase
     // test
     public function test_updates_payment_status_to_paid_and_links_cash_register()
     {
-        $cashRegister = CashRegister::factory()->create([
+        $cashRegister = CashRegister::factory()->openToday()->create([
             'opened_by' => $this->user->id,
-            'status' => 'open',
             'expected_amount' => 0,
         ]);
 
@@ -204,7 +202,8 @@ class DailyEntryApiTest extends TestCase
             ]);
 
         $response->assertUnprocessable()
-            ->assertJsonFragment(['message' => 'Não há caixa aberto']);
+            ->assertJsonFragment(['message' => 'Não há caixa aberto. Abra o caixa primeiro.'])
+            ->assertJsonStructure(['cash_register_state' => ['state']]);
     }
 
     // test
@@ -236,9 +235,8 @@ class DailyEntryApiTest extends TestCase
     // test
     public function test_deletes_entry_and_adjusts_cash_register()
     {
-        $cashRegister = CashRegister::factory()->create([
+        $cashRegister = CashRegister::factory()->openToday()->create([
             'opened_by' => $this->user->id,
-            'status' => 'open',
             'expected_amount' => 100,
         ]);
 

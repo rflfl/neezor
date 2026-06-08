@@ -11,9 +11,14 @@ const api = useApi();
 const page = usePage<{
   auth: {
     user: {
+      id: number;
+      name: string;
+      email: string;
       needs_reconsent: boolean;
       reconsent_deadline: string | null;
-    };
+      role: 'admin' | 'attendant';
+      organization_id: number;
+    } | null;
   };
 }>();
 

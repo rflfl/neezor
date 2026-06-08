@@ -28,6 +28,8 @@ Route::middleware(['auth', \App\Http\Middleware\TenantMiddleware::class, 'thrott
     // Rotas específicas DEVEM vir antes dos apiResource para evitar conflito
     Route::get('/services/categories', [ServiceController::class, 'categories']);
     Route::get('/cash-registers/open', [CashRegisterController::class, 'open']);
+    Route::get('/cash-registers/stale', [CashRegisterController::class, 'stale'])->name('cash-registers.stale');
+    Route::put('/cash-registers/{cashRegister}/close-stale', [CashRegisterController::class, 'closeStale'])->name('cash-registers.close-stale');
     Route::get('/today-entries', [DailyServiceEntryController::class, 'index'])
         ->defaults('today', true);
 

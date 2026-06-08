@@ -3,11 +3,14 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
-use App\Models\DailyServiceEntry;
 use App\Models\CashRegister;
+use App\Models\DailyServiceEntry;
 use App\Models\Service;
+use App\Services\CashRegisterStatus;
 use App\Services\PackageService;
+use App\Services\TenantManager;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Log;
 use Carbon\Carbon;
 
 class DailyServiceEntryController extends Controller
@@ -50,17 +53,26 @@ class DailyServiceEntryController extends Controller
         ]);
 
         if ($validated['payment_status'] === 'paid') {
-            $openCashRegister = CashRegister::where('status', 'open')
-                ->first();
+            $status = CashRegisterStatus::current();
 
-            if (!$openCashRegister) {
+            if ($status['state'] !== CashRegisterStatus::STATE_OPEN) {
+                Log::channel('security')->warning('cash_register.write_blocked', [
+                    'endpoint' => 'daily-service-entries.store',
+                    'method' => 'POST',
+                    'actor_id' => $request->user()->id,
+                    'organization_id' => TenantManager::getTenantId(),
+                    'cash_register_state' => $status['state'],
+                    'cash_register_id' => $status['register']->id ?? null,
+                ]);
+
                 return response()->json([
                     'message' => 'Não há caixa aberto. Abra o caixa primeiro.',
-                    'errors' => ['cash_register' => ['Não há caixa aberto']]
+                    'errors' => ['cash_register' => ['Não há caixa aberto']],
+                    'cash_register_state' => $status,
                 ], 422);
             }
 
-            $validated['cash_register_id'] = $openCashRegister->id;
+            $validated['cash_register_id'] = $status['register']->id;
         }
 
         $professionalAmount = round($validated['gross_amount'] * $validated['professional_percentage'] / 100, 2);
@@ -125,16 +137,26 @@ class DailyServiceEntryController extends Controller
         }
 
         if (!$wasPaid && $willBePaid) {
-            $openCashRegister = CashRegister::where('status', 'open')
-                ->first();
+            $status = CashRegisterStatus::current();
 
-            if (!$openCashRegister) {
+            if ($status['state'] !== CashRegisterStatus::STATE_OPEN) {
+                Log::channel('security')->warning('cash_register.write_blocked', [
+                    'endpoint' => 'daily-service-entries.update',
+                    'method' => 'PUT',
+                    'actor_id' => $request->user()->id,
+                    'organization_id' => TenantManager::getTenantId(),
+                    'cash_register_state' => $status['state'],
+                    'cash_register_id' => $status['register']->id ?? null,
+                ]);
+
                 return response()->json([
-                    'message' => 'Não há caixa aberto',
+                    'message' => 'Não há caixa aberto. Abra o caixa primeiro.',
+                    'errors' => ['cash_register' => ['Não há caixa aberto']],
+                    'cash_register_state' => $status,
                 ], 422);
             }
 
-            $validated['cash_register_id'] = $openCashRegister->id;
+            $validated['cash_register_id'] = $status['register']->id;
         }
 
         $dailyServiceEntry->update($validated);
@@ -148,7 +170,7 @@ class DailyServiceEntryController extends Controller
 
         if ($dailyServiceEntry->cash_register_id && $dailyServiceEntry->payment_status === 'paid') {
             $cashRegister = CashRegister::find($dailyServiceEntry->cash_register_id);
-            if ($cashRegister && $cashRegister->status === 'open') {
+            if ($cashRegister && $cashRegister->status === CashRegister::STATE_OPEN) {
                 $cashRegister->expected_amount -= $dailyServiceEntry->salon_amount;
                 $cashRegister->save();
             }

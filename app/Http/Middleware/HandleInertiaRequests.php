@@ -3,6 +3,7 @@
 namespace App\Http\Middleware;
 
 use App\Services\LegalService;
+use App\Services\TenantManager;
 use Illuminate\Http\Request;
 use Inertia\Middleware;
 
@@ -31,6 +32,8 @@ class HandleInertiaRequests extends Middleware
             }
         }
 
+        $tenant = TenantManager::getCurrentTenant();
+
         return [
             ...parent::share($request),
             'auth' => [
@@ -40,6 +43,8 @@ class HandleInertiaRequests extends Middleware
                     'email' => $user->email,
                     'needs_reconsent' => $needsReconsent,
                     'reconsent_deadline' => $reconsentDeadline,
+                    'role' => $user->getRoleForOrganization($tenant),
+                    'organization_id' => $tenant?->id,
                 ] : null,
             ],
         ];
