@@ -3,7 +3,7 @@ provider: manual
 pr:
 round: 3
 round_created_at: 2026-06-08T13:36:19Z
-status: pending
+status: resolved
 file: resources/js/Components/MultiSelect.vue
 line: 46
 severity: low
@@ -57,5 +57,5 @@ This is a leftover from the round 1/2 restructuring (issues 005 and 006 of round
 
 ## Triage
 
-- Decision: `UNREVIEWED`
-- Notes:
+- Decision: `VALID`
+- Notes: `triggerRef` is dead code — declared as `const triggerRef = ref<HTMLElement | null>(null)` on line 46, bound as `ref="triggerRef"` on template line 125, but never read by any handler, computed property, or composable. Click-outside detection uses `wrapperRef` (line 50), not `triggerRef`. Escape handler (line 91) does not restore focus. Removing both declaration and binding is the correct fix. No behavioral change.

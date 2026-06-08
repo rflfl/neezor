@@ -43,7 +43,6 @@ const emit = defineEmits<{
 
 const popoverOpen = ref(false);
 const wrapperRef = ref<HTMLElement | null>(null);
-const triggerRef = ref<HTMLElement | null>(null);
 const focusedIndex = ref(-1);
 const listboxId = useId();
 
@@ -122,7 +121,6 @@ function onOptionMouseEnter(index: number) {
 <template>
   <div ref="wrapperRef" class="relative">
     <div
-      ref="triggerRef"
       role="combobox"
       :tabindex="disabled ? -1 : 0"
       :aria-haspopup="'listbox'"
