@@ -7,7 +7,9 @@ use App\Http\Requests\StoreCashTransactionRequest;
 use App\Http\Requests\UpdateCashTransactionRequest;
 use App\Models\CashRegister;
 use App\Models\CashTransaction;
+use App\Services\CashRegisterStatus;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
 class CashTransactionController extends Controller
 {
@@ -35,23 +37,27 @@ class CashTransactionController extends Controller
         $this->authorize('create', CashTransaction::class);
 
         $validated = $request->validated();
-        $cashRegister = CashRegister::findOrFail($validated['cash_register_id']);
 
-        $this->authorize('update', $cashRegister);
+        $status = CashRegisterStatus::current();
 
-        if ($cashRegister->status === 'closed') {
+        if ($status['state'] !== CashRegisterStatus::STATE_OPEN) {
             return response()->json([
                 'message' => 'Não é possível registrar transações em caixa fechado',
-                'errors' => ['cash_register_id' => ['O caixa está fechado']]
+                'errors' => ['cash_register' => ['O caixa está fechado']],
+                'cash_register_state' => $status,
             ], 422);
         }
+
+        $cashRegister = $status['register'];
+        $this->authorize('update', $cashRegister);
+
+        $validated['cash_register_id'] = $cashRegister->id;
 
         $transaction = CashTransaction::create([
             ...$validated,
             'created_by' => $request->user()->id,
         ]);
 
-        // Atualiza o expected_amount do caixa
         $this->updateCashRegisterExpectedAmount($cashRegister, $validated['type'], $validated['amount']);
 
         return response()->json($transaction->load('cashRegister'), 201);
@@ -69,19 +75,22 @@ class CashTransactionController extends Controller
 
         $cashRegister = $cashTransaction->cashRegister;
 
-        if ($cashRegister->status === 'closed') {
+        $status = CashRegisterStatus::current();
+
+        if ($status['state'] !== CashRegisterStatus::STATE_OPEN
+            || $cashRegister->status === CashRegister::STATE_CLOSED
+            || $cashRegister->id !== $status['register']->id) {
             return response()->json([
                 'message' => 'Não é possível alterar transações de caixa fechado',
-                'errors' => ['cash_register_id' => ['O caixa está fechado']]
+                'errors' => ['cash_register' => ['O caixa está fechado']],
+                'cash_register_state' => $status,
             ], 422);
         }
 
-        // Reverte o valor antigo
         $this->updateCashRegisterExpectedAmount($cashRegister, $cashTransaction->type, -$cashTransaction->amount);
 
         $cashTransaction->update($request->validated());
 
-        // Aplica o novo valor
         $this->updateCashRegisterExpectedAmount($cashRegister, $cashTransaction->type, $cashTransaction->amount);
 
         return response()->json($cashTransaction->load('cashRegister'));
@@ -92,11 +101,21 @@ class CashTransactionController extends Controller
         $this->authorize('delete', $cashTransaction);
 
         $cashRegister = $cashTransaction->cashRegister;
+        $this->authorize('update', $cashRegister);
 
-        // Reverte o valor antes de excluir
-        if ($cashRegister->status === 'open') {
-            $this->updateCashRegisterExpectedAmount($cashRegister, $cashTransaction->type, -$cashTransaction->amount);
+        $status = CashRegisterStatus::current();
+
+        if ($status['state'] !== CashRegisterStatus::STATE_OPEN
+            || $cashRegister->status === CashRegister::STATE_CLOSED
+            || $cashRegister->id !== $status['register']->id) {
+            return response()->json([
+                'message' => 'Não é possível excluir transações de caixa fechado',
+                'errors' => ['cash_register' => ['O caixa está fechado']],
+                'cash_register_state' => $status,
+            ], 422);
         }
+
+        $this->updateCashRegisterExpectedAmount($cashRegister, $cashTransaction->type, -$cashTransaction->amount);
 
         $cashTransaction->delete();
 
@@ -106,7 +125,12 @@ class CashTransactionController extends Controller
     private function updateCashRegisterExpectedAmount(CashRegister $cashRegister, string $type, float $amount): void
     {
         $multiplier = in_array($type, ['expense', 'withdrawal']) ? -1 : 1;
-        $cashRegister->expected_amount = $cashRegister->expected_amount + ($amount * $multiplier);
-        $cashRegister->save();
+
+        DB::table('cash_registers')
+            ->where('id', $cashRegister->id)
+            ->update([
+                'expected_amount' => DB::raw("expected_amount + ($amount * $multiplier)"),
+                'updated_at' => now(),
+            ]);
     }
 }

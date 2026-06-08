@@ -4,6 +4,7 @@ namespace App\Policies;
 
 use App\Models\User;
 use App\Models\CashRegister;
+use App\Services\TenantManager;
 use Illuminate\Auth\Access\HandlesAuthorization;
 
 class CashRegisterPolicy
@@ -12,7 +13,7 @@ class CashRegisterPolicy
 
     public function create(User $user): bool
     {
-        $tenantId = \App\Services\TenantManager::getTenantId();
+        $tenantId = TenantManager::getTenantId();
         return $tenantId && $user->belongsToOrganization($tenantId);
     }
 
@@ -29,5 +30,15 @@ class CashRegisterPolicy
     public function delete(User $user, CashRegister $cashRegister): bool
     {
         return $user->belongsToOrganization($cashRegister->organization_id);
+    }
+
+    public function closeStale(User $user, CashRegister $cashRegister): bool
+    {
+        return $user->isAdmin($cashRegister->organization_id);
+    }
+
+    public function viewStale(User $user): bool
+    {
+        return $user->isAdmin(TenantManager::getTenantId());
     }
 }

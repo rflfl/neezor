@@ -4,11 +4,11 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\StoreServicePackagePurchaseRequest;
-use App\Models\CashRegister;
 use App\Models\CashTransaction;
 use App\Models\Customer;
 use App\Models\ServicePackagePurchase;
 use App\Models\ServicePackageTemplate;
+use App\Services\CashRegisterStatus;
 use App\Services\PackageService;
 use Illuminate\Http\Request;
 
@@ -28,14 +28,17 @@ class ServicePackagePurchaseController extends Controller
 
         $validated = $request->validated();
 
-        $openCashRegister = CashRegister::where('status', 'open')->first();
+        $status = CashRegisterStatus::current();
 
-        if (!$openCashRegister) {
+        if ($status['state'] !== CashRegisterStatus::STATE_OPEN) {
             return response()->json([
                 'message' => 'Não há caixa aberto. Abra o caixa primeiro.',
-                'errors' => ['cash_register' => ['Não há caixa aberto']]
+                'errors' => ['cash_register' => ['Não há caixa aberto']],
+                'cash_register_state' => $status,
             ], 422);
         }
+
+        $cashRegister = $status['register'];
 
         $customer = Customer::findOrFail($validated['customer_id']);
         $template = ServicePackageTemplate::findOrFail($validated['package_template_id']);
@@ -43,7 +46,7 @@ class ServicePackagePurchaseController extends Controller
         $purchase = PackageService::sellPackage($customer, $template);
 
         CashTransaction::create([
-            'cash_register_id' => $openCashRegister->id,
+            'cash_register_id' => $cashRegister->id,
             'created_by' => $request->user()->id,
             'type' => 'income',
             'payment_method' => $validated['payment_method'],
@@ -51,7 +54,7 @@ class ServicePackagePurchaseController extends Controller
             'description' => "Venda de pacote: {$template->name}",
         ]);
 
-        $openCashRegister->increment('expected_amount', $template->price);
+        $cashRegister->increment('expected_amount', $template->price);
 
         return response()->json($purchase->load(['customer', 'template']), 201);
     }

@@ -1,16 +1,24 @@
 <script setup lang="ts">
 import { ref } from 'vue';
-import { Link, router, usePage } from '@inertiajs/vue3';
+import { router, usePage } from '@inertiajs/vue3';
 import AppLayout from '@/Layouts/AppLayout.vue';
+import { useApi } from '@/composables/useApi';
 
 import { PhWarning, PhCheck } from '@phosphor-icons/vue';
+
+const api = useApi();
 
 const page = usePage<{
   auth: {
     user: {
+      id: number;
+      name: string;
+      email: string;
       needs_reconsent: boolean;
       reconsent_deadline: string | null;
-    };
+      role: 'admin' | 'attendant';
+      organization_id: number;
+    } | null;
   };
 }>();
 
@@ -24,18 +32,11 @@ async function acceptTerms() {
   showSuccess.value = false;
 
   try {
-    await router.post('/api/consent/reconsent', {}, {
-      onSuccess: () => {
-        showSuccess.value = true;
-        setTimeout(() => {
-          router.visit('/dashboard');
-        }, 1000);
-      },
-      onError: () => {
-        showError.value = true;
-        isSubmitting.value = false;
-      },
-    });
+    await api.post('/consent/reconsent');
+    showSuccess.value = true;
+    setTimeout(() => {
+      router.visit('/dashboard');
+    }, 1000);
   } catch {
     showError.value = true;
     isSubmitting.value = false;

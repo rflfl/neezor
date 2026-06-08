@@ -1,6 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, onMounted, watch } from 'vue';
-import { useForm } from '@inertiajs/vue3';
+import { ref, reactive, computed, onMounted, watch } from 'vue';
 import { PhCalendar, PhPlus, PhX, PhPencil, PhTrash, PhClock, PhUser, PhScissors, PhCurrencyCircleDollar, PhCaretLeft, PhCaretRight, PhPackage } from '@phosphor-icons/vue';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import { useApi, localDateStr } from '@/composables/useApi';
@@ -18,14 +17,18 @@ const showModal = ref(false);
 const editingAppointment = ref(null);
 const packageSuggestion = ref<any>(null);
 const pendingAppointmentId = ref<any>(null);
+const pendingCustomerId = ref<any>(null);
 
-const form = useForm({
+const initialState = {
   customer_id: '',
   professional_id: '',
   service_id: '',
   appointment_date: selectedDate.value,
   starts_at: '09:00',
-});
+};
+const form = reactive({ ...initialState });
+const errors = ref<Record<string, string[]>>({});
+const loading = ref(false);
 
 const statusColors: Record<string, string> = {
   scheduled: 'bg-blue-600/10 text-blue-600',
@@ -155,7 +158,8 @@ function openModal(appointment = null) {
     form.starts_at = appointment.starts_at ? appointment.starts_at.substring(0, 5) : '09:00';
   } else {
     editingAppointment.value = null;
-    form.reset();
+    Object.assign(form, initialState);
+    errors.value = {};
     form.appointment_date = selectedDate.value;
     form.starts_at = '09:00';
   }
@@ -165,21 +169,25 @@ function openModal(appointment = null) {
 function closeModal() {
   showModal.value = false;
   editingAppointment.value = null;
-  form.reset();
+  Object.assign(form, initialState);
+  errors.value = {};
 }
 
 async function saveAppointment() {
+  loading.value = true;
+  errors.value = {};
   try {
     let response: any;
     if (editingAppointment.value) {
-      response = await api.put(`/appointments/${editingAppointment.value.id}`, form.data());
+      response = await api.put(`/appointments/${editingAppointment.value.id}`, { ...form });
     } else {
-      response = await api.post('/appointments', form.data());
+      response = await api.post('/appointments', { ...form });
     }
     closeModal();
 
     if (response.package_suggestion) {
       pendingAppointmentId.value = response.id;
+      pendingCustomerId.value = response.customer_id;
       packageSuggestion.value = response.package_suggestion;
     } else {
       fetchAppointments();
@@ -187,20 +195,25 @@ async function saveAppointment() {
     }
   } catch (e: any) {
     if (e.response?.data?.errors) {
-      form.setError(e.response.data.errors);
+      errors.value = e.response.data.errors;
     }
     console.error('Erro ao salvar agendamento:', e);
+  } finally {
+    loading.value = false;
   }
 }
 
 async function deleteAppointment(appointment: any) {
   if (confirm(`Tem certeza que deseja excluir o agendamento de ${appointment.customer?.name}?`)) {
+    loading.value = true;
     try {
       await api.delete(`/appointments/${appointment.id}`);
       fetchAppointments();
       fetchMonthAppointments();
-    } catch (e) {
+    } catch (e: any) {
       console.error('Erro ao excluir agendamento:', e);
+    } finally {
+      loading.value = false;
     }
   }
 }
@@ -247,15 +260,15 @@ function isToday(dateStr: string) {
 }
 
 async function confirmPackageUse() {
-  if (!packageSuggestion.value || !pendingAppointmentId.value) return;
+  if (!packageSuggestion.value || !pendingAppointmentId.value || !pendingCustomerId.value) return;
   try {
-    const customerId = editingAppointment.value?.customer_id || form.customer_id;
-    await api.post(`/customers/${customerId}/use-package`, {
+    await api.post(`/customers/${pendingCustomerId.value}/use-package`, {
       purchase_id: packageSuggestion.value.purchase_id,
       appointment_id: pendingAppointmentId.value,
     });
     packageSuggestion.value = null;
     pendingAppointmentId.value = null;
+    pendingCustomerId.value = null;
     fetchAppointments();
     fetchMonthAppointments();
   } catch (e) {
@@ -266,6 +279,7 @@ async function confirmPackageUse() {
 function declinePackageUse() {
   packageSuggestion.value = null;
   pendingAppointmentId.value = null;
+  pendingCustomerId.value = null;
   fetchAppointments();
   fetchMonthAppointments();
 }
@@ -398,7 +412,7 @@ function declinePackageUse() {
                 <button @click="openModal(appointment)" class="p-2 text-muted hover:text-teal-600 transition-colors">
                   <PhPencil class="w-4 h-4" />
                 </button>
-                <button @click="deleteAppointment(appointment)" class="p-2 text-muted hover:text-red-600 transition-colors">
+                <button @click="deleteAppointment(appointment)" :disabled="loading" class="p-2 text-muted hover:text-red-600 transition-colors disabled:opacity-50 disabled:cursor-not-allowed">
                   <PhTrash class="w-4 h-4" />
                 </button>
               </div>
@@ -479,15 +493,15 @@ function declinePackageUse() {
                 <input v-model="form.starts_at" type="time" required class="w-full px-4 py-2 bg-secondary/30 dark:bg-zinc-800 border border-border/50 rounded-xl focus:border-teal-600 focus:ring-2 focus:ring-teal-600/20 outline-none" />
               </div>
             </div>
-            <div v-if="form.errors" class="text-sm text-red-600 space-y-1">
-              <p v-for="(error, key) in form.errors" :key="key">{{ Array.isArray(error) ? error[0] : error }}</p>
+            <div v-if="Object.keys(errors).length" class="text-sm text-red-600 space-y-1">
+              <p v-for="(error, key) in errors" :key="key">{{ Array.isArray(error) ? error[0] : error }}</p>
             </div>
 
             <div class="flex justify-end gap-3 pt-4">
               <button type="button" @click="closeModal" class="px-4 py-2 text-muted hover:text-text transition-colors">
                 Cancelar
               </button>
-              <button type="submit" class="px-4 py-2 bg-teal-600 text-white rounded-xl hover:bg-teal-700 transition-colors">
+              <button type="submit" :disabled="loading" class="px-4 py-2 bg-teal-600 text-white rounded-xl hover:bg-teal-700 transition-colors">
                 {{ editingAppointment ? 'Salvar' : 'Criar' }}
               </button>
             </div>

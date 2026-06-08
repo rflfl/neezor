@@ -1,8 +1,10 @@
 <script setup lang="ts">
-import { ref } from 'vue';
+import { ref, watch } from 'vue';
 import { Head, Link, router, usePage } from '@inertiajs/vue3';
-import { PhHouse, PhCalendar, PhUsers, PhScissors, PhWallet, PhChartLine, PhGear, PhSignOut, PhList, PhX, PhBell, PhClipboardText, PhUserCircle, PhQuestion, PhArrowUp, PhArrowDown, PhMinus, PhPlus, PhCaretDown, PhPackage, PhUser } from '@phosphor-icons/vue';
+import { PhSignOut, PhList, PhX, PhBell, PhCaretDown } from '@phosphor-icons/vue';
 import AppReconsentBanner from '@/Components/AppReconsentBanner.vue';
+import CashRegisterStaleCleanupBanner from '@/Components/CashRegisterStaleCleanupBanner.vue';
+import { useNavigation, type NavGroup, type NavItem } from '@/composables/useNavigation';
 
 defineProps({
   title: String,
@@ -11,35 +13,79 @@ defineProps({
 const page = usePage<{
   auth: {
     user: {
+      id: number;
+      name: string;
+      email: string;
       needs_reconsent: boolean;
       reconsent_deadline: string | null;
+      role: 'admin' | 'attendant';
+      organization_id: number;
     } | null;
   };
 }>();
 
 const showingSidebar = ref(false);
-const cashMenuOpen = ref(false);
+const { groups } = useNavigation();
 
-const navigation = [
-  { name: 'Dashboard', href: '/dashboard', icon: PhHouse },
-  { name: 'Agenda', href: '/agenda', icon: PhCalendar },
-  { name: 'Lançamentos', href: '/lancamentos', icon: PhClipboardText },
-  { name: 'Clientes', href: '/clientes', icon: PhUsers },
-  { name: 'Profissionais', href: '/profissionais', icon: PhUserCircle },
-  { name: 'Serviços', href: '/servicos', icon: PhScissors },
-  { name: 'Pacotes', href: '/pacotes', icon: PhPackage },
-  { name: 'Relatórios', href: '/relatorios', icon: PhChartLine },
-  { name: 'Meus Dados', href: '/meus-dados', icon: PhUser },
-  { name: 'Suporte', href: '/suporte', icon: PhQuestion },
-];
+const groupKey = (label: string | null) => label ?? '__root__';
 
-const cashSubmenu = [
-  { name: 'Visão Geral', href: '/caixa', icon: PhWallet },
-  { name: 'Entradas', href: '/caixa/transacoes/entrada', icon: PhArrowUp },
-  { name: 'Saídas', href: '/caixa/transacoes/saida', icon: PhArrowDown },
-  { name: 'Sangrias', href: '/caixa/transacoes/sangria', icon: PhMinus },
-  { name: 'Suprimentos', href: '/caixa/transacoes/suprimento', icon: PhPlus },
-];
+const openGroups = ref<Record<string, boolean>>(
+  groups.reduce<Record<string, boolean>>((acc, group) => {
+    acc[groupKey(group.label)] = group.defaultOpen;
+    return acc;
+  }, {}),
+);
+
+const openSubmenus = ref<Record<string, boolean>>({});
+
+const isGroupOpen = (group: NavGroup): boolean =>
+  openGroups.value[groupKey(group.label)] ?? group.defaultOpen;
+
+const toggleGroup = (group: NavGroup) => {
+  openGroups.value[groupKey(group.label)] = !isGroupOpen(group);
+};
+
+const isSubmenuOpen = (name: string): boolean => openSubmenus.value[name] ?? false;
+
+const toggleSubmenu = (name: string) => {
+  openSubmenus.value[name] = !isSubmenuOpen(name);
+};
+
+const itemMatches = (item: NavItem, url: string): boolean => {
+  if (url.startsWith(item.href)) return true;
+  if (item.children) return item.children.some((child) => url.startsWith(child.href));
+  return false;
+};
+
+const findGroupForUrl = (url: string): NavGroup | null =>
+  groups.find((group) => group.items.some((item) => itemMatches(item, url))) ?? null;
+
+const findSubmenuForUrl = (url: string): string | null => {
+  for (const group of groups) {
+    for (const item of group.items) {
+      if (item.children?.some((child) => url.startsWith(child.href))) {
+        return item.name;
+      }
+    }
+  }
+  return null;
+};
+
+const syncActiveExpansion = () => {
+  const url = page.url;
+  const activeGroup = findGroupForUrl(url);
+  if (activeGroup?.label) {
+    openGroups.value[groupKey(activeGroup.label)] = true;
+  }
+  const activeSubmenu = findSubmenuForUrl(url);
+  if (activeSubmenu) {
+    openSubmenus.value[activeSubmenu] = true;
+  }
+};
+
+syncActiveExpansion();
+
+watch(() => page.url, syncActiveExpansion);
 
 const logout = () => {
   router.post(route('logout'));
@@ -56,6 +102,8 @@ const logout = () => {
       :reconsent_deadline="page.props.auth.user.reconsent_deadline"
     />
 
+    <CashRegisterStaleCleanupBanner v-if="page.props.auth.user?.role === 'admin'" />
+
     <!-- Mobile sidebar backdrop -->
     <div
       v-if="showingSidebar"
@@ -66,12 +114,12 @@ const logout = () => {
     <!-- Sidebar -->
     <aside
       :class="[
-        'fixed top-0 left-0 z-50 h-screen w-64 bg-white dark:bg-zinc-900 border-r border-border/50 transform transition-transform duration-300 lg:translate-x-0',
+        'fixed top-0 left-0 z-50 h-screen w-64 bg-white dark:bg-zinc-900 border-r border-border/50 transform transition-transform duration-300 lg:translate-x-0 flex flex-col',
         showingSidebar ? 'translate-x-0' : '-translate-x-full'
       ]"
     >
       <!-- Logo -->
-      <div class="h-16 flex items-center justify-center border-b border-border/50">
+      <div class="h-16 flex items-center justify-center border-b border-border/50 shrink-0">
         <Link href="/dashboard" class="flex items-center gap-3">
           <img src="/images/neezor.svg" alt="Neezor" class="h-10 w-auto" />
           <span class="text-xl font-bold tracking-tight text-text dark:text-white">Neezor</span>
@@ -85,78 +133,82 @@ const logout = () => {
       </div>
 
       <!-- Navigation -->
-      <nav class="p-4 space-y-1">
-        <Link
-          v-for="item in navigation.slice(0, 6)"
-          :key="item.name"
-          :href="item.href"
-          class="flex items-center gap-3 px-4 py-3 rounded-xl text-muted hover:text-primary hover:bg-primary/5 transition-all group"
-          active-class="bg-primary/10 text-primary"
-        >
-          <component :is="item.icon" class="w-5 h-5 group-hover:scale-110 transition-transform" />
-          <span class="font-medium">{{ item.name }}</span>
-        </Link>
-
-        <!-- Cash Register with Submenu (Desktop) -->
-        <div class="hidden lg:block">
+      <nav class="flex-1 p-4 space-y-6 overflow-y-auto">
+        <div v-for="group in groups" :key="group.label ?? 'root'">
           <button
-            @click="cashMenuOpen = !cashMenuOpen"
-            class="w-full flex items-center justify-between px-4 py-3 rounded-xl text-muted hover:text-primary hover:bg-primary/5 transition-all group"
-            :class="{ 'bg-primary/10 text-primary': $page.url.startsWith('/caixa') }"
+            v-if="group.label"
+            @click="toggleGroup(group)"
+            class="hidden lg:flex w-full items-center justify-between px-4 py-2 text-xs font-semibold uppercase tracking-wider text-muted hover:text-text dark:hover:text-white transition-colors"
           >
-            <div class="flex items-center gap-3">
-              <PhWallet class="w-5 h-5 group-hover:scale-110 transition-transform" />
-              <span class="font-medium">Caixa</span>
-            </div>
-            <PhCaretDown class="w-4 h-4 transition-transform" :class="{ 'rotate-180': cashMenuOpen }" />
+            <span>{{ group.label }}</span>
+            <PhCaretDown
+              class="w-3.5 h-3.5 transition-transform"
+              :class="{ 'rotate-180': isGroupOpen(group) }"
+            />
           </button>
 
-          <div v-if="cashMenuOpen" class="ml-4 mt-1 space-y-1">
-            <Link
-              v-for="item in cashSubmenu"
-              :key="item.name"
-              :href="item.href"
-              class="flex items-center gap-3 px-4 py-2 rounded-xl text-muted hover:text-primary hover:bg-primary/5 transition-all text-sm"
-              active-class="bg-primary/10 text-primary"
-            >
-              <component :is="item.icon" class="w-4 h-4" />
-              <span>{{ item.name }}</span>
-            </Link>
+          <div
+            v-show="!group.label || isGroupOpen(group)"
+            class="space-y-1"
+          >
+            <template v-for="item in group.items" :key="item.name">
+              <!-- Item with submenu (e.g. Caixa) -->
+              <template v-if="item.children && item.children.length">
+                <div class="hidden lg:block">
+                  <button
+                    @click="toggleSubmenu(item.name)"
+                    class="w-full flex items-center justify-between px-4 py-3 rounded-xl text-muted hover:text-primary hover:bg-primary/5 transition-all group"
+                    :class="{ 'bg-primary/10 text-primary': $page.url.startsWith(item.href) }"
+                  >
+                    <div class="flex items-center gap-3">
+                      <component :is="item.icon" class="w-5 h-5 group-hover:scale-110 transition-transform" />
+                      <span class="font-medium">{{ item.name }}</span>
+                    </div>
+                    <PhCaretDown
+                      class="w-4 h-4 transition-transform"
+                      :class="{ 'rotate-180': isSubmenuOpen(item.name) }"
+                    />
+                  </button>
+
+                  <div v-if="isSubmenuOpen(item.name)" class="ml-4 mt-1 space-y-1">
+                    <Link
+                      v-for="child in item.children"
+                      :key="child.name"
+                      :href="child.href"
+                      class="flex items-center gap-3 px-4 py-2 rounded-xl text-muted hover:text-primary hover:bg-primary/5 transition-all text-sm"
+                      active-class="bg-primary/10 text-primary"
+                    >
+                      <component :is="child.icon" class="w-4 h-4" />
+                      <span>{{ child.name }}</span>
+                    </Link>
+                  </div>
+                </div>
+
+                <!-- Mobile: single link to parent -->
+                <Link
+                  :href="item.href"
+                  class="lg:hidden flex items-center gap-3 px-4 py-3 rounded-xl text-muted hover:text-primary hover:bg-primary/5 transition-all group"
+                  active-class="bg-primary/10 text-primary"
+                >
+                  <component :is="item.icon" class="w-5 h-5 group-hover:scale-110 transition-transform" />
+                  <span class="font-medium">{{ item.name }}</span>
+                </Link>
+              </template>
+
+              <!-- Plain item -->
+              <Link
+                v-else
+                :href="item.href"
+                class="flex items-center gap-3 px-4 py-3 rounded-xl text-muted hover:text-primary hover:bg-primary/5 transition-all group"
+                active-class="bg-primary/10 text-primary"
+              >
+                <component :is="item.icon" class="w-5 h-5 group-hover:scale-110 transition-transform" />
+                <span class="font-medium">{{ item.name }}</span>
+              </Link>
+            </template>
           </div>
         </div>
-
-        <!-- Simple Caixa link for mobile -->
-        <Link
-          href="/caixa"
-          class="lg:hidden flex items-center gap-3 px-4 py-3 rounded-xl text-muted hover:text-primary hover:bg-primary/5 transition-all group"
-          active-class="bg-primary/10 text-primary"
-        >
-          <PhWallet class="w-5 h-5 group-hover:scale-110 transition-transform" />
-          <span class="font-medium">Caixa</span>
-        </Link>
-
-        <Link
-          v-for="item in navigation.slice(6)"
-          :key="item.name"
-          :href="item.href"
-          class="flex items-center gap-3 px-4 py-3 rounded-xl text-muted hover:text-primary hover:bg-primary/5 transition-all group"
-          active-class="bg-primary/10 text-primary"
-        >
-          <component :is="item.icon" class="w-5 h-5 group-hover:scale-110 transition-transform" />
-          <span class="font-medium">{{ item.name }}</span>
-        </Link>
       </nav>
-
-      <!-- Bottom section -->
-      <div class="absolute bottom-0 left-0 right-0 p-4 border-t border-border/50">
-        <Link
-          href="/settings"
-          class="flex items-center gap-3 px-4 py-3 rounded-xl text-muted hover:text-primary hover:bg-primary/5 transition-all group"
-        >
-          <PhGear class="w-5 h-5" />
-          <span class="font-medium">Configurações</span>
-        </Link>
-      </div>
     </aside>
 
     <!-- Main content -->

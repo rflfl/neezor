@@ -10,6 +10,8 @@ use App\Models\Service;
 use App\Models\ServicePackagePurchase;
 use App\Models\ServicePackageTemplate;
 use App\Models\User;
+use App\Services\CashRegisterStatus;
+use Carbon\Carbon;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -34,7 +36,7 @@ class DailyServiceEntryPackageSuggestionTest extends TestCase
             'professional_percentage' => 40,
             'salon_percentage' => 60,
         ]);
-        $this->cashRegister = CashRegister::factory()->create(['status' => 'open']);
+        $this->cashRegister = CashRegister::factory()->openToday()->create();
     }
 
     public function test_daily_entry_returns_package_suggestion_when_customer_has_active_package()
@@ -151,5 +153,73 @@ class DailyServiceEntryPackageSuggestionTest extends TestCase
 
         $this->assertContains('package_purchase_id', $fillable);
         $this->assertContains('package_session_used', $fillable);
+    }
+
+    public function test_paid_entry_blocked_when_state_closed_returns_cash_register_state_closed()
+    {
+        // No open register at all
+        $this->cashRegister->delete();
+
+        $data = [
+            'customer_id' => $this->customer->id,
+            'professional_id' => $this->professional->id,
+            'service_id' => $this->service->id,
+            'service_date' => today()->format('Y-m-d'),
+            'gross_amount' => 100,
+            'professional_percentage' => 40,
+            'payment_status' => 'paid',
+            'payment_method' => 'pix',
+        ];
+
+        $response = $this->actingAs($this->user)
+            ->postJson('/api/daily-service-entries', $data);
+
+        $response->assertStatus(422)
+            ->assertJsonPath('cash_register_state.state', 'closed');
+    }
+
+    public function test_paid_entry_blocked_when_state_stale_returns_cash_register_state_stale_with_register()
+    {
+        // Close the setUp register, create a stale one (yesterday)
+        $this->cashRegister->delete();
+        $staleRegister = CashRegister::factory()->openYesterday()->create();
+
+        $data = [
+            'customer_id' => $this->customer->id,
+            'professional_id' => $this->professional->id,
+            'service_id' => $this->service->id,
+            'service_date' => today()->format('Y-m-d'),
+            'gross_amount' => 100,
+            'professional_percentage' => 40,
+            'payment_status' => 'paid',
+            'payment_method' => 'pix',
+        ];
+
+        $response = $this->actingAs($this->user)
+            ->postJson('/api/daily-service-entries', $data);
+
+        $response->assertStatus(422)
+            ->assertJsonPath('cash_register_state.state', 'stale')
+            ->assertJsonPath('cash_register_state.register.id', $staleRegister->id);
+    }
+
+    public function test_paid_entry_succeeds_when_state_open_does_not_include_cash_register_state()
+    {
+        $data = [
+            'customer_id' => $this->customer->id,
+            'professional_id' => $this->professional->id,
+            'service_id' => $this->service->id,
+            'service_date' => today()->format('Y-m-d'),
+            'gross_amount' => 100,
+            'professional_percentage' => 40,
+            'payment_status' => 'paid',
+            'payment_method' => 'pix',
+        ];
+
+        $response = $this->actingAs($this->user)
+            ->postJson('/api/daily-service-entries', $data);
+
+        $response->assertCreated();
+        $this->assertArrayNotHasKey('cash_register_state', $response->json());
     }
 }
