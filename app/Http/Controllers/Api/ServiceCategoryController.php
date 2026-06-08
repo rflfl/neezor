@@ -12,6 +12,8 @@ class ServiceCategoryController extends Controller
 {
     public function index(Request $request)
     {
+        $this->authorize('viewAny', ServiceCategory::class);
+
         $query = ServiceCategory::query()
             ->when($request->search, fn($q) => $q->where('name', 'like', '%' . $request->search . '%'))
             ->withCount('services')

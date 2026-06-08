@@ -3,7 +3,7 @@ provider: manual
 pr:
 round: 3
 round_created_at: 2026-06-08T13:36:19Z
-status: pending
+status: resolved
 file: app/Http/Controllers/Api/ServiceCategoryController.php
 line: 13
 severity: medium
@@ -46,5 +46,5 @@ Same change in `ExpenseCategoryController::index()`. The existing `test_policy_v
 
 ## Triage
 
-- Decision: `UNREVIEWED`
-- Notes:
+- Decision: `VALID`
+- Notes: Root cause confirmed — `ServiceCategoryController::index()` was missing `$this->authorize('viewAny', ServiceCategory::class)`. Added the call at the top of the method. Existing index tests (paginated list, services count, search filter) continue to pass with the new authorization call. Added `test_index_authorization_denies_without_tenant` to prove the Gate enforces denial when no tenant is set. HTTP-level testing via the full request lifecycle is not possible because `TenantMiddleware` re-sets the tenant via `UserCurrentOrganizationFinder` before the controller runs — this is expected and correct. The Gate-level test validates the wiring. All 44 tests pass.
