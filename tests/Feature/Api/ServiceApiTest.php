@@ -401,4 +401,25 @@ class ServiceApiTest extends TestCase
         $this->assertCount(1, $first['categories']);
         $this->assertEquals('Cabelo', $first['categories'][0]['name']);
     }
+
+    // test
+    public function test_rejects_null_category_ids_on_update(): void
+    {
+        $service = Service::factory()->create([
+            'professional_percentage' => 50,
+            'salon_percentage' => 50,
+        ]);
+        $category = ServiceCategory::factory()->create();
+        $service->categories()->attach($category->id);
+
+        $response = $this->actingAs($this->user)
+            ->putJson("/api/services/{$service->id}", [
+                'category_ids' => null,
+            ]);
+
+        $response->assertUnprocessable()
+            ->assertJsonValidationErrors(['category_ids']);
+
+        $this->assertTrue($service->categories()->where('service_categories.id', $category->id)->exists(), 'Existing categories must not be detached by null');
+    }
 }

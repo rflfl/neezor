@@ -511,6 +511,25 @@ class MonthlyExpenseTest extends TestCase
     }
 
     // test
+    public function test_rejects_null_category_ids_on_update(): void
+    {
+        $expense = MonthlyExpense::factory()->create();
+        $category = ExpenseCategory::factory()->create();
+        $expense->categories()->attach($category->id);
+
+        $response = $this->actingAs($this->user)
+            ->putJson("/api/monthly-expenses/{$expense->id}", [
+                'description' => 'Updated',
+                'category_ids' => null,
+            ]);
+
+        $response->assertUnprocessable()
+            ->assertJsonValidationErrors(['category_ids']);
+
+        $this->assertTrue($expense->categories()->where('expense_categories.id', $category->id)->exists(), 'Existing categories must not be detached by null');
+    }
+
+    // test
     public function test_summary_by_category_uses_managed_category_name(): void
     {
         $agua = ExpenseCategory::factory()->create(['name' => 'Água']);

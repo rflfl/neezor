@@ -37,7 +37,7 @@ class ServiceController extends Controller
             'price' => 'required|numeric|min:0',
             'professional_percentage' => 'required|numeric|min:0|max:100',
             'salon_percentage' => 'required|numeric|min:0|max:100',
-            'category_ids' => ['nullable', 'array'],
+            'category_ids' => ['array'],
             'category_ids.*' => ['integer', 'exists:service_categories,id,organization_id,' . TenantManager::getTenantId()],
         ]);
 
@@ -55,7 +55,9 @@ class ServiceController extends Controller
 
         $service = Service::create($validated);
 
-        $service->categories()->sync($request->input('category_ids', []));
+        if ($request->has('category_ids')) {
+            $service->categories()->sync($request->input('category_ids'));
+        }
 
         return response()->json($service->load('categories'), 201);
     }
@@ -77,7 +79,7 @@ class ServiceController extends Controller
             'professional_percentage' => 'sometimes|numeric|min:0|max:100',
             'salon_percentage' => 'sometimes|numeric|min:0|max:100',
             'active' => 'sometimes|boolean',
-            'category_ids' => ['nullable', 'array'],
+            'category_ids' => ['sometimes', 'array'],
             'category_ids.*' => ['integer', 'exists:service_categories,id,organization_id,' . TenantManager::getTenantId()],
         ]);
 
@@ -97,8 +99,8 @@ class ServiceController extends Controller
 
         $service->update($validated);
 
-        if ($request->has('category_ids')) {
-            $service->categories()->sync($request->input('category_ids', []));
+        if ($request->has('category_ids') && is_array($request->input('category_ids'))) {
+            $service->categories()->sync($request->input('category_ids'));
         }
 
         return response()->json($service->load('categories'));

@@ -36,7 +36,9 @@ class MonthlyExpenseController extends Controller
 
         $expense = MonthlyExpense::create($request->validated());
 
-        $expense->categories()->sync($request->input('category_ids', []));
+        if ($request->has('category_ids')) {
+            $expense->categories()->sync($request->input('category_ids'));
+        }
 
         return response()->json($expense->load('categories'), 201);
     }
@@ -52,8 +54,8 @@ class MonthlyExpenseController extends Controller
         $this->authorize('update', $monthlyExpense);
         $monthlyExpense->update($request->validated());
 
-        if ($request->has('category_ids')) {
-            $monthlyExpense->categories()->sync($request->input('category_ids', []));
+        if ($request->has('category_ids') && is_array($request->input('category_ids'))) {
+            $monthlyExpense->categories()->sync($request->input('category_ids'));
         }
 
         return response()->json($monthlyExpense->load('categories'));
