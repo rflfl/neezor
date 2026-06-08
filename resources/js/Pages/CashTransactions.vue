@@ -167,7 +167,7 @@ const totalAmount = computed(() => {
             <p class="text-muted">Gerencie as {{ config.label.toLowerCase() }} do caixa</p>
           </div>
         </div>
-        <span v-if="state.value.state !== 'open'" class="cursor-help" :title="'Caixa fechado. Abra o caixa para registrar transações.'">
+        <span v-if="state.state !== 'open'" class="cursor-help" :title="'Caixa fechado. Abra o caixa para registrar transações.'">
           <button
             @click="openModal()"
             disabled

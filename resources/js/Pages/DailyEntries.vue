@@ -228,7 +228,7 @@ const dayTotals = computed(() => {
           <h2 class="text-2xl font-bold text-text dark:text-white">Lançamentos do Dia</h2>
           <p class="text-muted">Registre os atendimentos realizados</p>
         </div>
-        <span v-if="state.value.state !== 'open'" class="cursor-help" :title="'Caixa fechado. Abra o caixa para registrar lançamentos.'">
+        <span v-if="state.state !== 'open'" class="cursor-help" :title="'Caixa fechado. Abra o caixa para registrar lançamentos.'">
           <button
             @click="openModal()"
             disabled

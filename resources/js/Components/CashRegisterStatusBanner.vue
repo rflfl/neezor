@@ -158,8 +158,8 @@ async function confirmClose() {
     <template #content>
       <p class="mb-3 text-sm text-gray-600">
         Informe o motivo do fechamento do caixa que está em aberto desde
-        <span v-if="state.value.state === 'stale'">
-          {{ new Intl.DateTimeFormat('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric' }).format(new Date(state.value.register.open_date)) }}
+        <span v-if="state.state === 'stale'">
+          {{ new Intl.DateTimeFormat('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric' }).format(new Date(state.register.open_date)) }}
         </span>.
       </p>
       <textarea

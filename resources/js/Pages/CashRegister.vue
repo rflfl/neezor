@@ -152,7 +152,7 @@ const transactionTypeLabels: Record<string, { label: string; color: string; icon
           <p class="text-muted">Gerencie o caixa do dia</p>
         </div>
         <div class="flex gap-2">
-          <span v-if="state.value.state !== 'open'" class="cursor-help" :title="state.value.state === 'closed' ? 'Abra o caixa antes de poder fechá-lo.' : 'Feche o caixa em aberto antes de abrir um novo.'">
+          <span v-if="state.state !== 'open'" class="cursor-help" :title="state.state === 'closed' ? 'Abra o caixa antes de poder fechá-lo.' : 'Feche o caixa em aberto antes de abrir um novo.'">
             <button
               disabled
               class="inline-flex items-center gap-2 px-4 py-2 bg-red-600 text-white rounded-xl opacity-50 cursor-not-allowed"
