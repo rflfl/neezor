@@ -626,4 +626,91 @@ class TenantManagementTest extends TestCase
 
         $response->assertOk();
     }
+
+    // --- Domain exceptions from billing provider return 422 ---
+
+    public function test_suspend_returns_422_when_no_active_subscription()
+    {
+        $this->actingAs($this->superAdmin)
+            ->postJson("/api/admin/tenants/{$this->org->id}/suspend", ['reason' => 'valid reason here'])
+            ->assertStatus(422)
+            ->assertJson(['message' => 'No active subscription found.']);
+    }
+
+    public function test_reactivate_returns_422_when_no_active_subscription()
+    {
+        $this->actingAs($this->superAdmin)
+            ->postJson("/api/admin/tenants/{$this->org->id}/reactivate", ['reason' => 'valid reason here'])
+            ->assertStatus(422)
+            ->assertJson(['message' => 'No active subscription found.']);
+    }
+
+    public function test_change_plan_returns_422_when_no_active_subscription()
+    {
+        $plan = Plan::factory()->create();
+
+        $this->actingAs($this->superAdmin)
+            ->postJson("/api/admin/tenants/{$this->org->id}/change-plan", [
+                'plan_id' => $plan->id,
+                'reason' => 'valid reason here',
+            ])
+            ->assertStatus(422)
+            ->assertJson(['message' => 'No active subscription found.']);
+    }
+
+    public function test_change_status_returns_422_when_no_active_subscription()
+    {
+        $this->actingAs($this->superAdmin)
+            ->postJson("/api/admin/tenants/{$this->org->id}/change-status", [
+                'status' => 'active',
+                'reason' => 'valid reason here',
+            ])
+            ->assertStatus(422)
+            ->assertJson(['message' => 'No active subscription found.']);
+    }
+
+    public function test_extend_trial_returns_422_when_no_active_subscription()
+    {
+        $this->actingAs($this->superAdmin)
+            ->postJson("/api/admin/tenants/{$this->org->id}/extend-trial", [
+                'days' => 30,
+                'reason' => 'valid reason here',
+            ])
+            ->assertStatus(422)
+            ->assertJson(['message' => 'No active subscription found.']);
+    }
+
+    public function test_plan_archived_exception_from_billing_returns_422()
+    {
+        Subscription::factory()->create([
+            'organization_id' => $this->org->id,
+            'plan_id' => Plan::factory()->create()->id,
+        ]);
+        $plan = Plan::factory()->create();
+
+        $mock = $this->createMock(BillingProvider::class);
+        $mock->method('changePlan')
+            ->willThrowException(new \App\Exceptions\Billing\PlanArchivedException('Custom archived message.'));
+        $mock->method('driver')->willReturn('manual');
+        $this->app->instance(BillingProvider::class, $mock);
+
+        $this->actingAs($this->superAdmin)
+            ->postJson("/api/admin/tenants/{$this->org->id}/change-plan", [
+                'plan_id' => $plan->id,
+                'reason' => 'valid reason here',
+            ])
+            ->assertStatus(422)
+            ->assertJson(['message' => 'Custom archived message.']);
+    }
+
+    public function test_domain_exception_does_not_write_audit_log()
+    {
+        $this->actingAs($this->superAdmin)
+            ->postJson("/api/admin/tenants/{$this->org->id}/suspend", ['reason' => 'valid reason here'])
+            ->assertStatus(422);
+
+        $this->assertDatabaseMissing('audit_logs', [
+            'action' => 'tenant.suspend',
+        ]);
+    }
 }
