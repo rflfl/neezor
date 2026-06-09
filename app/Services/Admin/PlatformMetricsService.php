@@ -13,6 +13,14 @@ class PlatformMetricsService
     {
         $rangeKey = $this->normalizeRange($range);
 
+        if (!in_array($range, ['7d', '30d', '90d'], true)) {
+            $customKeys = Cache::get('admin.metrics.custom_keys', []);
+            if (!in_array($rangeKey, $customKeys, true)) {
+                $customKeys[] = $rangeKey;
+                Cache::forever('admin.metrics.custom_keys', $customKeys);
+            }
+        }
+
         return Cache::remember('admin.metrics.'.$rangeKey, 60, function () use ($range) {
             $startDate = $this->parseRange($range);
 
@@ -28,7 +36,12 @@ class PlatformMetricsService
 
     public function invalidate(): void
     {
-        foreach (['7d', '30d', '90d'] as $key) {
+        $knownKeys = ['7d', '30d', '90d'];
+
+        $customKeys = Cache::get('admin.metrics.custom_keys', []);
+        Cache::forget('admin.metrics.custom_keys');
+
+        foreach (array_merge($knownKeys, $customKeys) as $key) {
             Cache::forget('admin.metrics.'.$key);
         }
     }
