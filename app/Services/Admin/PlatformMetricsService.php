@@ -1,0 +1,214 @@
+<?php
+
+namespace App\Services\Admin;
+
+use App\Models\Organization;
+use Carbon\Carbon;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
+
+class PlatformMetricsService
+{
+    public function snapshot(string $range): array
+    {
+        $rangeKey = $this->normalizeRange($range);
+
+        return Cache::remember('admin.metrics.'.$rangeKey, 60, function () use ($range) {
+            $startDate = $this->parseRange($range);
+
+            return [
+                'kpis' => $this->computeKpis($startDate),
+                'mrr' => $this->computeMrr(),
+                'acquisition_chart' => $this->computeAcquisitionChart($startDate),
+                'per_tenant' => $this->computePerTenantHealth($startDate),
+                'least_active' => $this->computeLeastActiveTenants(),
+            ];
+        });
+    }
+
+    public function invalidate(): void
+    {
+        foreach (['7d', '30d', '90d'] as $key) {
+            Cache::forget('admin.metrics.'.$key);
+        }
+    }
+
+    private function normalizeRange(string $range): string
+    {
+        if (in_array($range, ['7d', '30d', '90d'], true)) {
+            return $range;
+        }
+
+        return str_replace(',', '_', $range);
+    }
+
+    private function parseRange(string $range): Carbon
+    {
+        return match ($range) {
+            '7d' => now()->subDays(7),
+            '90d' => now()->subDays(90),
+            default => now()->subDays(30),
+        };
+    }
+
+    private function computeKpis(Carbon $startDate): array
+    {
+        $totalActive = Organization::where('status', 'active')->count();
+        $totalTrial = Organization::where('status', 'trial')->count();
+        $totalSuspended = Organization::where('status', 'suspended')->count();
+        $totalTenants = Organization::count();
+
+        $newSignups = Organization::where('created_at', '>=', $startDate)->count();
+
+        $totalNonSuspended = Organization::whereIn('status', ['active', 'trial'])->count();
+        $conversionRate = $totalNonSuspended > 0
+            ? round(($totalActive / $totalNonSuspended) * 100, 1)
+            : 0.0;
+
+        $churned = Organization::where('status', 'suspended')
+            ->where('updated_at', '>=', $startDate)
+            ->count();
+
+        return [
+            'total_tenants' => $totalTenants,
+            'total_active_tenants' => $totalActive,
+            'total_trial_tenants' => $totalTrial,
+            'total_suspended_tenants' => $totalSuspended,
+            'new_signups' => $newSignups,
+            'trial_to_paid_conversion_rate' => $conversionRate,
+            'churned_tenants' => $churned,
+        ];
+    }
+
+    private function computeMrr(): array
+    {
+        $byPlan = DB::table('subscriptions')
+            ->join('plans', 'subscriptions.plan_id', '=', 'plans.id')
+            ->whereIn('subscriptions.status', ['trialing', 'active'])
+            ->selectRaw('plans.name, plans.slug, COUNT(*) as count, SUM(plans.price_cents) as total_cents')
+            ->groupBy('plans.name', 'plans.slug')
+            ->orderBy('total_cents', 'desc')
+            ->get()
+            ->toArray();
+
+        $totalCents = array_sum(array_column($byPlan, 'total_cents'));
+
+        $recentChanges = DB::table('audit_logs')
+            ->where('action', 'tenant.change_plan')
+            ->where('created_at', '>=', now()->subDays(30))
+            ->count();
+
+        return [
+            'total_mrr_cents' => (int) $totalCents,
+            'total_mrr' => round($totalCents / 100, 2),
+            'by_plan' => $byPlan,
+            'plan_changes_last_30d' => $recentChanges,
+        ];
+    }
+
+    private function computeAcquisitionChart(Carbon $startDate): array
+    {
+        $rows = Organization::where('created_at', '>=', $startDate)
+            ->selectRaw('DATE(created_at) as date, COUNT(*) as count')
+            ->groupByRaw('DATE(created_at)')
+            ->orderBy('date')
+            ->get();
+
+        $labels = [];
+        $values = [];
+
+        $current = $startDate->copy();
+        $end = now()->endOfDay();
+
+        $dataMap = $rows->keyBy('date');
+
+        while ($current->lte($end)) {
+            $dateStr = $current->format('Y-m-d');
+            $labels[] = $dateStr;
+            $values[] = (int) ($dataMap->get($dateStr)?->count ?? 0);
+            $current->addDay();
+        }
+
+        return [
+            'labels' => $labels,
+            'values' => $values,
+        ];
+    }
+
+    private function computePerTenantHealth(Carbon $startDate): array
+    {
+        $startDateStr = $startDate->format('Y-m-d');
+
+        $tenants = Organization::select('organizations.*')
+            ->withCount('customers')
+            ->selectSub(
+                DB::table('daily_service_entries')
+                    ->whereColumn('daily_service_entries.organization_id', 'organizations.id')
+                    ->where('service_date', '>=', $startDateStr)
+                    ->selectRaw('COUNT(*)'),
+                'services_performed'
+            )
+            ->selectSub(
+                DB::table('cash_transactions')
+                    ->whereColumn('cash_transactions.organization_id', 'organizations.id')
+                    ->where('created_at', '>=', $startDate)
+                    ->selectRaw('COUNT(*)'),
+                'transactions_logged'
+            )
+            ->selectSub(
+                DB::table('users')
+                    ->join('organization_user', 'users.id', '=', 'organization_user.user_id')
+                    ->whereColumn('organization_user.organization_id', 'organizations.id')
+                    ->selectRaw('MAX(users.created_at)'),
+                'latest_user_created_at'
+            )
+            ->selectSub(
+                DB::table('daily_service_entries')
+                    ->whereColumn('daily_service_entries.organization_id', 'organizations.id')
+                    ->selectRaw('MAX(created_at)'),
+                'last_activity'
+            )
+            ->get();
+
+        return $tenants->map(function ($tenant) {
+            return [
+                'id' => $tenant->id,
+                'name' => $tenant->name,
+                'slug' => $tenant->slug,
+                'plan' => $tenant->plan,
+                'status' => $tenant->status,
+                'customers_count' => (int) $tenant->customers_count,
+                'services_performed' => (int) ($tenant->services_performed ?? 0),
+                'transactions_logged' => (int) ($tenant->transactions_logged ?? 0),
+                'latest_user_created_at' => $tenant->latest_user_created_at,
+                'last_activity' => $tenant->last_activity,
+            ];
+        })->toArray();
+    }
+
+    private function computeLeastActiveTenants(): array
+    {
+        $tenants = Organization::where('status', '!=', 'suspended')
+            ->select('organizations.*')
+            ->selectSub(
+                DB::table('daily_service_entries')
+                    ->whereColumn('daily_service_entries.organization_id', 'organizations.id')
+                    ->selectRaw('MAX(created_at)'),
+                'last_activity'
+            )
+            ->orderBy('last_activity', 'asc')
+            ->limit(10)
+            ->get();
+
+        return $tenants->map(function ($tenant) {
+            return [
+                'id' => $tenant->id,
+                'name' => $tenant->name,
+                'slug' => $tenant->slug,
+                'plan' => $tenant->plan,
+                'status' => $tenant->status,
+                'last_activity' => $tenant->last_activity,
+            ];
+        })->toArray();
+    }
+}
