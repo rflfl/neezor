@@ -1,9 +1,8 @@
 <script setup lang="ts">
-import { ref, computed, onMounted, nextTick } from 'vue';
+import { ref, computed, onMounted, onBeforeUnmount, nextTick } from 'vue';
 import { Link, usePage } from '@inertiajs/vue3';
 import { PhChartLine, PhBuildings, PhUsers, PhTrendUp, PhTrendDown, PhWallet, PhClock, PhWarning, PhCurrencyDollar, PhRocket, PhMapPin, PhShieldCheck } from '@phosphor-icons/vue';
 import AdminLayout from '@/Layouts/AdminLayout.vue';
-import { useApi } from '@/composables/useApi';
 
 interface KpiData {
   total_tenants: number;
@@ -122,22 +121,20 @@ function statusColor(status: string): string {
   }
 }
 
-const api = useApi();
-const jsonData = ref<DashboardData | null>(null);
-const loading = ref(false);
-const jsonError = ref<string | null>(null);
+// Keep references to the live ApexCharts instances so we can destroy
+// them before re-rendering. Without this, every renderCharts() call
+// leaks a new chart (and its ResizeObserver / rAF / listeners).
+let mrrChart: any = null;
+let acqChart: any = null;
 
-async function fetchJsonMetrics(range: string = '30d') {
-  loading.value = true;
-  jsonError.value = null;
-  try {
-    jsonData.value = await api.get(`/api/admin/metrics?range=${range}`);
-    await nextTick();
-    renderCharts();
-  } catch (e: any) {
-    jsonError.value = e?.response?.data?.message || 'Failed to load metrics';
-  } finally {
-    loading.value = false;
+function destroyCharts() {
+  if (mrrChart) {
+    try { mrrChart.destroy(); } catch (_) { /* noop */ }
+    mrrChart = null;
+  }
+  if (acqChart) {
+    try { acqChart.destroy(); } catch (_) { /* noop */ }
+    acqChart = null;
   }
 }
 
@@ -147,19 +144,28 @@ onMounted(() => {
   }
 });
 
+onBeforeUnmount(() => {
+  destroyCharts();
+});
+
 function renderCharts() {
   const ApexCharts = (window as any).ApexCharts;
   if (!ApexCharts) return;
 
-  const chartData = jsonData.value || {
+  const chartData = {
     mrr: mrr.value,
     acquisition_chart: acquisitionChart.value,
   };
 
+  // Destroy any prior instances before re-rendering, otherwise the old
+  // chart's internal observers and event listeners stay attached to
+  // the same DOM nodes and leak.
+  destroyCharts();
+
   const mrrChartEl = document.getElementById('mrr-chart');
   if (mrrChartEl) {
     const byPlan = chartData.mrr?.by_plan || [];
-    new ApexCharts(mrrChartEl, {
+    mrrChart = new ApexCharts(mrrChartEl, {
       chart: { type: 'donut', height: 300, fontFamily: 'Inter, sans-serif' },
       series: byPlan.length ? byPlan.map((p: MrrByPlan) => p.total_cents) : [1],
       labels: byPlan.length ? byPlan.map((p: MrrByPlan) => `${p.name} (${p.count})`) : ['No data'],
@@ -168,13 +174,14 @@ function renderCharts() {
       plotOptions: { pie: { donut: { size: '70%', labels: { show: true, total: { show: true, label: 'Total MRR', formatter: () => formatCurrency(chartData.mrr?.total_mrr_cents || 0) } } } } },
       dataLabels: { enabled: false },
       stroke: { width: 0 },
-    }).render();
+    });
+    mrrChart.render();
   }
 
   const acqChartEl = document.getElementById('acquisition-chart');
   if (acqChartEl) {
     const acq = chartData.acquisition_chart || { labels: [], values: [] };
-    new ApexCharts(acqChartEl, {
+    acqChart = new ApexCharts(acqChartEl, {
       chart: { type: 'area', height: 280, toolbar: { show: false }, fontFamily: 'Inter, sans-serif', background: 'transparent' },
       series: [{ name: 'Signups', data: acq.values }],
       colors: ['#0d9488'],
@@ -184,7 +191,8 @@ function renderCharts() {
       xaxis: { categories: acq.labels, labels: { style: { colors: '#7A7974' }, rotate: -45 } },
       yaxis: { labels: { style: { colors: '#7A7974' } } },
       grid: { borderColor: '#D4D1CA', strokeDashArray: 4 },
-    }).render();
+    });
+    acqChart.render();
   }
 }
 </script>
@@ -197,14 +205,6 @@ function renderCharts() {
           <h2 class="text-2xl font-bold text-text dark:text-white">Platform Dashboard</h2>
           <p class="text-muted">Cross-tenant business health overview</p>
         </div>
-      </div>
-
-      <div v-if="loading" class="flex items-center justify-center py-20">
-        <div class="w-8 h-8 border-4 border-teal-600 border-t-transparent rounded-full animate-spin"></div>
-      </div>
-
-      <div v-if="jsonError" class="bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-2xl p-4 text-red-800 dark:text-red-200 text-sm">
-        {{ jsonError }}
       </div>
 
       <template v-if="kpis">
@@ -451,7 +451,7 @@ function renderCharts() {
         </div>
       </template>
 
-      <div v-else-if="!loading" class="text-center py-20 text-muted">
+      <div v-else class="text-center py-20 text-muted">
         <PhChartLine class="w-12 h-12 mx-auto mb-4 opacity-50" />
         <p>No dashboard data available. Add some tenants and activity to see metrics.</p>
       </div>

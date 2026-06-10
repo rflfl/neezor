@@ -6,7 +6,6 @@ use App\Models\ExpenseCategory;
 use App\Models\MonthlyExpense;
 use App\Models\Organization;
 use App\Models\User;
-use App\Services\TenantManager;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -174,7 +173,7 @@ class MonthlyExpenseTest extends TestCase
         $luzExpense->categories()->attach($luz->id);
 
         $response = $this->actingAs($this->user)
-            ->getJson('/api/monthly-expenses?category_ids[]=' . $aluguel->id);
+            ->getJson('/api/monthly-expenses?category_ids[]='.$aluguel->id);
 
         $response->assertOk();
         $this->assertCount(1, $response->json('data'));
@@ -350,7 +349,7 @@ class MonthlyExpenseTest extends TestCase
         $expense3->categories()->attach([$cat1->id, $cat2->id]);
 
         $response = $this->actingAs($this->user)
-            ->getJson('/api/monthly-expenses?category_ids[]=' . $cat1->id);
+            ->getJson('/api/monthly-expenses?category_ids[]='.$cat1->id);
 
         $response->assertOk();
         $data = $response->json('data');
@@ -592,12 +591,12 @@ class MonthlyExpenseTest extends TestCase
         $myExpense->categories()->attach($myCategory->id);
 
         $otherOrg = Organization::factory()->create();
-        $otherCategory = new \App\Models\ExpenseCategory;
+        $otherCategory = new ExpenseCategory;
         $otherCategory->organization_id = $otherOrg->id;
         $otherCategory->name = 'Theirs';
         $otherCategory->save();
 
-        $otherExpense = new \App\Models\MonthlyExpense;
+        $otherExpense = new MonthlyExpense;
         $otherExpense->organization_id = $otherOrg->id;
         $otherExpense->expense_date = '2026-04-15';
         $otherExpense->description = 'Other org expense';

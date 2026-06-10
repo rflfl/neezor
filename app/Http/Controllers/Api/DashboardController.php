@@ -4,12 +4,12 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\CashRegister;
-use App\Models\DailyServiceEntry;
 use App\Models\Customer;
-use App\Models\Service;
+use App\Models\DailyServiceEntry;
 use App\Models\Professional;
-use Illuminate\Http\Request;
+use App\Models\Service;
 use Carbon\Carbon;
+use Illuminate\Http\Request;
 
 class DashboardController extends Controller
 {
@@ -49,6 +49,7 @@ class DashboardController extends Controller
             ->get()
             ->map(function ($entry) {
                 $service = Service::find($entry->service_id);
+
                 return [
                     'name' => $service ? $service->name : 'Serviço',
                     'count' => $entry->count,
@@ -64,6 +65,7 @@ class DashboardController extends Controller
             ->get()
             ->map(function ($entry) {
                 $professional = Professional::find($entry->professional_id);
+
                 return [
                     'name' => $professional ? $professional->name : 'Profissional',
                     'commission' => $entry->commission,

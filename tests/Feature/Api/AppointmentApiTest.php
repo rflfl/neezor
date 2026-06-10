@@ -4,7 +4,6 @@ namespace Tests\Feature\Api;
 
 use App\Models\Appointment;
 use App\Models\Customer;
-use App\Models\Organization;
 use App\Models\Professional;
 use App\Models\Service;
 use App\Models\User;
@@ -16,8 +15,11 @@ class AppointmentApiTest extends TestCase
     use RefreshDatabase;
 
     protected User $user;
+
     protected Customer $customer;
+
     protected Professional $professional;
+
     protected Service $service;
 
     protected function setUp(): void

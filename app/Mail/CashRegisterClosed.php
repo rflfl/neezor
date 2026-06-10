@@ -21,7 +21,7 @@ class CashRegisterClosed extends Mailable implements ShouldQueue
     public function envelope(): Envelope
     {
         return new Envelope(
-            subject: 'Caixa Fechado - ' . config('app.name'),
+            subject: 'Caixa Fechado - '.config('app.name'),
         );
     }
 

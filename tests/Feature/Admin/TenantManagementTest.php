@@ -713,4 +713,76 @@ class TenantManagementTest extends TestCase
             'action' => 'tenant.suspend',
         ]);
     }
+
+    public function test_suspend_audit_log_records_pre_mutation_status()
+    {
+        Subscription::factory()->create([
+            'organization_id' => $this->org->id,
+            'plan_id' => Plan::factory()->create()->id,
+        ]);
+        $this->assertSame('active', $this->org->status);
+
+        $this->actingAs($this->superAdmin)
+            ->postJson("/api/admin/tenants/{$this->org->id}/suspend", ['reason' => 'testing previous_status capture'])
+            ->assertOk();
+
+        $log = AuditLog::where('action', 'tenant.suspend')
+            ->where('target_id', $this->org->id)
+            ->first();
+
+        $this->assertNotNull($log);
+        $this->assertSame('active', $log->metadata['previous_status']);
+    }
+
+    public function test_reactivate_audit_log_records_pre_mutation_status()
+    {
+        Subscription::factory()->canceled()->create([
+            'organization_id' => $this->org->id,
+            'plan_id' => Plan::factory()->create()->id,
+        ]);
+        $this->org->update(['status' => 'suspended']);
+        $this->assertSame('suspended', $this->org->fresh()->status);
+
+        $this->actingAs($this->superAdmin)
+            ->postJson("/api/admin/tenants/{$this->org->id}/reactivate", ['reason' => 'testing previous_status capture'])
+            ->assertOk();
+
+        $log = AuditLog::where('action', 'tenant.reactivate')
+            ->where('target_id', $this->org->id)
+            ->first();
+
+        $this->assertNotNull($log);
+        $this->assertSame('suspended', $log->metadata['previous_status']);
+    }
+
+    public function test_extend_trial_audit_log_records_pre_mutation_trial_ends_at()
+    {
+        $originalTrialEnd = Carbon::now()->addDays(3);
+
+        Subscription::factory()->trialing()->create([
+            'organization_id' => $this->org->id,
+            'plan_id' => Plan::factory()->create()->id,
+            'trial_ends_at' => $originalTrialEnd,
+            'current_period_end' => $originalTrialEnd,
+        ]);
+
+        $this->actingAs($this->superAdmin)
+            ->postJson("/api/admin/tenants/{$this->org->id}/extend-trial", [
+                'days' => 30,
+                'reason' => 'testing previous_trial_ends_at capture',
+            ])
+            ->assertOk();
+
+        $log = AuditLog::where('action', 'tenant.extend_trial')
+            ->where('target_id', $this->org->id)
+            ->first();
+
+        $this->assertNotNull($log);
+        $this->assertNotNull($log->metadata['previous_trial_ends_at']);
+        $this->assertNotNull($log->metadata['new_trial_ends_at']);
+        $this->assertNotSame(
+            $log->metadata['previous_trial_ends_at'],
+            $log->metadata['new_trial_ends_at']
+        );
+    }
 }

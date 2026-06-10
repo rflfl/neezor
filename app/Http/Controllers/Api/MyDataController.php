@@ -2,10 +2,9 @@
 
 namespace App\Http\Controllers\Api;
 
-use App\Models\User;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Auth;
+use Illuminate\Http\Response;
 
 class MyDataController
 {
@@ -40,7 +39,7 @@ class MyDataController
             'name' => ['required', 'string', 'max:255'],
             'phone' => ['nullable', 'string', 'max:20'],
             'document' => ['nullable', 'string', 'max:20'],
-            'email' => ['sometimes', 'email', 'max:255', 'unique:users,email,' . $request->user()->id],
+            'email' => ['sometimes', 'email', 'max:255', 'unique:users,email,'.$request->user()->id],
         ]);
 
         $user = $request->user();
@@ -58,7 +57,7 @@ class MyDataController
         ]);
     }
 
-    public function export(Request $request): \Illuminate\Http\Response
+    public function export(Request $request): Response
     {
         $format = $request->query('format', 'json');
         $user = $request->user();

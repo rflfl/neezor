@@ -4,7 +4,9 @@ namespace App\Actions\Fortify;
 
 use App\Models\ExpenseCategory;
 use App\Models\Organization;
+use App\Models\Plan;
 use App\Models\User;
+use App\Services\Billing\BillingProvider;
 use App\Services\LegalService;
 use App\Services\TenantManager;
 use Illuminate\Support\Facades\DB;
@@ -21,6 +23,7 @@ class CreateNewUser implements CreatesNewUsers
 
     public function __construct(
         protected LegalService $legalService,
+        protected BillingProvider $billing,
     ) {}
 
     /**
@@ -55,8 +58,11 @@ class CreateNewUser implements CreatesNewUsers
                 'name' => $input['salon_name'],
                 'slug' => $this->generateUniqueSlug($input['salon_name']),
                 'status' => 'active',
-                'plan' => 'trial',
             ]);
+
+            $plan = Plan::where('slug', 'basic')->firstOrFail();
+            $trialEndsAt = now()->addDays(14);
+            $this->billing->startTrial($organization, $plan, $trialEndsAt);
 
             $user->organizations()->attach($organization, ['role' => 'admin']);
             $user->update(['current_organization_id' => $organization->id]);

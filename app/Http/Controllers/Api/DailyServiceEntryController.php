@@ -5,13 +5,12 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\CashRegister;
 use App\Models\DailyServiceEntry;
-use App\Models\Service;
 use App\Services\CashRegisterStatus;
 use App\Services\PackageService;
 use App\Services\TenantManager;
+use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
-use Carbon\Carbon;
 
 class DailyServiceEntryController extends Controller
 {
@@ -110,6 +109,7 @@ class DailyServiceEntryController extends Controller
     public function show(DailyServiceEntry $dailyServiceEntry)
     {
         $this->authorize('view', $dailyServiceEntry);
+
         return $dailyServiceEntry->load(['customer', 'professional', 'service', 'cashRegister']);
     }
 
@@ -136,7 +136,7 @@ class DailyServiceEntryController extends Controller
             $validated['salon_amount'] = $grossAmount - $validated['professional_amount'];
         }
 
-        if (!$wasPaid && $willBePaid) {
+        if (! $wasPaid && $willBePaid) {
             $status = CashRegisterStatus::current();
 
             if ($status['state'] !== CashRegisterStatus::STATE_OPEN) {

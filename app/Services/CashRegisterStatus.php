@@ -3,13 +3,15 @@
 namespace App\Services;
 
 use App\Models\CashRegister;
-use App\Services\TenantManager;
 use Carbon\Carbon;
+use Illuminate\Database\Eloquent\Collection;
 
 class CashRegisterStatus
 {
     public const STATE_OPEN = 'open';
+
     public const STATE_CLOSED = 'closed';
+
     public const STATE_STALE = 'stale';
 
     public const BUSINESS_DAY_BOUNDARY_HOUR = 3;
@@ -18,7 +20,7 @@ class CashRegisterStatus
     {
         $tenant = TenantManager::getCurrentTenant();
 
-        if (!$tenant) {
+        if (! $tenant) {
             return ['state' => self::STATE_CLOSED];
         }
 
@@ -47,12 +49,12 @@ class CashRegisterStatus
         return ['state' => self::STATE_CLOSED];
     }
 
-    public static function stale(): \Illuminate\Database\Eloquent\Collection
+    public static function stale(): Collection
     {
         $tenant = TenantManager::getCurrentTenant();
 
-        if (!$tenant) {
-            return new \Illuminate\Database\Eloquent\Collection();
+        if (! $tenant) {
+            return new Collection;
         }
 
         $today = self::currentBusinessDay();

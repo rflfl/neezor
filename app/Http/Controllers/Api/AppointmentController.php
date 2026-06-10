@@ -8,8 +8,8 @@ use App\Http\Controllers\Controller;
 use App\Models\Appointment;
 use App\Models\Service;
 use App\Services\PackageService;
-use Illuminate\Http\Request;
 use Carbon\Carbon;
+use Illuminate\Http\Request;
 
 class AppointmentController extends Controller
 {
@@ -25,7 +25,7 @@ class AppointmentController extends Controller
 
         if ($request->date_from && $request->date_to) {
             $query->whereDate('appointment_date', '>=', $request->date_from)
-                  ->whereDate('appointment_date', '<=', $request->date_to);
+                ->whereDate('appointment_date', '<=', $request->date_to);
         }
 
         if ($request->professional_id) {
@@ -52,7 +52,7 @@ class AppointmentController extends Controller
         ]);
 
         $service = Service::findOrFail($validated['service_id']);
-        
+
         $startsAt = Carbon::createFromFormat('H:i', $validated['starts_at']);
         $endsAt = $startsAt->copy()->addMinutes($service->duration_minutes);
 
@@ -91,6 +91,7 @@ class AppointmentController extends Controller
     public function show(Appointment $appointment)
     {
         $this->authorize('view', $appointment);
+
         return $appointment->load(['customer', 'professional', 'service']);
     }
 
@@ -130,6 +131,7 @@ class AppointmentController extends Controller
     {
         $this->authorize('delete', $appointment);
         $appointment->delete();
+
         return response()->json(null, 204);
     }
 }

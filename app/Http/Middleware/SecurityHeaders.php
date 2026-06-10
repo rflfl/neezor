@@ -19,14 +19,14 @@ class SecurityHeaders
         $response->headers->set('Strict-Transport-Security', 'max-age=63072000; includeSubDomains');
 
         $csp = "default-src 'self'; "
-             . "script-src 'self' 'unsafe-inline' https://static.cloudflareinsights.com; "
-             . "style-src 'self' 'unsafe-inline' https://fonts.bunny.net; "
-             . "font-src 'self' https://fonts.bunny.net; "
-             . "img-src 'self' data: https:; "
-             . "connect-src 'self' https://static.cloudflareinsights.com; "
-             . "frame-ancestors 'none'; "
-             . "base-uri 'self'; "
-             . "form-action 'self'";
+             ."script-src 'self' 'unsafe-inline' https://static.cloudflareinsights.com; "
+             ."style-src 'self' 'unsafe-inline' https://fonts.bunny.net; "
+             ."font-src 'self' https://fonts.bunny.net; "
+             ."img-src 'self' data: https:; "
+             ."connect-src 'self' https://static.cloudflareinsights.com; "
+             ."frame-ancestors 'none'; "
+             ."base-uri 'self'; "
+             ."form-action 'self'";
 
         $response->headers->set('Content-Security-Policy', $csp);
 

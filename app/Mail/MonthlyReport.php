@@ -25,7 +25,7 @@ class MonthlyReport extends Mailable implements ShouldQueue
     public function envelope(): Envelope
     {
         return new Envelope(
-            subject: 'Relatório Mensal - ' . $this->monthName() . '/' . $this->year . ' - ' . config('app.name'),
+            subject: 'Relatório Mensal - '.$this->monthName().'/'.$this->year.' - '.config('app.name'),
         );
     }
 

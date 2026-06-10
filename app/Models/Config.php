@@ -2,8 +2,8 @@
 
 namespace App\Models;
 
-use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
 
 class Config extends Model
 {
@@ -16,6 +16,7 @@ class Config extends Model
     public static function get(string $key): ?string
     {
         $record = static::where('key', $key)->first();
+
         return $record?->value;
     }
 

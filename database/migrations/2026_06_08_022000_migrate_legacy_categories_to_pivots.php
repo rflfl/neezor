@@ -54,7 +54,7 @@ return new class extends Migration
                                 ->where('service_id', $service->id)
                                 ->exists();
 
-                            if (!$linkExists) {
+                            if (! $linkExists) {
                                 DB::table('service_category_service')->insert([
                                     'service_category_id' => $category->id,
                                     'service_id' => $service->id,
@@ -114,7 +114,7 @@ return new class extends Migration
                                 ->where('monthly_expense_id', $monthlyExpense->id)
                                 ->exists();
 
-                            if (!$linkExists) {
+                            if (! $linkExists) {
                                 DB::table('expense_category_monthly_expense')->insert([
                                     'expense_category_id' => $match->id,
                                     'monthly_expense_id' => $monthlyExpense->id,

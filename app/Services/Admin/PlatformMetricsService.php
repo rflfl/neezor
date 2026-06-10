@@ -9,16 +9,29 @@ use Illuminate\Support\Facades\DB;
 
 class PlatformMetricsService
 {
+    private const CUSTOM_KEYS_CACHE = 'admin.metrics.custom_keys';
+
+    /**
+     * Cap on the number of distinct custom range keys retained. The list
+     * is a sliding window — older entries age out automatically as new
+     * ones are appended. Combined with the TTL on the cache entry,
+     * this bounds both the in-memory size and the staleness window.
+     */
+    private const CUSTOM_KEYS_MAX = 100;
+
+    /**
+     * TTL on the custom-keys list. A value of one hour matches the
+     * per-range cache TTL and keeps the list from growing unbounded
+     * under hostile free-form `range` query parameters.
+     */
+    private const CUSTOM_KEYS_TTL_SECONDS = 3600;
+
     public function snapshot(string $range): array
     {
         $rangeKey = $this->normalizeRange($range);
 
         if (!in_array($range, ['7d', '30d', '90d'], true)) {
-            $customKeys = Cache::get('admin.metrics.custom_keys', []);
-            if (!in_array($rangeKey, $customKeys, true)) {
-                $customKeys[] = $rangeKey;
-                Cache::forever('admin.metrics.custom_keys', $customKeys);
-            }
+            $this->rememberCustomKey($rangeKey);
         }
 
         return Cache::remember('admin.metrics.'.$rangeKey, 60, function () use ($range) {
@@ -38,12 +51,51 @@ class PlatformMetricsService
     {
         $knownKeys = ['7d', '30d', '90d'];
 
-        $customKeys = Cache::get('admin.metrics.custom_keys', []);
-        Cache::forget('admin.metrics.custom_keys');
+        // Read+clear the custom keys list under a short-lived lock so
+        // a concurrent snapshot() cannot append to a list we are about
+        // to drop (Issue 005: race on admin.metrics.custom_keys).
+        $customKeys = $this->withCustomKeysLock(function () {
+            $current = Cache::get(self::CUSTOM_KEYS_CACHE, []);
+            Cache::forget(self::CUSTOM_KEYS_CACHE);
+
+            return $current;
+        });
 
         foreach (array_merge($knownKeys, $customKeys) as $key) {
             Cache::forget('admin.metrics.'.$key);
         }
+    }
+
+    /**
+     * Append a custom range key to the tracking list under a lock,
+     * bounded by CUSTOM_KEYS_MAX and CUSTOM_KEYS_TTL_SECONDS.
+     */
+    private function rememberCustomKey(string $rangeKey): void
+    {
+        $this->withCustomKeysLock(function () use ($rangeKey) {
+            $customKeys = Cache::get(self::CUSTOM_KEYS_CACHE, []);
+
+            if (in_array($rangeKey, $customKeys, true)) {
+                return;
+            }
+
+            // Sliding window — keep the last CUSTOM_KEYS_MAX entries.
+            $customKeys = array_slice([...$customKeys, $rangeKey], -self::CUSTOM_KEYS_MAX);
+
+            Cache::put(self::CUSTOM_KEYS_CACHE, $customKeys, self::CUSTOM_KEYS_TTL_SECONDS);
+        });
+    }
+
+    /**
+     * Run a callback under a short-lived cache lock so the read-modify-
+     * write on the custom-keys list is atomic across concurrent
+     * snapshot() and invalidate() calls.
+     */
+    private function withCustomKeysLock(callable $callback): mixed
+    {
+        $lock = Cache::lock(self::CUSTOM_KEYS_CACHE.'.lock', 5);
+
+        return $lock->block(5, $callback);
     }
 
     private function normalizeRange(string $range): string

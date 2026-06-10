@@ -24,7 +24,7 @@ class MonthlyExpenseController extends Controller
 
         if ($request->input('category_ids')) {
             $ids = is_array($request->input('category_ids')) ? $request->input('category_ids') : explode(',', $request->input('category_ids'));
-            $query->whereHas('categories', fn($cq) => $cq->whereIn('expense_categories.id', $ids));
+            $query->whereHas('categories', fn ($cq) => $cq->whereIn('expense_categories.id', $ids));
         }
 
         return $query->paginate(30);
@@ -46,6 +46,7 @@ class MonthlyExpenseController extends Controller
     public function show(MonthlyExpense $monthlyExpense)
     {
         $this->authorize('view', $monthlyExpense);
+
         return $monthlyExpense;
     }
 
@@ -65,6 +66,7 @@ class MonthlyExpenseController extends Controller
     {
         $this->authorize('delete', $monthlyExpense);
         $monthlyExpense->delete();
+
         return response()->json(null, 204);
     }
 

@@ -21,7 +21,7 @@ class AppointmentConfirmation extends Mailable implements ShouldQueue
     public function envelope(): Envelope
     {
         return new Envelope(
-            subject: 'Agendamento Confirmado - ' . config('app.name'),
+            subject: 'Agendamento Confirmado - '.config('app.name'),
         );
     }
 

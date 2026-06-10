@@ -6,6 +6,7 @@ use App\Models\Appointment;
 use App\Models\Customer;
 use App\Models\DailyServiceEntry;
 use App\Models\Organization;
+use App\Models\Professional;
 use App\Models\Service;
 use App\Models\ServicePackagePurchase;
 use App\Models\ServicePackageTemplate;
@@ -36,7 +37,7 @@ class UsePackageSessionControllerTest extends TestCase
             'sessions_remaining' => 4,
         ]);
 
-        $professional = \App\Models\Professional::factory()->create();
+        $professional = Professional::factory()->create();
         $service = Service::factory()->create();
 
         $appointment = Appointment::factory()->create([
@@ -72,7 +73,7 @@ class UsePackageSessionControllerTest extends TestCase
             'sessions_remaining' => 4,
         ]);
 
-        $professional = \App\Models\Professional::factory()->create();
+        $professional = Professional::factory()->create();
         $service = Service::factory()->create();
 
         $appointment = Appointment::factory()->create([
@@ -108,7 +109,7 @@ class UsePackageSessionControllerTest extends TestCase
             'sessions_remaining' => 0,
         ]);
 
-        $professional = \App\Models\Professional::factory()->create();
+        $professional = Professional::factory()->create();
         $service = Service::factory()->create();
 
         $appointment = Appointment::factory()->create([
@@ -142,7 +143,7 @@ class UsePackageSessionControllerTest extends TestCase
             'sessions_remaining' => 4,
         ]);
 
-        $professional = \App\Models\Professional::factory()->create();
+        $professional = Professional::factory()->create();
         $service = Service::factory()->create();
 
         $appointment = Appointment::factory()->create([
@@ -183,7 +184,7 @@ class UsePackageSessionControllerTest extends TestCase
             'sessions_remaining' => 4,
         ]);
 
-        $professional = \App\Models\Professional::factory()->create();
+        $professional = Professional::factory()->create();
         $service = Service::factory()->create();
 
         $appointment = Appointment::factory()->create([
@@ -223,7 +224,7 @@ class UsePackageSessionControllerTest extends TestCase
             'sessions_remaining' => 4,
         ]);
 
-        $professional = \App\Models\Professional::factory()->create();
+        $professional = Professional::factory()->create();
         $service = Service::factory()->create(['price' => 50]);
 
         $dailyEntry = DailyServiceEntry::factory()->create([
@@ -266,7 +267,7 @@ class UsePackageSessionControllerTest extends TestCase
             'sessions_remaining' => 4,
         ]);
 
-        $professional = \App\Models\Professional::factory()->create();
+        $professional = Professional::factory()->create();
         $service = Service::factory()->create();
 
         $appointment = Appointment::factory()->create([
@@ -313,7 +314,7 @@ class UsePackageSessionControllerTest extends TestCase
             'sessions_remaining' => 4,
         ]);
 
-        $professional = \App\Models\Professional::factory()->create();
+        $professional = Professional::factory()->create();
         $service = Service::factory()->create();
 
         $appointment = Appointment::factory()->create([
@@ -364,7 +365,7 @@ class UsePackageSessionControllerTest extends TestCase
         $this->actingAs($user);
 
         $customer = Customer::factory()->create();
-        $professional = \App\Models\Professional::factory()->create();
+        $professional = Professional::factory()->create();
         $service = Service::factory()->create();
 
         $appointment = Appointment::factory()->create([

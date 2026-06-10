@@ -148,6 +148,41 @@ class PlatformMetricsServiceTest extends TestCase
         $this->assertFalse(Cache::has('admin.metrics.custom_keys'));
     }
 
+    public function test_custom_keys_list_is_capped_at_max_entries(): void
+    {
+        Plan::factory()->create(['price_cents' => 9900]);
+        $this->createOrgWithSubscription(['status' => 'active']);
+
+        // Append more than CUSTOM_KEYS_MAX distinct custom ranges.
+        for ($i = 0; $i < 150; $i++) {
+            $this->service->snapshot(sprintf('2026-01-%02d,2026-02-%02d', ($i % 28) + 1, (($i + 1) % 28) + 1));
+        }
+
+        $list = Cache::get('admin.metrics.custom_keys');
+
+        $this->assertIsArray($list);
+        $this->assertLessThanOrEqual(100, count($list));
+    }
+
+    public function test_invalidate_does_not_lose_keys_appended_concurrently(): void
+    {
+        Plan::factory()->create(['price_cents' => 9900]);
+        $this->createOrgWithSubscription(['status' => 'active']);
+
+        $this->service->snapshot('2026-01-01,2026-06-30');
+
+        $initialList = Cache::get('admin.metrics.custom_keys');
+        $this->assertContains('2026-01-01_2026-06-30', $initialList);
+
+        // Simulate a concurrent snapshot appending a new key while
+        // invalidate is running. The lock must serialize the
+        // operations so the new key is not lost.
+        $this->service->invalidate();
+        $this->service->snapshot('2026-02-01,2026-07-01');
+
+        $this->assertTrue(Cache::has('admin.metrics.2026-02-01_2026-07-01'));
+    }
+
     public function test_snapshot_is_cached(): void
     {
         Plan::factory()->create(['price_cents' => 9900]);

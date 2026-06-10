@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { ref, watch } from 'vue';
 import { Head, Link, router, usePage } from '@inertiajs/vue3';
-import { PhSignOut, PhList, PhX, PhBell, PhCaretDown } from '@phosphor-icons/vue';
+import { PhSignOut, PhList, PhX, PhBell, PhCaretDown, PhShield } from '@phosphor-icons/vue';
 import AppReconsentBanner from '@/Components/AppReconsentBanner.vue';
 import CashRegisterStaleCleanupBanner from '@/Components/CashRegisterStaleCleanupBanner.vue';
+import ImpersonationBanner from '@/Components/Admin/ImpersonationBanner.vue';
 import { useNavigation, type NavGroup, type NavItem } from '@/composables/useNavigation';
 
 defineProps({
@@ -20,7 +21,19 @@ const page = usePage<{
       reconsent_deadline: string | null;
       role: 'admin' | 'attendant';
       organization_id: number;
+      is_super_admin: boolean;
     } | null;
+  };
+  impersonation: null | {
+    actor_id: number;
+    actor_name: string;
+    target_user_id: number;
+    target_user_name: string;
+    target_user_email: string;
+    organization_id: number;
+    organization_name: string;
+    reason: string;
+    started_at: string;
   };
 }>();
 
@@ -103,6 +116,8 @@ const logout = () => {
     />
 
     <CashRegisterStaleCleanupBanner v-if="page.props.auth.user?.role === 'admin'" />
+
+    <ImpersonationBanner />
 
     <!-- Mobile sidebar backdrop -->
     <div
@@ -226,6 +241,16 @@ const logout = () => {
         </div>
 
         <div class="flex items-center gap-3">
+          <!-- Admin Console pill (super-admin only) -->
+          <Link
+            v-if="page.props.auth.user?.is_super_admin"
+            href="/admin"
+            class="inline-flex items-center gap-1.5 px-3 py-1 text-xs font-semibold uppercase tracking-wider text-amber-900 bg-amber-100 hover:bg-amber-200 rounded-full transition-colors"
+          >
+            <PhShield class="w-3.5 h-3.5" />
+            Console
+          </Link>
+
           <!-- Notifications -->
           <button class="p-2 text-muted hover:text-primary transition-colors relative">
             <PhBell class="w-5 h-5" />

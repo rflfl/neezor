@@ -2,7 +2,9 @@
 
 namespace Tests\Feature\Api;
 
+use App\Models\Appointment;
 use App\Models\Customer;
+use App\Models\DailyServiceEntry;
 use App\Models\Organization;
 use App\Models\ServicePackagePurchase;
 use App\Models\ServicePackageTemplate;
@@ -18,6 +20,7 @@ class PackageServiceTest extends TestCase
     use RefreshDatabase;
 
     protected ?Organization $organization = null;
+
     protected ?User $user = null;
 
     protected function setUp(): void
@@ -156,7 +159,7 @@ class PackageServiceTest extends TestCase
             'sessions_total' => 4,
             'sessions_remaining' => 4,
         ]);
-        $appt = \App\Models\Appointment::factory()->create();
+        $appt = Appointment::factory()->create();
 
         $usage = PackageService::useSession($purchase, $appt->id);
 
@@ -167,7 +170,7 @@ class PackageServiceTest extends TestCase
 
     public function test_use_session_creates_usage_with_appointment_link()
     {
-        $appointment = \App\Models\Appointment::factory()->create();
+        $appointment = Appointment::factory()->create();
         $purchase = ServicePackagePurchase::factory()->create([
             'customer_id' => $appointment->customer_id,
             'sessions_total' => 4,
@@ -182,7 +185,7 @@ class PackageServiceTest extends TestCase
 
     public function test_use_session_creates_usage_with_daily_entry_link()
     {
-        $entry = \App\Models\DailyServiceEntry::factory()->create();
+        $entry = DailyServiceEntry::factory()->create();
         $purchase = ServicePackagePurchase::factory()->create([
             'customer_id' => $entry->customer_id,
             'sessions_total' => 4,
@@ -215,8 +218,8 @@ class PackageServiceTest extends TestCase
             'sessions_remaining' => 2,
         ]);
 
-        $appt1 = \App\Models\Appointment::factory()->create();
-        $appt2 = \App\Models\Appointment::factory()->create();
+        $appt1 = Appointment::factory()->create();
+        $appt2 = Appointment::factory()->create();
 
         $usage1 = PackageService::useSession($purchase, $appt1->id);
 

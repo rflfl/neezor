@@ -154,7 +154,7 @@ class ServiceApiTest extends TestCase
         $unhasService->categories()->attach($unhas->id);
 
         $response = $this->actingAs($this->user)
-            ->getJson('/api/services?category_ids[]=' . $cabelo->id);
+            ->getJson('/api/services?category_ids[]='.$cabelo->id);
 
         $response->assertOk();
         $this->assertCount(1, $response->json('data'));
@@ -176,7 +176,7 @@ class ServiceApiTest extends TestCase
         $service3->categories()->attach([$cat1->id, $cat2->id]);
 
         $response = $this->actingAs($this->user)
-            ->getJson('/api/services?category_ids[]=' . $cat1->id);
+            ->getJson('/api/services?category_ids[]='.$cat1->id);
 
         $response->assertOk();
         $data = $response->json('data');

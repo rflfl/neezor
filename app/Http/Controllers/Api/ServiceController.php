@@ -16,7 +16,7 @@ class ServiceController extends Controller
             ->with('categories:id,name')
             ->when($request->input('category_ids'), function ($q, $ids) {
                 $ids = is_array($ids) ? $ids : explode(',', $ids);
-                $q->whereHas('categories', fn($cq) => $cq->whereIn('service_categories.id', $ids));
+                $q->whereHas('categories', fn ($cq) => $cq->whereIn('service_categories.id', $ids));
             })
             ->orderBy('name');
 
@@ -38,7 +38,7 @@ class ServiceController extends Controller
             'professional_percentage' => 'required|numeric|min:0|max:100',
             'salon_percentage' => 'required|numeric|min:0|max:100',
             'category_ids' => ['array'],
-            'category_ids.*' => ['integer', 'exists:service_categories,id,organization_id,' . TenantManager::getTenantId()],
+            'category_ids.*' => ['integer', 'exists:service_categories,id,organization_id,'.TenantManager::getTenantId()],
         ]);
 
         $professionalPercentage = (float) $validated['professional_percentage'];
@@ -48,8 +48,8 @@ class ServiceController extends Controller
             return response()->json([
                 'message' => 'A soma dos percentuais deve ser 100%',
                 'errors' => [
-                    'salon_percentage' => ['A soma dos percentuais deve ser 100%']
-                ]
+                    'salon_percentage' => ['A soma dos percentuais deve ser 100%'],
+                ],
             ], 422);
         }
 
@@ -65,6 +65,7 @@ class ServiceController extends Controller
     public function show(Service $service)
     {
         $this->authorize('view', $service);
+
         return $service;
     }
 
@@ -80,7 +81,7 @@ class ServiceController extends Controller
             'salon_percentage' => 'sometimes|numeric|min:0|max:100',
             'active' => 'sometimes|boolean',
             'category_ids' => ['sometimes', 'array'],
-            'category_ids.*' => ['integer', 'exists:service_categories,id,organization_id,' . TenantManager::getTenantId()],
+            'category_ids.*' => ['integer', 'exists:service_categories,id,organization_id,'.TenantManager::getTenantId()],
         ]);
 
         if (isset($validated['professional_percentage']) || isset($validated['salon_percentage'])) {
@@ -91,8 +92,8 @@ class ServiceController extends Controller
                 return response()->json([
                     'message' => 'A soma dos percentuais deve ser 100%',
                     'errors' => [
-                        'salon_percentage' => ['A soma dos percentuais deve ser 100%']
-                    ]
+                        'salon_percentage' => ['A soma dos percentuais deve ser 100%'],
+                    ],
                 ], 422);
             }
         }
@@ -110,6 +111,7 @@ class ServiceController extends Controller
     {
         $this->authorize('delete', $service);
         $service->delete();
+
         return response()->json(null, 204);
     }
 

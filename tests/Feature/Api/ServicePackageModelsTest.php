@@ -8,8 +8,8 @@ use App\Models\ServicePackagePurchase;
 use App\Models\ServicePackageTemplate;
 use App\Models\ServicePackageUsage;
 use App\Models\User;
-use App\Services\TenantManager;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Carbon;
 use Tests\TestCase;
 
 class ServicePackageModelsTest extends TestCase
@@ -73,7 +73,7 @@ class ServicePackageModelsTest extends TestCase
 
         $this->assertEquals(4, $purchase->sessions_total);
         $this->assertEquals(2, $purchase->sessions_remaining);
-        $this->assertInstanceOf(\Illuminate\Support\Carbon::class, $purchase->purchase_date);
+        $this->assertInstanceOf(Carbon::class, $purchase->purchase_date);
     }
 
     public function test_service_package_purchase_has_customer_relationship()
@@ -102,7 +102,7 @@ class ServicePackageModelsTest extends TestCase
     {
         $usage = ServicePackageUsage::factory()->create();
 
-        $this->assertInstanceOf(\Illuminate\Support\Carbon::class, $usage->used_at);
+        $this->assertInstanceOf(Carbon::class, $usage->used_at);
     }
 
     public function test_service_package_usage_has_purchase_relationship()

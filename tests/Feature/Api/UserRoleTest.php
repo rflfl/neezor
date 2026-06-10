@@ -4,7 +4,6 @@ namespace Tests\Feature\Api;
 
 use App\Models\Organization;
 use App\Models\User;
-use App\Services\TenantManager;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 

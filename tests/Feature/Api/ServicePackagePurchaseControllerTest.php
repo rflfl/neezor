@@ -8,7 +8,6 @@ use App\Models\Organization;
 use App\Models\ServicePackagePurchase;
 use App\Models\ServicePackageTemplate;
 use App\Models\User;
-use App\Services\CashRegisterStatus;
 use App\Services\TenantManager;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use PHPUnit\Framework\Attributes\Test;
@@ -41,7 +40,7 @@ class ServicePackagePurchaseControllerTest extends TestCase
             ->assertJsonStructure(['data', 'current_page', 'per_page']);
         $this->assertCount(5, $response->json('data'));
         $response->assertJsonStructure([
-            'data' => ['*' => ['customer', 'template']]
+            'data' => ['*' => ['customer', 'template']],
         ]);
     }
 
@@ -60,7 +59,7 @@ class ServicePackagePurchaseControllerTest extends TestCase
             'sessions_quantity' => 4,
             'price' => 120.00,
         ]);
-CashRegister::factory()->openToday()->create(['expected_amount' => 0]);
+        CashRegister::factory()->openToday()->create(['expected_amount' => 0]);
 
         $response = $this->postJson('/api/service-package-purchases', [
             'customer_id' => $customer->id,

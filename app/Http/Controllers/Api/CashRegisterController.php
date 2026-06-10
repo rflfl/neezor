@@ -7,9 +7,9 @@ use App\Events\CashRegisterOpened;
 use App\Http\Controllers\Controller;
 use App\Models\CashRegister;
 use App\Services\CashRegisterStatus;
+use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use Carbon\Carbon;
 use Illuminate\Support\Facades\Log;
 
 class CashRegisterController extends Controller
@@ -34,7 +34,7 @@ class CashRegisterController extends Controller
         if ($status['state'] !== CashRegisterStatus::STATE_CLOSED) {
             $message = $status['state'] === CashRegisterStatus::STATE_STALE
                 ? 'Não é possível abrir um novo caixa. Feche o caixa em aberto de '
-                    . Carbon::parse($status['register']->open_date)->format('d/m/Y') . ' primeiro.'
+                    .Carbon::parse($status['register']->open_date)->format('d/m/Y').' primeiro.'
                 : 'Já existe um caixa aberto';
 
             return response()->json([
@@ -60,6 +60,7 @@ class CashRegisterController extends Controller
     public function show(CashRegister $cashRegister)
     {
         $this->authorize('view', $cashRegister);
+
         return $cashRegister->load(['dailyServiceEntries', 'cashTransactions']);
     }
 
@@ -79,7 +80,7 @@ class CashRegisterController extends Controller
                     ->lockForUpdate()
                     ->first();
 
-                if (!$fresh) {
+                if (! $fresh) {
                     return [false, null];
                 }
 
@@ -96,7 +97,7 @@ class CashRegisterController extends Controller
                 return [true, $fresh];
             });
 
-            if (!$closed) {
+            if (! $closed) {
                 return response()->json([
                     'message' => 'Caixa já está fechado',
                     'errors' => ['status' => ['Caixa já está fechado']],
@@ -150,7 +151,7 @@ class CashRegisterController extends Controller
                 ->lockForUpdate()
                 ->first();
 
-            if (!$fresh) {
+            if (! $fresh) {
                 return [false, null];
             }
 
@@ -165,7 +166,7 @@ class CashRegisterController extends Controller
             return [true, $fresh];
         });
 
-        if (!$closed) {
+        if (! $closed) {
             return response()->json([
                 'message' => 'O caixa não está em estado de fechamento forçado',
                 'errors' => ['cash_register' => ['O caixa já foi fechado por outro administrador']],

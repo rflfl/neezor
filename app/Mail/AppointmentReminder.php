@@ -21,7 +21,7 @@ class AppointmentReminder extends Mailable implements ShouldQueue
     public function envelope(): Envelope
     {
         return new Envelope(
-            subject: 'Lembrete: Agendamento Amanhã - ' . config('app.name'),
+            subject: 'Lembrete: Agendamento Amanhã - '.config('app.name'),
         );
     }
 

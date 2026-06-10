@@ -19,7 +19,7 @@ class UpdateMonthlyExpenseRequest extends FormRequest
             'description' => ['sometimes', 'string', 'max:500'],
             'amount' => ['sometimes', 'numeric', 'min:0.01'],
             'category_ids' => ['sometimes', 'array'],
-            'category_ids.*' => ['integer', 'exists:expense_categories,id,organization_id,' . TenantManager::getTenantId()],
+            'category_ids.*' => ['integer', 'exists:expense_categories,id,organization_id,'.TenantManager::getTenantId()],
         ];
     }
 }

@@ -2,6 +2,8 @@
 
 namespace App\Http\Middleware;
 
+use App\Models\Organization;
+use App\Models\User;
 use App\Services\LegalService;
 use App\Services\TenantManager;
 use Illuminate\Http\Request;
@@ -34,6 +36,27 @@ class HandleInertiaRequests extends Middleware
 
         $tenant = TenantManager::getCurrentTenant();
 
+        $impersonation = null;
+        $sessionData = session('impersonation');
+
+        if ($sessionData) {
+            $actor = User::find($sessionData['actor_id']);
+            $targetUser = User::find($sessionData['target_user_id']);
+            $org = Organization::find($sessionData['organization_id']);
+
+            $impersonation = [
+                'actor_id' => $sessionData['actor_id'],
+                'actor_name' => $actor?->name ?? 'Unknown',
+                'target_user_id' => $sessionData['target_user_id'],
+                'target_user_name' => $targetUser?->name ?? 'Unknown',
+                'target_user_email' => $targetUser?->email ?? '',
+                'organization_id' => $sessionData['organization_id'],
+                'organization_name' => $org?->name ?? 'Unknown',
+                'reason' => $sessionData['reason'],
+                'started_at' => $sessionData['started_at'],
+            ];
+        }
+
         return [
             ...parent::share($request),
             'auth' => [
@@ -45,8 +68,10 @@ class HandleInertiaRequests extends Middleware
                     'reconsent_deadline' => $reconsentDeadline,
                     'role' => $user->getRoleForOrganization($tenant),
                     'organization_id' => $tenant?->id,
+                    'is_super_admin' => $user->isSuperAdmin(),
                 ] : null,
             ],
+            'impersonation' => $impersonation,
         ];
     }
 }

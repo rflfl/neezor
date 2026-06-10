@@ -35,7 +35,7 @@ class TermsPolicyPagesTest extends TestCase
         $content = $response->getContent();
         $this->assertTrue(
             stripos($content, 'Política') !== false || stripos($content, 'privacidade') !== false,
-            'Privacy policy content not found. Content snippet: ' . substr($content, 0, 500)
+            'Privacy policy content not found. Content snippet: '.substr($content, 0, 500)
         );
     }
 
@@ -59,11 +59,11 @@ class TermsPolicyPagesTest extends TestCase
         $content = $response->getContent();
         $this->assertTrue(
             stripos($content, 'Termos') !== false || stripos($content, 'terms') !== false,
-            'Terms links not found. Content: ' . substr($content, strpos($content, 'terms') !== false ? max(0, strpos($content, 'terms') - 100) : 0, 300)
+            'Terms links not found. Content: '.substr($content, strpos($content, 'terms') !== false ? max(0, strpos($content, 'terms') - 100) : 0, 300)
         );
         $this->assertTrue(
             stripos($content, 'Política') !== false || stripos($content, 'Privacidade') !== false || stripos($content, 'privacidade') !== false || stripos($content, 'policy') !== false,
-            'Policy links not found. Content: ' . substr($content, strpos($content, 'policy') !== false ? max(0, strpos($content, 'policy') - 100) : 0, 300)
+            'Policy links not found. Content: '.substr($content, strpos($content, 'policy') !== false ? max(0, strpos($content, 'policy') - 100) : 0, 300)
         );
     }
 

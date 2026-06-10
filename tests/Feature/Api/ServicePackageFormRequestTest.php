@@ -2,8 +2,9 @@
 
 namespace Tests\Feature\Api;
 
-use App\Http\Requests\StoreServicePackageTemplateRequest;
 use App\Http\Requests\StoreServicePackagePurchaseRequest;
+use App\Http\Requests\StoreServicePackageTemplateRequest;
+use App\Http\Requests\UpdateServicePackageTemplateRequest;
 use App\Http\Requests\UsePackageSessionRequest;
 use App\Models\Appointment;
 use App\Models\Customer;
@@ -11,7 +12,6 @@ use App\Models\DailyServiceEntry;
 use App\Models\ServicePackagePurchase;
 use App\Models\ServicePackageTemplate;
 use App\Models\User;
-use App\Services\TenantManager;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Validator;
 use Tests\TestCase;
@@ -21,11 +21,17 @@ class ServicePackageFormRequestTest extends TestCase
     use RefreshDatabase;
 
     protected User $user;
+
     protected ServicePackageTemplate $activeTemplate;
+
     protected ServicePackageTemplate $inactiveTemplate;
+
     protected Customer $customer;
+
     protected ServicePackagePurchase $purchase;
+
     protected Appointment $appointment;
+
     protected DailyServiceEntry $dailyEntry;
 
     protected function setUp(): void
@@ -42,7 +48,7 @@ class ServicePackageFormRequestTest extends TestCase
 
     protected function validateRequest(string $requestClass, array $data): \Illuminate\Validation\Validator
     {
-        $request = new $requestClass();
+        $request = new $requestClass;
         $request->replace($data);
         $validator = Validator::make($data, $request->rules(), $request->messages());
 
@@ -114,8 +120,8 @@ class ServicePackageFormRequestTest extends TestCase
 
     public function test_update_template_request_accepts_partial_updates(): void
     {
-        $requestClass = \App\Http\Requests\UpdateServicePackageTemplateRequest::class;
-        $request = new $requestClass();
+        $requestClass = UpdateServicePackageTemplateRequest::class;
+        $request = new $requestClass;
         $rules = $request->rules();
 
         $this->assertContains('sometimes', $rules['name']);
