@@ -126,4 +126,61 @@ class AuditLoggerTest extends TestCase
         ]);
         $this->assertEquals('inside transaction', $entry->metadata['reason']);
     }
+
+    public function test_super_admin_actor_returns_auth_user_when_no_impersonation(): void
+    {
+        auth()->login($this->actor);
+
+        $resolved = AuditLogger::superAdminActor();
+
+        $this->assertNotNull($resolved);
+        $this->assertTrue($resolved->is($this->actor));
+    }
+
+    public function test_super_admin_actor_returns_null_when_no_auth_and_no_session(): void
+    {
+        auth()->logout();
+
+        $this->assertNull(AuditLogger::superAdminActor());
+    }
+
+    public function test_super_admin_actor_returns_session_actor_when_impersonating(): void
+    {
+        $superAdmin = User::factory()->create(['is_super_admin' => true]);
+        $target = User::factory()->create();
+
+        auth()->login($target);
+
+        session(['impersonation' => [
+            'actor_id' => $superAdmin->id,
+            'target_user_id' => $target->id,
+        ]]);
+
+        $resolved = AuditLogger::superAdminActor();
+
+        $this->assertNotNull($resolved);
+        $this->assertTrue($resolved->is($superAdmin));
+        $this->assertFalse($resolved->is($target));
+    }
+
+    public function test_super_admin_actor_falls_back_to_auth_when_session_actor_id_is_deleted(): void
+    {
+        $superAdmin = User::factory()->create(['is_super_admin' => true]);
+        $target = User::factory()->create();
+
+        auth()->login($target);
+
+        $deletedId = $superAdmin->id;
+        $superAdmin->delete();
+
+        session(['impersonation' => [
+            'actor_id' => $deletedId,
+            'target_user_id' => $target->id,
+        ]]);
+
+        $resolved = AuditLogger::superAdminActor();
+
+        $this->assertNotNull($resolved);
+        $this->assertTrue($resolved->is($target));
+    }
 }

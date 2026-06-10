@@ -87,6 +87,12 @@ class TenantController extends Controller
             ->limit(20)
             ->get();
 
+        $availablePlans = Plan::query()
+            ->where('is_active', true)
+            ->whereNull('archived_at')
+            ->orderBy('price_cents')
+            ->get(['id', 'name', 'slug', 'price_cents']);
+
         return Inertia::render('Admin/Tenants/Show', [
             'tenant' => $organization,
             'subscription' => $subscription,
@@ -96,6 +102,7 @@ class TenantController extends Controller
                 'monthly_expenses' => (float) $monthlyExpensesTotal,
             ],
             'recent_activity' => $recentActivity,
+            'available_plans' => $availablePlans,
         ]);
     }
 
@@ -105,16 +112,18 @@ class TenantController extends Controller
 
         $validated = $request->validated();
 
-        $result = DB::transaction(function () use ($organization, $validated, $request) {
+        $result = DB::transaction(function () use ($organization, $validated) {
+            $previousStatus = $organization->status;
+
             $subscription = $this->billing->cancel($organization);
 
             $this->auditLogger->log(
-                $request->user(),
+                AuditLogger::superAdminActor(),
                 'tenant.suspend',
                 $organization,
                 [
                     'reason' => $validated['reason'],
-                    'previous_status' => $organization->getOriginal('status'),
+                    'previous_status' => $previousStatus,
                 ]
             );
 
@@ -135,16 +144,18 @@ class TenantController extends Controller
 
         $validated = $request->validated();
 
-        $result = DB::transaction(function () use ($organization, $validated, $request) {
+        $result = DB::transaction(function () use ($organization, $validated) {
+            $previousStatus = $organization->status;
+
             $subscription = $this->billing->resume($organization);
 
             $this->auditLogger->log(
-                $request->user(),
+                AuditLogger::superAdminActor(),
                 'tenant.reactivate',
                 $organization,
                 [
                     'reason' => $validated['reason'],
-                    'previous_status' => $organization->getOriginal('status'),
+                    'previous_status' => $previousStatus,
                 ]
             );
 
@@ -166,13 +177,13 @@ class TenantController extends Controller
         $validated = $request->validated();
         $plan = Plan::findOrFail($validated['plan_id']);
 
-        $result = DB::transaction(function () use ($organization, $plan, $validated, $request) {
+        $result = DB::transaction(function () use ($organization, $plan, $validated) {
             $previousPlan = $organization->plan;
 
             $subscription = $this->billing->changePlan($organization, $plan);
 
             $this->auditLogger->log(
-                $request->user(),
+                AuditLogger::superAdminActor(),
                 'tenant.change_plan',
                 $organization,
                 [
@@ -199,13 +210,13 @@ class TenantController extends Controller
 
         $validated = $request->validated();
 
-        $result = DB::transaction(function () use ($organization, $validated, $request) {
+        $result = DB::transaction(function () use ($organization, $validated) {
             $previousStatus = $organization->status;
 
             $subscription = $this->billing->setStatus($organization, $validated['status']);
 
             $this->auditLogger->log(
-                $request->user(),
+                AuditLogger::superAdminActor(),
                 'tenant.change_status',
                 $organization,
                 [
@@ -234,22 +245,28 @@ class TenantController extends Controller
         $newTrialEnd = Carbon::now()->addDays((int) $validated['days']);
 
         try {
-            $result = DB::transaction(function () use ($organization, $newTrialEnd, $validated, $request) {
-                $subscription = $this->billing->extendTrial($organization, $newTrialEnd);
+        $result = DB::transaction(function () use ($organization, $newTrialEnd, $validated) {
+            $currentSubscription = Subscription::where('organization_id', $organization->id)
+                ->latest()
+                ->first();
+            $previousTrialEndsAt = $currentSubscription?->trial_ends_at;
 
-                $this->auditLogger->log(
-                    $request->user(),
-                    'tenant.extend_trial',
-                    $organization,
-                    [
-                        'reason' => $validated['reason'],
-                        'days_added' => (int) $validated['days'],
-                        'new_trial_ends_at' => $newTrialEnd->toDateTimeString(),
-                    ]
-                );
+            $subscription = $this->billing->extendTrial($organization, $newTrialEnd);
 
-                return $subscription;
-            });
+            $this->auditLogger->log(
+                AuditLogger::superAdminActor(),
+                'tenant.extend_trial',
+                $organization,
+                [
+                    'reason' => $validated['reason'],
+                    'days_added' => (int) $validated['days'],
+                    'previous_trial_ends_at' => $previousTrialEndsAt?->toDateTimeString(),
+                    'new_trial_ends_at' => $newTrialEnd->toDateTimeString(),
+                ]
+            );
+
+            return $subscription;
+        });
         } catch (\RuntimeException $e) {
             return response()->json(['message' => $e->getMessage()], 422);
         }
