@@ -51,7 +51,7 @@ const paymentMethodLabels: Record<string, string> = {
 };
 
 function humanMessage(e: any): string {
-  const detail = e?.response?.data?.message ?? e?.message ?? '';
+  const detail = e?.response?.data?.message;
   return detail
     ? `Não foi possível carregar os lançamentos (detalhes: ${detail}).`
     : 'Não foi possível carregar os lançamentos.';
