@@ -326,7 +326,9 @@ class DailyEntryApiTest extends TestCase
         foreach ($badDates as $bad) {
             $this->actingAs($this->user)
                 ->getJson("/api/daily-service-entries?date={$bad}")
-                ->assertUnprocessable();
+                ->assertUnprocessable()
+                ->assertJsonStructure(['message', 'errors' => ['date']])
+                ->assertJsonFragment(['message' => 'Parâmetro "date" inválido. Use o formato YYYY-MM-DD.']);
         }
     }
 
