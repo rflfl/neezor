@@ -132,6 +132,16 @@ class DailyServiceEntryController extends Controller
         if ($entry->appointment_id) {
             Appointment::where('id', $entry->appointment_id)
                 ->update(['daily_service_entry_id' => $entry->id]);
+
+            Log::info('daily_service_entry.created_from_appointment', [
+                'entry_id' => $entry->id,
+                'appointment_id' => $entry->appointment_id,
+                'actor_id' => $request->user()->id,
+                'organization_id' => TenantManager::getTenantId(),
+                'original_appointment_price' => $entry->original_appointment_price,
+                'gross_amount' => $entry->gross_amount,
+                'payment_status' => $entry->payment_status,
+            ]);
         }
 
         $customer = $entry->customer;

@@ -12,6 +12,7 @@ use App\Models\Service;
 use App\Models\User;
 use App\Services\TenantManager;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Log;
 use Tests\TestCase;
 
 class DailyServiceEntryAppointmentCheckoutTest extends TestCase
@@ -316,5 +317,67 @@ class DailyServiceEntryAppointmentCheckoutTest extends TestCase
             ->assertNoContent();
 
         $this->assertNull($appointment->fresh()->daily_service_entry_id);
+    }
+
+    public function test_store_from_appointment_emits_created_from_appointment_log(): void
+    {
+        $appointment = Appointment::factory()->completed()->create([
+            'customer_id' => $this->customer->id,
+            'professional_id' => $this->professional->id,
+            'service_id' => $this->service->id,
+            'service_price' => 100,
+        ]);
+
+        Log::shouldReceive('info')
+            ->once()
+            ->with('daily_service_entry.created_from_appointment', \Mockery::on(function (array $context) use ($appointment) {
+                return is_int($context['entry_id'])
+                    && $context['appointment_id'] === $appointment->id
+                    && $context['actor_id'] === $this->user->id
+                    && $context['organization_id'] === $this->organization->id
+                    && $context['original_appointment_price'] === '100.00'
+                    && $context['gross_amount'] === '100.00'
+                    && $context['payment_status'] === 'pending';
+            }));
+
+        $this->actingAs($this->user)
+            ->postJson('/api/daily-service-entries', $this->basePayload([
+                'appointment_id' => $appointment->id,
+                'payment_status' => 'pending',
+            ]))
+            ->assertCreated();
+    }
+
+    public function test_store_without_appointment_id_does_not_emit_created_from_appointment_log(): void
+    {
+        Log::shouldReceive('info')->never();
+
+        $this->actingAs($this->user)
+            ->postJson('/api/daily-service-entries', $this->basePayload())
+            ->assertCreated();
+    }
+
+    public function test_store_from_appointment_with_closed_cash_register_does_not_emit_log(): void
+    {
+        $appointment = Appointment::factory()->completed()->create([
+            'customer_id' => $this->customer->id,
+            'professional_id' => $this->professional->id,
+            'service_id' => $this->service->id,
+            'service_price' => 100,
+        ]);
+
+        $securityLogger = \Mockery::mock();
+        $securityLogger->shouldReceive('warning')->once()->andReturnNull();
+
+        Log::shouldReceive('channel')->with('security')->andReturn($securityLogger);
+        Log::shouldReceive('info')->never();
+
+        $this->actingAs($this->user)
+            ->postJson('/api/daily-service-entries', $this->basePayload([
+                'appointment_id' => $appointment->id,
+                'payment_status' => 'paid',
+                'payment_method' => 'pix',
+            ]))
+            ->assertUnprocessable();
     }
 }
