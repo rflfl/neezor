@@ -20,15 +20,12 @@ class DailyServiceEntryController extends Controller
         $query = DailyServiceEntry::with(['customer', 'professional', 'service']);
 
         if ($request->date) {
-            if (! preg_match('/^\d{4}-\d{2}-\d{2}$/', $request->date)) {
-                $msg = 'Parâmetro "date" inválido. Use o formato YYYY-MM-DD.';
-                return response()->json([
-                    'message' => $msg,
-                    'errors' => ['date' => [$msg]],
-                ], 422);
+            $valid = preg_match('/^\d{4}-\d{2}-\d{2}$/', $request->date) === 1;
+            if ($valid) {
+                [$year, $month, $day] = explode('-', $request->date);
+                $valid = checkdate((int) $month, (int) $day, (int) $year);
             }
-            [$y, $m, $d] = explode('-', $request->date);
-            if (! checkdate((int) $m, (int) $d, (int) $y)) {
+            if (! $valid) {
                 $msg = 'Parâmetro "date" inválido. Use o formato YYYY-MM-DD.';
                 return response()->json([
                     'message' => $msg,
