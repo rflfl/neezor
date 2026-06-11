@@ -287,6 +287,32 @@ class DailyEntryApiTest extends TestCase
     }
 
     // test
+    public function test_lancamentos_page_lists_entries_for_selected_date()
+    {
+        $today = today()->format('Y-m-d');
+
+        DailyServiceEntry::factory()->count(3)->create([
+            'customer_id' => $this->customer->id,
+            'professional_id' => $this->professional->id,
+            'service_id' => $this->service->id,
+            'cash_register_id' => null,
+            'service_date' => $today,
+            'gross_amount' => 100,
+            'professional_percentage' => 40,
+            'professional_amount' => 40,
+            'salon_amount' => 60,
+            'payment_status' => 'pending',
+            'payment_method' => null,
+            'notes' => null,
+        ]);
+
+        $response = $this->actingAs($this->user)
+            ->getJson("/api/daily-service-entries?date={$today}");
+
+        $response->assertOk()->assertJsonCount(3, 'data');
+    }
+
+    // test
     public function test_filters_entries_by_payment_status()
     {
         DailyServiceEntry::factory()->create([

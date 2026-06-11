@@ -20,7 +20,7 @@ class DailyServiceEntryController extends Controller
         $query = DailyServiceEntry::with(['customer', 'professional', 'service']);
 
         if ($request->date) {
-            $query->where('service_date', $request->date);
+            $query->where('service_date', Carbon::parse($request->date));
         } elseif ($request->today) {
             $query->where('service_date', Carbon::today());
         }

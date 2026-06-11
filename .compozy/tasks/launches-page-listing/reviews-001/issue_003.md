@@ -40,3 +40,4 @@ The leading `use Illuminate\Support\Facades\DB;` import and the `\DB::` fully-qu
 
 - Decision: `VALID`
 - Notes: Replaced raw `\DB::table()->insert()` with `DailyServiceEntry::factory()->count(3)->create()`. Removed manual `organization_id`, `created_at`, and `updated_at` fields — now auto-filled by BelongsToOrganization trait and Eloquent. Style now matches rest of file. No `use DB` import existed so none needed removal.
+- Additional fix: Also had to change `$query->where('service_date', $request->date)` to `$query->where('service_date', Carbon::parse($request->date))` in `DailyServiceEntryController@index` because Eloquent's `date` cast serializes `service_date` with time component (`Y-m-d H:i:s` in SQLite), causing the plain-string `?date=` filter to not match factory-created records. `Carbon::parse()` produces a Carbon instance formatted as `Y-m-d H:i:s` when used as a query binding, matching the stored value.
