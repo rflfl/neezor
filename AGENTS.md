@@ -2,6 +2,7 @@
 
 > Contexto rápido sobre o projeto Neezor (SaaS gestão para salão de beleza).
 > Leia também: `docs/technical/CHANGELOG.md` para histórico arquitetural detalhado.
+> Para o console de super-admin: `docs/technical/SUPER_ADMIN_SETUP.md`.
 
 ---
 
@@ -26,7 +27,7 @@ php artisan test           # equivalent
 php artisan test --filter=CustomerApiTest
 ```
 
-**Testes:** PHPUnit, SQLite in-memory, `RefreshDatabase`, 97 passando (231 assertions).
+**Testes:** PHPUnit, SQLite in-memory, `RefreshDatabase`, ~800 passando (~2.500 assertions) — inclui suítes Admin (TenantManagement, UserManagement, Impersonation, AuditLog, BillingPages, etc.).
 
 ---
 
@@ -86,7 +87,9 @@ resources/js/
 
 routes/
 ├── web.php                   # Inertia (páginas Vue)
-└── api.php                   # API RESTful
+├── api.php                   # API RESTful
+├── admin.php                 # Console super-admin (Inertia) — só super-admins
+└── api-admin.php             # Console super-admin (JSON) — só super-admins
 
 tests/Feature/Api/            # Testes de API
 ```
@@ -116,6 +119,19 @@ GET    /api/reports?start_date=YYYY-MM-DD&end_date=YYYY-MM-DD
 - **Imports Vue (Linux, case-sensitive):** use exatamente `@/Layouts/`, `@/Components/`, `@/Pages/` (PascalCase). UI em `@/components/ui/`. Nunca `@/layouts/` nem `@/components/` para pastas PascalCase. Rode `npm run check:imports` antes de commitar front-end.
 - Test pattern: `actingAs($user)->getJson('/api/endpoint')`
 - `composer run setup` não instala deps npm (flag `--ignore-scripts`) — rode `npm install` separadamente se precisar
+
+---
+
+## Super-Admin (Console global)
+
+Console cross-tenant em `/admin/*` para o founder. **Promoção apenas via CLI** — `php artisan make:super-admin {email}`. Nenhum super-admin é seedado em produção por design (ADR-001).
+
+- **Flag:** `users.is_super_admin` | **Gate:** `access-admin` | **Middleware:** `super-admin` (alias) → `EnsureSuperAdmin`
+- **Sem-tenant:** `EnsureSuperAdmin` chama `TenantManager::clearCurrentTenant()` — queries rodam sem `BelongsToOrganization` scope (ADR-002)
+- **Impersonação:** signed route 15min + token DB single-use SHA-256 (ADR-003) | `POST /admin/impersonation/exit` é a única saída
+- **Billing:** `BillingProvider` interface + `ManualBillingProvider` (MVP); stubs Asaas/Stripe (ADR-004)
+- **Audit:** toda ação state-changing grava em `audit_logs` com `reason` obrigatória
+- **Setup, comandos, rotas, smoke test:** ver `docs/technical/SUPER_ADMIN_SETUP.md`
 
 ---
 
