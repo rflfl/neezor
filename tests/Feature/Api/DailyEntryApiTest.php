@@ -314,6 +314,7 @@ class DailyEntryApiTest extends TestCase
             ->getJson('/api/daily-service-entries?date=foo');
 
         $response->assertUnprocessable()
+            ->assertJsonStructure(['message', 'errors' => ['date']])
             ->assertJsonFragment(['message' => 'Parâmetro "date" inválido. Use o formato YYYY-MM-DD.']);
     }
 
