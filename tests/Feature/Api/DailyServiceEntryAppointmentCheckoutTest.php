@@ -11,6 +11,7 @@ use App\Models\Professional;
 use App\Models\Service;
 use App\Models\User;
 use App\Services\TenantManager;
+use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Log;
 use Tests\TestCase;
@@ -379,5 +380,124 @@ class DailyServiceEntryAppointmentCheckoutTest extends TestCase
                 'payment_method' => 'pix',
             ]))
             ->assertUnprocessable();
+    }
+
+    public function test_unique_constraint_on_appointments_daily_service_entry_id_blocks_duplicate_link(): void
+    {
+        $firstEntry = DailyServiceEntry::factory()->create([
+            'customer_id' => $this->customer->id,
+            'professional_id' => $this->professional->id,
+            'service_id' => $this->service->id,
+        ]);
+
+        $secondEntry = DailyServiceEntry::factory()->create([
+            'customer_id' => $this->customer->id,
+            'professional_id' => $this->professional->id,
+            'service_id' => $this->service->id,
+        ]);
+
+        Appointment::factory()->create([
+            'customer_id' => $this->customer->id,
+            'professional_id' => $this->professional->id,
+            'service_id' => $this->service->id,
+            'daily_service_entry_id' => $firstEntry->id,
+        ]);
+
+        $this->expectException(QueryException::class);
+
+        Appointment::factory()->create([
+            'customer_id' => $this->customer->id,
+            'professional_id' => $this->professional->id,
+            'service_id' => $this->service->id,
+            'daily_service_entry_id' => $firstEntry->id,
+        ]);
+    }
+
+    public function test_complete_flow_from_completed_appointment_to_paid_entry(): void
+    {
+        $cashRegister = CashRegister::factory()->openToday()->create([
+            'opened_by' => $this->user->id,
+            'expected_amount' => 0,
+        ]);
+
+        $appointment = Appointment::factory()->completed()->create([
+            'customer_id' => $this->customer->id,
+            'professional_id' => $this->professional->id,
+            'service_id' => $this->service->id,
+            'service_price' => 100,
+            'professional_percentage' => 40,
+        ]);
+
+        $this->assertNull($appointment->fresh()->daily_service_entry_id);
+
+        $response = $this->actingAs($this->user)
+            ->postJson('/api/daily-service-entries', $this->basePayload([
+                'appointment_id' => $appointment->id,
+                'payment_status' => 'paid',
+                'payment_method' => 'pix',
+                'gross_amount' => 100.00,
+            ]));
+
+        $response->assertCreated()
+            ->assertJsonFragment([
+                'appointment_id' => $appointment->id,
+                'original_appointment_price' => '100.00',
+                'gross_amount' => '100.00',
+                'professional_amount' => '40.00',
+                'salon_amount' => '60.00',
+                'payment_status' => 'paid',
+            ]);
+
+        $entryId = $response->json('id');
+
+        $this->assertDatabaseHas('daily_service_entries', [
+            'id' => $entryId,
+            'appointment_id' => $appointment->id,
+            'original_appointment_price' => '100.00',
+            'cash_register_id' => $cashRegister->id,
+        ]);
+
+        $this->assertDatabaseHas('appointments', [
+            'id' => $appointment->id,
+            'daily_service_entry_id' => $entryId,
+        ]);
+
+        $this->assertEquals(60.00, $cashRegister->fresh()->expected_amount);
+    }
+
+    public function test_complete_flow_with_closed_cash_creates_pending_entry_from_appointment(): void
+    {
+        $appointment = Appointment::factory()->completed()->create([
+            'customer_id' => $this->customer->id,
+            'professional_id' => $this->professional->id,
+            'service_id' => $this->service->id,
+            'service_price' => 100,
+        ]);
+
+        $response = $this->actingAs($this->user)
+            ->postJson('/api/daily-service-entries', $this->basePayload([
+                'appointment_id' => $appointment->id,
+                'payment_status' => 'pending',
+            ]));
+
+        $response->assertCreated()
+            ->assertJsonFragment([
+                'appointment_id' => $appointment->id,
+                'original_appointment_price' => '100.00',
+                'payment_status' => 'pending',
+            ])
+            ->assertJsonPath('cash_register_id', null);
+
+        $this->assertDatabaseHas('daily_service_entries', [
+            'appointment_id' => $appointment->id,
+            'original_appointment_price' => '100.00',
+            'cash_register_id' => null,
+            'payment_status' => 'pending',
+        ]);
+
+        $this->assertDatabaseHas('appointments', [
+            'id' => $appointment->id,
+            'daily_service_entry_id' => $response->json('id'),
+        ]);
     }
 }
