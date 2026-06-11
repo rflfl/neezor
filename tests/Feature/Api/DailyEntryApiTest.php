@@ -295,21 +295,26 @@ class DailyEntryApiTest extends TestCase
             'customer_id' => $this->customer->id,
             'professional_id' => $this->professional->id,
             'service_id' => $this->service->id,
-            'cash_register_id' => null,
             'service_date' => $today,
             'gross_amount' => 100,
             'professional_percentage' => 40,
-            'professional_amount' => 40,
-            'salon_amount' => 60,
             'payment_status' => 'pending',
-            'payment_method' => null,
-            'notes' => null,
         ]);
 
         $response = $this->actingAs($this->user)
             ->getJson("/api/daily-service-entries?date={$today}");
 
         $response->assertOk()->assertJsonCount(3, 'data');
+    }
+
+    // test
+    public function test_rejects_invalid_date_format_with_422()
+    {
+        $response = $this->actingAs($this->user)
+            ->getJson('/api/daily-service-entries?date=foo');
+
+        $response->assertUnprocessable()
+            ->assertJsonFragment(['message' => 'Parâmetro "date" inválido. Use o formato YYYY-MM-DD.']);
     }
 
     // test

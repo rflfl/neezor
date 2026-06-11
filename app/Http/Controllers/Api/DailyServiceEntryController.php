@@ -20,6 +20,11 @@ class DailyServiceEntryController extends Controller
         $query = DailyServiceEntry::with(['customer', 'professional', 'service']);
 
         if ($request->date) {
+            if (! preg_match('/^\d{4}-\d{2}-\d{2}$/', $request->date)) {
+                return response()->json([
+                    'message' => 'Parâmetro "date" inválido. Use o formato YYYY-MM-DD.',
+                ], 422);
+            }
             $query->where('service_date', Carbon::parse($request->date));
         } elseif ($request->today) {
             $query->where('service_date', Carbon::today());
