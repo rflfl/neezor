@@ -256,4 +256,65 @@ class DailyServiceEntryAppointmentCheckoutTest extends TestCase
 
         $this->assertEquals(100.00, $cashRegister->fresh()->expected_amount);
     }
+
+    public function test_destroy_entry_clears_appointments_daily_service_entry_id(): void
+    {
+        $cashRegister = CashRegister::factory()->openToday()->create([
+            'opened_by' => $this->user->id,
+            'expected_amount' => 60,
+        ]);
+
+        $appointment = Appointment::factory()->completed()->create([
+            'customer_id' => $this->customer->id,
+            'professional_id' => $this->professional->id,
+            'service_id' => $this->service->id,
+        ]);
+
+        $entry = DailyServiceEntry::factory()->create([
+            'customer_id' => $this->customer->id,
+            'professional_id' => $this->professional->id,
+            'service_id' => $this->service->id,
+            'cash_register_id' => $cashRegister->id,
+            'payment_status' => 'paid',
+            'salon_amount' => 60,
+            'appointment_id' => $appointment->id,
+        ]);
+
+        $appointment->update(['daily_service_entry_id' => $entry->id]);
+        $this->assertEquals($entry->id, $appointment->fresh()->daily_service_entry_id);
+
+        $this->actingAs($this->user)
+            ->deleteJson("/api/daily-service-entries/{$entry->id}")
+            ->assertNoContent();
+
+        $this->assertNull($appointment->fresh()->daily_service_entry_id);
+        $this->assertEquals(0.00, $cashRegister->fresh()->expected_amount);
+    }
+
+    public function test_destroy_pending_entry_does_not_touch_cash_register_or_appointment_link(): void
+    {
+        $appointment = Appointment::factory()->completed()->create([
+            'customer_id' => $this->customer->id,
+            'professional_id' => $this->professional->id,
+            'service_id' => $this->service->id,
+        ]);
+
+        $entry = DailyServiceEntry::factory()->create([
+            'customer_id' => $this->customer->id,
+            'professional_id' => $this->professional->id,
+            'service_id' => $this->service->id,
+            'cash_register_id' => null,
+            'payment_status' => 'pending',
+            'salon_amount' => 60,
+            'appointment_id' => $appointment->id,
+        ]);
+
+        $appointment->update(['daily_service_entry_id' => $entry->id]);
+
+        $this->actingAs($this->user)
+            ->deleteJson("/api/daily-service-entries/{$entry->id}")
+            ->assertNoContent();
+
+        $this->assertNull($appointment->fresh()->daily_service_entry_id);
+    }
 }

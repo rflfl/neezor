@@ -214,15 +214,27 @@ class DailyServiceEntryController extends Controller
     {
         $this->authorize('delete', $dailyServiceEntry);
 
-        if ($dailyServiceEntry->cash_register_id && $dailyServiceEntry->payment_status === 'paid') {
-            $this->adjustCashRegisterExpectedAmount(
-                (int) $dailyServiceEntry->cash_register_id,
-                'decrement',
-                (float) $dailyServiceEntry->salon_amount,
-            );
-        }
+        $appointmentId = $dailyServiceEntry->appointment_id;
+        $cashRegisterId = $dailyServiceEntry->cash_register_id;
+        $salonAmount = (float) $dailyServiceEntry->salon_amount;
+        $isPaid = $dailyServiceEntry->payment_status === 'paid';
 
-        $dailyServiceEntry->delete();
+        DB::transaction(function () use ($dailyServiceEntry, $cashRegisterId, $salonAmount, $isPaid, $appointmentId) {
+            if ($cashRegisterId && $isPaid) {
+                $this->adjustCashRegisterExpectedAmount(
+                    $cashRegisterId,
+                    'decrement',
+                    $salonAmount,
+                );
+            }
+
+            $dailyServiceEntry->delete();
+
+            if ($appointmentId !== null) {
+                Appointment::where('id', $appointmentId)
+                    ->update(['daily_service_entry_id' => null]);
+            }
+        });
 
         return response()->json(null, 204);
     }
