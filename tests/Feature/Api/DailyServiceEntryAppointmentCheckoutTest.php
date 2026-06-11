@@ -1,0 +1,259 @@
+<?php
+
+namespace Tests\Feature\Api;
+
+use App\Models\Appointment;
+use App\Models\CashRegister;
+use App\Models\Customer;
+use App\Models\DailyServiceEntry;
+use App\Models\Organization;
+use App\Models\Professional;
+use App\Models\Service;
+use App\Models\User;
+use App\Services\TenantManager;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\TestCase;
+
+class DailyServiceEntryAppointmentCheckoutTest extends TestCase
+{
+    use RefreshDatabase;
+
+    protected User $user;
+
+    protected Organization $otherOrganization;
+
+    protected Customer $customer;
+
+    protected Professional $professional;
+
+    protected Service $service;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $this->user = User::factory()->create();
+        $this->customer = Customer::factory()->create();
+        $this->professional = Professional::factory()->create();
+        $this->service = Service::factory()->create([
+            'price' => 100,
+            'professional_percentage' => 40,
+            'salon_percentage' => 60,
+        ]);
+
+        $this->otherOrganization = Organization::factory()->create();
+    }
+
+    private function basePayload(array $overrides = []): array
+    {
+        return array_merge([
+            'customer_id' => $this->customer->id,
+            'professional_id' => $this->professional->id,
+            'service_id' => $this->service->id,
+            'service_date' => today()->format('Y-m-d'),
+            'gross_amount' => 100.00,
+            'professional_percentage' => 40,
+            'payment_status' => 'pending',
+        ], $overrides);
+    }
+
+    public function test_store_with_appointment_id_persists_link_and_original_price_snapshot(): void
+    {
+        $appointment = Appointment::factory()->completed()->create([
+            'customer_id' => $this->customer->id,
+            'professional_id' => $this->professional->id,
+            'service_id' => $this->service->id,
+            'service_price' => 100,
+            'professional_percentage' => 40,
+        ]);
+
+        $response = $this->actingAs($this->user)
+            ->postJson('/api/daily-service-entries', $this->basePayload([
+                'appointment_id' => $appointment->id,
+                'payment_status' => 'pending',
+            ]));
+
+        $response->assertCreated()
+            ->assertJsonFragment([
+                'appointment_id' => $appointment->id,
+                'original_appointment_price' => '100.00',
+            ]);
+
+        $this->assertDatabaseHas('daily_service_entries', [
+            'appointment_id' => $appointment->id,
+            'original_appointment_price' => '100.00',
+        ]);
+
+        $this->assertDatabaseHas('appointments', [
+            'id' => $appointment->id,
+            'daily_service_entry_id' => $response->json('id'),
+        ]);
+    }
+
+    public function test_store_original_appointment_price_snapshots_appointment_not_service(): void
+    {
+        $appointment = Appointment::factory()->completed()->create([
+            'customer_id' => $this->customer->id,
+            'professional_id' => $this->professional->id,
+            'service_id' => $this->service->id,
+            'service_price' => 87.50,
+            'professional_percentage' => 40,
+        ]);
+
+        $response = $this->actingAs($this->user)
+            ->postJson('/api/daily-service-entries', $this->basePayload([
+                'appointment_id' => $appointment->id,
+                'gross_amount' => 80.00,
+            ]));
+
+        $response->assertCreated()
+            ->assertJsonFragment([
+                'gross_amount' => '80.00',
+                'original_appointment_price' => '87.50',
+            ]);
+    }
+
+    public function test_store_rejects_appointment_id_with_status_scheduled(): void
+    {
+        $appointment = Appointment::factory()->create([
+            'customer_id' => $this->customer->id,
+            'professional_id' => $this->professional->id,
+            'service_id' => $this->service->id,
+            'status' => 'scheduled',
+        ]);
+
+        $response = $this->actingAs($this->user)
+            ->postJson('/api/daily-service-entries', $this->basePayload([
+                'appointment_id' => $appointment->id,
+            ]));
+
+        $response->assertUnprocessable()
+            ->assertJsonValidationErrors(['appointment_id']);
+    }
+
+    public function test_store_rejects_appointment_id_for_each_non_completed_status(): void
+    {
+        $statuses = ['scheduled', 'confirmed', 'in_progress', 'cancelled', 'no_show'];
+
+        foreach ($statuses as $status) {
+            $appointment = Appointment::factory()->create([
+                'customer_id' => $this->customer->id,
+                'professional_id' => $this->professional->id,
+                'service_id' => $this->service->id,
+                'status' => $status,
+            ]);
+
+            $response = $this->actingAs($this->user)
+                ->postJson('/api/daily-service-entries', $this->basePayload([
+                    'appointment_id' => $appointment->id,
+                ]));
+
+            $response->assertUnprocessable()
+                ->assertJsonValidationErrors(['appointment_id']);
+        }
+    }
+
+    public function test_store_rejects_appointment_id_from_other_organization(): void
+    {
+        TenantManager::setCurrentTenant($this->otherOrganization);
+        $foreignAppointment = Appointment::factory()->completed()->create([
+            'customer_id' => Customer::factory()->create(['organization_id' => $this->otherOrganization->id]),
+            'professional_id' => Professional::factory()->create(['organization_id' => $this->otherOrganization->id]),
+            'service_id' => Service::factory()->create(['organization_id' => $this->otherOrganization->id]),
+            'service_price' => 100,
+        ]);
+        TenantManager::setCurrentTenant($this->organization);
+
+        $response = $this->actingAs($this->user)
+            ->postJson('/api/daily-service-entries', $this->basePayload([
+                'appointment_id' => $foreignAppointment->id,
+            ]));
+
+        $response->assertUnprocessable()
+            ->assertJsonValidationErrors(['appointment_id']);
+    }
+
+    public function test_store_without_appointment_id_still_works_and_keeps_snapshot_null(): void
+    {
+        $response = $this->actingAs($this->user)
+            ->postJson('/api/daily-service-entries', $this->basePayload());
+
+        $response->assertCreated()
+            ->assertJsonPath('appointment_id', null)
+            ->assertJsonPath('original_appointment_price', null);
+    }
+
+    public function test_store_with_appointment_id_paid_atomically_increments_expected_amount(): void
+    {
+        $cashRegister = CashRegister::factory()->openToday()->create([
+            'opened_by' => $this->user->id,
+            'expected_amount' => 0,
+        ]);
+
+        $appointment = Appointment::factory()->completed()->create([
+            'customer_id' => $this->customer->id,
+            'professional_id' => $this->professional->id,
+            'service_id' => $this->service->id,
+            'service_price' => 100,
+        ]);
+
+        $response = $this->actingAs($this->user)
+            ->postJson('/api/daily-service-entries', $this->basePayload([
+                'appointment_id' => $appointment->id,
+                'payment_status' => 'paid',
+                'payment_method' => 'pix',
+                'gross_amount' => 100.00,
+            ]));
+
+        $response->assertCreated();
+
+        $this->assertEquals(60.00, $cashRegister->fresh()->expected_amount);
+    }
+
+    public function test_destroy_paid_entry_atomic_decrement_of_expected_amount(): void
+    {
+        $cashRegister = CashRegister::factory()->openToday()->create([
+            'opened_by' => $this->user->id,
+            'expected_amount' => 100,
+        ]);
+
+        $entry = DailyServiceEntry::factory()->create([
+            'customer_id' => $this->customer->id,
+            'professional_id' => $this->professional->id,
+            'service_id' => $this->service->id,
+            'cash_register_id' => $cashRegister->id,
+            'payment_status' => 'paid',
+            'salon_amount' => 60,
+        ]);
+
+        $this->actingAs($this->user)
+            ->deleteJson("/api/daily-service-entries/{$entry->id}")
+            ->assertNoContent();
+
+        $this->assertEquals(40.00, $cashRegister->fresh()->expected_amount);
+    }
+
+    public function test_destroy_paid_entry_noop_when_cash_register_already_closed(): void
+    {
+        $cashRegister = CashRegister::factory()->create([
+            'opened_by' => $this->user->id,
+            'expected_amount' => 100,
+            'status' => CashRegister::STATE_CLOSED,
+        ]);
+
+        $entry = DailyServiceEntry::factory()->create([
+            'customer_id' => $this->customer->id,
+            'professional_id' => $this->professional->id,
+            'service_id' => $this->service->id,
+            'cash_register_id' => $cashRegister->id,
+            'payment_status' => 'paid',
+            'salon_amount' => 60,
+        ]);
+
+        $this->actingAs($this->user)
+            ->deleteJson("/api/daily-service-entries/{$entry->id}")
+            ->assertNoContent();
+
+        $this->assertEquals(100.00, $cashRegister->fresh()->expected_amount);
+    }
+}

@@ -3,15 +3,17 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Models\Appointment;
 use App\Models\CashRegister;
 use App\Models\DailyServiceEntry;
-use App\Models\Service;
 use App\Services\CashRegisterStatus;
 use App\Services\PackageService;
 use App\Services\TenantManager;
-use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Log;
 use Carbon\Carbon;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Validation\ValidationException;
 
 class DailyServiceEntryController extends Controller
 {
@@ -27,6 +29,7 @@ class DailyServiceEntryController extends Controller
             }
             if (! $valid) {
                 $msg = 'Parâmetro "date" inválido. Use o formato YYYY-MM-DD.';
+
                 return response()->json([
                     'message' => $msg,
                     'errors' => ['date' => [$msg]],
@@ -56,6 +59,11 @@ class DailyServiceEntryController extends Controller
             'customer_id' => 'required|exists:customers,id',
             'professional_id' => 'required|exists:professionals,id',
             'service_id' => 'required|exists:services,id',
+            'appointment_id' => [
+                'nullable',
+                'integer',
+                'exists:appointments,id,organization_id,'.TenantManager::getTenantId(),
+            ],
             'service_date' => 'required|date',
             'gross_amount' => 'required|numeric|min:0',
             'professional_percentage' => 'required|numeric|min:0|max:100',
@@ -63,6 +71,20 @@ class DailyServiceEntryController extends Controller
             'payment_method' => 'sometimes|in:cash,pix,card,mixed',
             'notes' => 'nullable|string',
         ]);
+
+        if (! empty($validated['appointment_id'])) {
+            $appointment = Appointment::where('id', $validated['appointment_id'])
+                ->where('organization_id', TenantManager::getTenantId())
+                ->first();
+
+            if (! $appointment || $appointment->status !== 'completed') {
+                throw ValidationException::withMessages([
+                    'appointment_id' => ['Apenas agendamentos concluídos podem gerar lançamento.'],
+                ]);
+            }
+
+            $validated['original_appointment_price'] = $appointment->service_price;
+        }
 
         if ($validated['payment_status'] === 'paid') {
             $status = CashRegisterStatus::current();
@@ -90,15 +112,26 @@ class DailyServiceEntryController extends Controller
         $professionalAmount = round($validated['gross_amount'] * $validated['professional_percentage'] / 100, 2);
         $salonAmount = $validated['gross_amount'] - $professionalAmount;
 
-        $entry = DailyServiceEntry::create(array_merge($validated, [
-            'professional_amount' => $professionalAmount,
-            'salon_amount' => $salonAmount,
-        ]));
+        $entry = DB::transaction(function () use ($validated, $professionalAmount, $salonAmount) {
+            $entry = DailyServiceEntry::create(array_merge($validated, [
+                'professional_amount' => $professionalAmount,
+                'salon_amount' => $salonAmount,
+            ]));
 
-        if ($entry->payment_status === 'paid' && $entry->cash_register_id) {
-            $cashRegister = CashRegister::find($entry->cash_register_id);
-            $cashRegister->expected_amount += $salonAmount;
-            $cashRegister->save();
+            if ($entry->payment_status === 'paid' && $entry->cash_register_id) {
+                $this->adjustCashRegisterExpectedAmount(
+                    (int) $entry->cash_register_id,
+                    'increment',
+                    (float) $salonAmount,
+                );
+            }
+
+            return $entry;
+        });
+
+        if ($entry->appointment_id) {
+            Appointment::where('id', $entry->appointment_id)
+                ->update(['daily_service_entry_id' => $entry->id]);
         }
 
         $customer = $entry->customer;
@@ -122,6 +155,7 @@ class DailyServiceEntryController extends Controller
     public function show(DailyServiceEntry $dailyServiceEntry)
     {
         $this->authorize('view', $dailyServiceEntry);
+
         return $dailyServiceEntry->load(['customer', 'professional', 'service', 'cashRegister']);
     }
 
@@ -148,7 +182,7 @@ class DailyServiceEntryController extends Controller
             $validated['salon_amount'] = $grossAmount - $validated['professional_amount'];
         }
 
-        if (!$wasPaid && $willBePaid) {
+        if (! $wasPaid && $willBePaid) {
             $status = CashRegisterStatus::current();
 
             if ($status['state'] !== CashRegisterStatus::STATE_OPEN) {
@@ -181,15 +215,40 @@ class DailyServiceEntryController extends Controller
         $this->authorize('delete', $dailyServiceEntry);
 
         if ($dailyServiceEntry->cash_register_id && $dailyServiceEntry->payment_status === 'paid') {
-            $cashRegister = CashRegister::find($dailyServiceEntry->cash_register_id);
-            if ($cashRegister && $cashRegister->status === CashRegister::STATE_OPEN) {
-                $cashRegister->expected_amount -= $dailyServiceEntry->salon_amount;
-                $cashRegister->save();
-            }
+            $this->adjustCashRegisterExpectedAmount(
+                (int) $dailyServiceEntry->cash_register_id,
+                'decrement',
+                (float) $dailyServiceEntry->salon_amount,
+            );
         }
 
         $dailyServiceEntry->delete();
 
         return response()->json(null, 204);
+    }
+
+    // TODO: Phase 2 — extend `update()` with `appointment_id` support (parity with `store()`).
+    // The pre-existing `update()` already has a latent bug for `expected_amount` recompute
+    // on paid entries (see ADR-003 / TechSpec Open Question 5). Deferred.
+
+    private function adjustCashRegisterExpectedAmount(
+        int $cashRegisterId,
+        string $operation,
+        float $amount,
+    ): void {
+        DB::transaction(function () use ($cashRegisterId, $operation, $amount) {
+            $register = CashRegister::whereKey($cashRegisterId)
+                ->where('status', CashRegister::STATE_OPEN)
+                ->lockForUpdate()
+                ->first();
+
+            if (! $register) {
+                return;
+            }
+
+            $delta = $operation === 'increment' ? $amount : -$amount;
+            $register->expected_amount = round(((float) $register->expected_amount) + $delta, 2);
+            $register->save();
+        });
     }
 }
