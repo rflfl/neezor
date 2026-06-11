@@ -319,6 +319,18 @@ class DailyEntryApiTest extends TestCase
     }
 
     // test
+    public function test_rejects_semantically_invalid_dates_with_422()
+    {
+        $badDates = ['2026-13-45', '2026-01-32', '2026-00-01', '0000-01-01'];
+
+        foreach ($badDates as $bad) {
+            $this->actingAs($this->user)
+                ->getJson("/api/daily-service-entries?date={$bad}")
+                ->assertUnprocessable();
+        }
+    }
+
+    // test
     public function test_filters_entries_by_payment_status()
     {
         DailyServiceEntry::factory()->create([

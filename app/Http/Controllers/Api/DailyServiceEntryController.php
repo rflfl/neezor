@@ -27,6 +27,14 @@ class DailyServiceEntryController extends Controller
                     'errors' => ['date' => [$msg]],
                 ], 422);
             }
+            [$y, $m, $d] = explode('-', $request->date);
+            if (! checkdate((int) $m, (int) $d, (int) $y)) {
+                $msg = 'Parâmetro "date" inválido. Use o formato YYYY-MM-DD.';
+                return response()->json([
+                    'message' => $msg,
+                    'errors' => ['date' => [$msg]],
+                ], 422);
+            }
             $query->where('service_date', Carbon::parse($request->date));
         } elseif ($request->today) {
             $query->where('service_date', Carbon::today());
