@@ -203,6 +203,14 @@ function changeDate(days: number) {
     const end = new Date(urlFilterEndDate.value);
     end.setDate(end.getDate() + days);
     urlFilterEndDate.value = localDateStr(end);
+
+    const params = new URLSearchParams(window.location.search);
+    params.set('start_date', urlFilterStartDate.value);
+    params.set('end_date', urlFilterEndDate.value);
+    if (urlFilterPaymentMethod.value) {
+      params.set('payment_method', urlFilterPaymentMethod.value);
+    }
+    router.replace({ url: `${window.location.pathname}?${params.toString()}` });
   } else {
     const date = new Date(selectedDate.value);
     date.setDate(date.getDate() + days);

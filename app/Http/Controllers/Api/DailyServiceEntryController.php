@@ -24,6 +24,15 @@ class DailyServiceEntryController extends Controller
     {
         $query = DailyServiceEntry::with(['customer', 'professional', 'service']);
 
+        if (($request->start_date && !$request->end_date) || (!$request->start_date && $request->end_date)) {
+            return response()->json([
+                'message' => 'Os parâmetros "start_date" e "end_date" devem ser informados juntos.',
+                'errors' => [
+                    'start_date' => 'Informe start_date e end_date juntos, ou nenhum dos dois.',
+                ],
+            ], 422);
+        }
+
         if ($request->start_date && $request->end_date) {
             $errors = [];
 

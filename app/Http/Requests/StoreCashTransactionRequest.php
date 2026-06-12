@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests;
 
+use App\Support\PaymentMethod;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -16,7 +17,7 @@ class StoreCashTransactionRequest extends FormRequest
     {
         return [
             'type' => ['required', 'string', Rule::in(['income', 'expense', 'withdrawal', 'supply'])],
-            'payment_method' => ['nullable', 'string', Rule::in(['cash', 'pix', 'card', 'mixed'])],
+            'payment_method' => ['nullable', 'string', Rule::in(PaymentMethod::ALL)],
             'amount' => ['required', 'numeric', 'min:0.01'],
             'description' => ['required', 'string', 'max:500'],
         ];

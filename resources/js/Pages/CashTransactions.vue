@@ -5,6 +5,7 @@ import AppLayout from '@/Layouts/AppLayout.vue';
 import { useApi } from '@/composables/useApi';
 import { useCashRegisterStatus, refresh, recordFailure } from '@/composables/useCashRegisterStatus';
 import CashRegisterStatusBanner from '@/Components/CashRegisterStatusBanner.vue';
+import { PAYMENT_METHODS, PAYMENT_METHOD_LABELS } from '@/lib/paymentMethod';
 
 const props = defineProps<{
   type: string;
@@ -38,12 +39,7 @@ const typeConfig: Record<string, { label: string; color: string; icon: any; apiT
 
 const config = computed(() => typeConfig[props.type] || typeConfig.entrada);
 
-const paymentMethodLabels: Record<string, string> = {
-  cash: 'Dinheiro',
-  pix: 'PIX',
-  card: 'Cartão',
-  mixed: 'Misto',
-};
+const paymentMethodLabels = PAYMENT_METHOD_LABELS;
 
 onMounted(() => {
   fetchCashRegister();
@@ -275,10 +271,7 @@ const totalAmount = computed(() => {
               <div>
                 <label class="block text-sm font-medium text-text dark:text-white mb-2">Forma de Pagamento</label>
                 <select v-model="form.payment_method" class="w-full px-4 py-2 bg-secondary/30 dark:bg-zinc-800 border border-border/50 rounded-xl focus:border-teal-600 focus:ring-2 focus:ring-teal-600/20 outline-none">
-                  <option value="cash">Dinheiro</option>
-                  <option value="pix">PIX</option>
-                  <option value="card">Cartão</option>
-                  <option value="mixed">Misto</option>
+                  <option v-for="m in PAYMENT_METHODS" :key="m" :value="m">{{ PAYMENT_METHOD_LABELS[m] }}</option>
                 </select>
               </div>
             </div>

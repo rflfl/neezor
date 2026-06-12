@@ -534,6 +534,26 @@ class DailyEntryApiTest extends TestCase
             ->assertJsonStructure(['message', 'errors' => ['start_date']]);
     }
 
+    public function test_index_rejects_start_date_without_end_date_with_422(): void
+    {
+        $response = $this->actingAs($this->user)
+            ->getJson('/api/daily-service-entries?start_date=2026-06-01');
+
+        $response->assertUnprocessable()
+            ->assertJsonStructure(['message', 'errors'])
+            ->assertJsonFragment(['message' => 'Os parâmetros "start_date" e "end_date" devem ser informados juntos.']);
+    }
+
+    public function test_index_rejects_end_date_without_start_date_with_422(): void
+    {
+        $response = $this->actingAs($this->user)
+            ->getJson('/api/daily-service-entries?end_date=2026-06-07');
+
+        $response->assertUnprocessable()
+            ->assertJsonStructure(['message', 'errors'])
+            ->assertJsonFragment(['message' => 'Os parâmetros "start_date" e "end_date" devem ser informados juntos.']);
+    }
+
     public function test_index_falls_back_to_date_when_no_range(): void
     {
         $date = '2026-06-01';
