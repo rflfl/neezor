@@ -3,7 +3,7 @@ provider: manual
 pr:
 round: 1
 round_created_at: 2026-06-12T00:55:08Z
-status: pending
+status: resolved
 file: resources/js/Components/Checkout/FinalizeAndChargeModal.vue
 line: 186
 severity: medium
@@ -59,5 +59,13 @@ The error display block at line 405-409 already iterates `errors.value` and rend
 
 ## Triage
 
-- Decision: `UNREVIEWED`
-- Notes:
+- Decision: `valid`
+- Notes: Both issues confirmed. (1) Catch block silently swallows 500, network, 403, 409 errors with no user feedback. (2) `appointment_id` validation errors render as raw key since there's no form field.
+
+## Fix
+
+Updated catch block in `submit()` to:
+1. Map `appointment_id` errors to `_global` key so they display in the error banner instead of as a raw key.
+2. Handle `e.response.data.message` from API as `{ _global: [...] }`.
+3. Fallback with generic Portuguese message `'Não foi possível registrar o lançamento. Tente novamente.'` for unclassified errors.
+4. Template already iterates `errors` object and renders `error[0]` per key, so `_global` renders cleanly with no template changes.

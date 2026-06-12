@@ -191,7 +191,16 @@ async function submit() {
   } catch (e: any) {
     savingAsPending.value = false;
     if (e?.response?.data?.errors) {
-      errors.value = e.response.data.errors;
+      const errs = { ...e.response.data.errors };
+      if (errs.appointment_id) {
+        errs._global = errs.appointment_id;
+        delete errs.appointment_id;
+      }
+      errors.value = errs;
+    } else if (e?.response?.data?.message) {
+      errors.value = { _global: [e.response.data.message] };
+    } else {
+      errors.value = { _global: ['Não foi possível registrar o lançamento. Tente novamente.'] };
     }
     if (e?.response?.data?.cash_register_state) {
       recordFailure(e.response.data.cash_register_state);
