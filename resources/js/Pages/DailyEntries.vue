@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref, reactive, onMounted, computed } from 'vue';
 import { PhClipboardText, PhPlus, PhX, PhPencil, PhTrash, PhCurrencyCircleDollar, PhUser, PhScissors, PhPackage, PhWarningCircle } from '@phosphor-icons/vue';
-import { usePage } from '@inertiajs/vue3';
+import { usePage, router } from '@inertiajs/vue3';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import { useApi, localDateStr } from '@/composables/useApi';
 import { useCashRegisterStatus, refresh, recordFailure } from '@/composables/useCashRegisterStatus';
@@ -216,6 +216,7 @@ function clearUrlFilter() {
   urlFilterStartDate.value = null;
   urlFilterEndDate.value = null;
   fetchEntries();
+  router.replace({ url: window.location.pathname });
 }
 
 function formatDate(dateStr: string) {
@@ -316,13 +317,24 @@ const dayTotals = computed(() => {
       <!-- Date Navigation -->
       <div class="bg-white dark:bg-zinc-900 rounded-2xl p-4 border border-border/50">
         <div class="flex items-center justify-between">
-          <button @click="changeDate(-1)" class="p-2 text-muted hover:text-teal-600 transition-colors">
+          <button
+            @click="changeDate(-1)"
+            :title="urlFilterStartDate ? 'Período anterior' : 'Dia anterior'"
+            class="p-2 text-muted hover:text-teal-600 transition-colors"
+          >
             &larr;
           </button>
           <div class="text-center">
-            <h3 class="text-lg font-semibold text-text dark:text-white">{{ formatDate(selectedDate) }}</h3>
+            <h3 v-if="urlFilterStartDate" class="text-lg font-semibold text-text dark:text-white">
+              {{ formatDateBR(urlFilterStartDate) }} → {{ formatDateBR(urlFilterEndDate) }}
+            </h3>
+            <h3 v-else class="text-lg font-semibold text-text dark:text-white">{{ formatDate(selectedDate) }}</h3>
           </div>
-          <button @click="changeDate(1)" class="p-2 text-muted hover:text-teal-600 transition-colors">
+          <button
+            @click="changeDate(1)"
+            :title="urlFilterStartDate ? 'Próximo período' : 'Próximo dia'"
+            class="p-2 text-muted hover:text-teal-600 transition-colors"
+          >
             &rarr;
           </button>
         </div>
@@ -429,7 +441,8 @@ const dayTotals = computed(() => {
 
         <div v-if="entries.length === 0 && !loadError" class="text-center py-12 text-muted">
           <PhClipboardText class="w-12 h-12 mx-auto mb-4 opacity-50" />
-           <p>Você ainda não registrou nenhum atendimento em {{ formatDateBR(selectedDate) }}.</p>
+           <p v-if="urlFilterStartDate">Nenhum atendimento encontrado no período {{ formatDateBR(urlFilterStartDate) }} → {{ formatDateBR(urlFilterEndDate) }}.</p>
+           <p v-else>Você ainda não registrou nenhum atendimento em {{ formatDateBR(selectedDate) }}.</p>
           <p v-if="state.state === 'closed'" class="text-sm mt-2 opacity-75">
             Abra o caixa para registrar um novo atendimento.
           </p>
