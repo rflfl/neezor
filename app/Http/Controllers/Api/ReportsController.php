@@ -93,7 +93,7 @@ class ReportsController extends Controller
             ->groupBy('payment_method')
             ->get();
 
-        $paymentMethods = $this->buildPaymentMethodBreakdown($paymentMethodRows, $periodRevenue);
+        $paymentMethods = $this->buildPaymentMethodBreakdown($paymentMethodRows);
 
         // Chart data for the last 7 days (or period if shorter)
         $daysCount = min(7, $startDate->diffInDays($endDate) + 1);
@@ -166,7 +166,7 @@ class ReportsController extends Controller
         ]);
     }
 
-    private function buildPaymentMethodBreakdown($rows, float $periodRevenue): array
+    private function buildPaymentMethodBreakdown($rows): array
     {
         $rowMap = [];
         foreach ($rows as $row) {
