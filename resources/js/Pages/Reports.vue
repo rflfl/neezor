@@ -1,9 +1,11 @@
 <script setup lang="ts">
-import { ref, computed, onMounted, reactive, watch } from 'vue';
-import { PhChartLine, PhCalendar, PhCurrencyCircleDollar, PhUsers, PhScissors, PhWallet, PhFunnel, PhReceipt, PhPlus, PhX, PhTrash } from '@phosphor-icons/vue';
+import { ref, computed, onMounted, reactive, watch, nextTick, shallowRef, onBeforeUnmount } from 'vue';
+import { PhChartLine, PhCalendar, PhCurrencyCircleDollar, PhUsers, PhScissors, PhWallet, PhFunnel, PhReceipt, PhPlus, PhX, PhTrash, PhCreditCard } from '@phosphor-icons/vue';
+import { router } from '@inertiajs/vue3';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import MultiSelect from '@/Components/MultiSelect.vue';
 import { firstError } from '@/lib/utils';
+import { PAYMENT_METHOD_LABELS } from '@/lib/paymentMethod';
 import { useApi, localDateStr } from '@/composables/useApi';
 
 const api = useApi();
@@ -13,7 +15,7 @@ const endDate = ref('');
 const report = ref<any>(null);
 const reportLoading = ref(false);
 const expenseLoading = ref(false);
-const activeTab = ref<'resumo' | 'despesas'>('resumo');
+const activeTab = ref<'resumo' | 'despesas' | 'pagamentos'>('resumo');
 const expenses = ref<any[]>([]);
 const showExpenseModal = ref(false);
 const editingExpense = ref<any>(null);
@@ -33,6 +35,76 @@ const expenseCategoryFilterIds = ref<number[]>([]);
 watch(expenseCategoryFilterIds, () => {
   fetchExpenses();
 });
+
+const paymentsChart = shallowRef<any>(null);
+
+const onPaymentsChartResize = () => {
+  paymentsChart.value?.render();
+};
+
+watch([activeTab, () => report.value?.payment_methods], async ([tab, methods]) => {
+  if (paymentsChart.value) {
+    window.removeEventListener('resize', onPaymentsChartResize);
+    paymentsChart.value.destroy();
+    paymentsChart.value = null;
+  }
+
+  if (tab === 'pagamentos' && methods && methods.length > 0) {
+    await nextTick();
+    const el = document.getElementById('payments-donut');
+    if (!el) return;
+
+    const ApexCharts = (window as any).ApexCharts;
+    if (!ApexCharts) return;
+
+    paymentsChart.value = new ApexCharts(el, {
+      chart: { type: 'donut', height: 320, fontFamily: 'Inter, sans-serif' },
+      series: methods.map((m: any) => m.total),
+      labels: methods.map((m: any) => m.label),
+      colors: ['#0d9488', '#f59e0b', '#ef4444', '#8b5cf6', '#6b7280'],
+      legend: { position: 'bottom', labels: { colors: '#7A7974' } },
+      plotOptions: {
+        pie: {
+          donut: {
+            size: '70%',
+            labels: {
+              show: true,
+              total: {
+                show: true,
+                label: 'Total',
+                formatter: () => 'R$ ' + methods.reduce((s: number, m: any) => s + m.total, 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 }),
+              },
+            },
+          },
+        },
+      },
+      dataLabels: { enabled: false },
+      stroke: { width: 0 },
+      tooltip: {
+        y: {
+          formatter: (val: number, { seriesIndex }: any) => {
+            const m = methods[seriesIndex];
+            return `${m.label} — R$ ${m.total.toLocaleString('pt-BR', { minimumFractionDigits: 2 })} — ${m.percentage}%`;
+          },
+        },
+      },
+    });
+    paymentsChart.value.render();
+    window.addEventListener('resize', onPaymentsChartResize);
+  }
+});
+
+onBeforeUnmount(() => {
+  window.removeEventListener('resize', onPaymentsChartResize);
+  if (paymentsChart.value) {
+    paymentsChart.value.destroy();
+    paymentsChart.value = null;
+  }
+});
+
+function goToMethodEntries(method: string) {
+  router.visit(`/lancamentos?payment_method=${method}&start_date=${startDate.value}&end_date=${endDate.value}`);
+}
 
 onMounted(() => {
   const today = new Date();
@@ -152,6 +224,16 @@ const periodLabel = computed(() => {
 const totalExpenses = computed(() => {
   return expenses.value.reduce((sum, e) => sum + (parseFloat(e.amount) || 0), 0);
 });
+
+const paymentsGrandTotal = computed(() => {
+  if (!report.value?.payment_methods) return 0;
+  return report.value.payment_methods.reduce((s: number, m: any) => s + m.total, 0);
+});
+
+const paymentsGrandCount = computed(() => {
+  if (!report.value?.payment_methods) return 0;
+  return report.value.payment_methods.reduce((s: number, m: any) => s + m.count, 0);
+});
 </script>
 
 <template>
@@ -203,6 +285,16 @@ const totalExpenses = computed(() => {
             <div class="flex items-center justify-center gap-2">
               <PhReceipt class="w-4 h-4" />
               Despesas
+            </div>
+          </button>
+          <button
+            @click="activeTab = 'pagamentos'"
+            class="flex-1 px-4 py-3 text-sm font-medium transition-colors"
+            :class="activeTab === 'pagamentos' ? 'text-teal-600 border-b-2 border-teal-600 bg-teal-50 dark:bg-teal-900/10' : 'text-muted hover:text-text'"
+          >
+            <div class="flex items-center justify-center gap-2">
+              <PhCreditCard class="w-4 h-4" />
+              Pagamentos
             </div>
           </button>
         </div>
@@ -391,6 +483,57 @@ const totalExpenses = computed(() => {
               <PhReceipt class="w-12 h-12 mx-auto mb-4 opacity-50" />
               <p>Nenhuma despesa para este período</p>
             </div>
+          </div>
+        </div>
+
+        <!-- Pagamentos Tab -->
+        <div v-else-if="activeTab === 'pagamentos'" class="p-6 space-y-6">
+          <div v-if="report?.payment_methods?.length" class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            <!-- Table -->
+            <div class="bg-secondary/30 rounded-2xl p-6">
+              <h3 class="text-lg font-semibold text-text dark:text-white mb-4">Formas de Pagamento</h3>
+              <div class="overflow-x-auto">
+                <table class="w-full text-sm">
+                  <thead>
+                    <tr class="border-b border-border/50 text-muted">
+                      <th class="text-left py-2 font-medium">Método</th>
+                      <th class="text-right py-2 font-medium">Qtd</th>
+                      <th class="text-right py-2 font-medium">Total</th>
+                      <th class="text-right py-2 font-medium">%</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr
+                      v-for="(m, idx) in report.payment_methods"
+                      :key="m.method"
+                      @click="goToMethodEntries(m.method)"
+                      class="border-b border-border/50 hover:bg-white dark:hover:bg-zinc-800 cursor-pointer transition-colors"
+                    >
+                      <td class="py-3 font-medium text-text dark:text-white">{{ m.label }}</td>
+                      <td class="py-3 text-right text-muted">{{ m.count }}</td>
+                      <td class="py-3 text-right font-semibold text-teal-600">{{ formatCurrency(m.total) }}</td>
+                      <td class="py-3 text-right text-muted">{{ m.percentage }}%</td>
+                    </tr>
+                    <!-- Grand Total -->
+                    <tr class="font-semibold bg-secondary/50">
+                      <td class="py-3 text-text dark:text-white">Total</td>
+                      <td class="py-3 text-right text-text dark:text-white">{{ paymentsGrandCount }}</td>
+                      <td class="py-3 text-right text-teal-600">{{ formatCurrency(paymentsGrandTotal) }}</td>
+                      <td class="py-3 text-right text-text dark:text-white">100%</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+            <!-- Donut -->
+            <div class="bg-secondary/30 rounded-2xl p-6">
+              <h3 class="text-lg font-semibold text-text dark:text-white mb-4">Distribuição</h3>
+              <div id="payments-donut"></div>
+            </div>
+          </div>
+          <div v-else class="text-center py-12 text-muted">
+            <PhCreditCard class="w-12 h-12 mx-auto mb-4 opacity-50" />
+            <p>Nenhum lançamento pago no período</p>
           </div>
         </div>
       </div>
