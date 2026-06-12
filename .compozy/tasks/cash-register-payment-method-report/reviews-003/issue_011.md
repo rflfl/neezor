@@ -3,7 +3,7 @@ provider: manual
 pr:
 round: 3
 round_created_at: 2026-06-12T19:05:11Z
-status: pending
+status: resolved
 file: app/Http/Controllers/Api/DailyServiceEntryController.php
 line: 27
 severity: low
@@ -44,5 +44,10 @@ The strict option is safer (no surprise defaults) and matches the round-1 fix ph
 
 ## Triage
 
-- Decision: `UNREVIEWED`
-- Notes:
+- Decision: `VALID`
+- Root cause: `index()` method in `DailyServiceEntryController` had no guard for one-sided date range params — when only `start_date` or `end_date` was provided, the `if (start_date && end_date)` gate was false and the param was silently ignored, falling through to `date`/`today` branches or unfiltered listing.
+- Fix: Added a guard before the existing range check that returns 422 when exactly one of `start_date`/`end_date` is present, with a clear message: "Os parâmetros \"start_date\" e \"end_date\" devem ser informados juntos."
+- Tests added:
+  - `test_index_rejects_start_date_without_end_date_with_422`
+  - `test_index_rejects_end_date_without_start_date_with_422`
+- Both new tests pass. Full suite: 697 passed, 6 skipped, 0 failures.
