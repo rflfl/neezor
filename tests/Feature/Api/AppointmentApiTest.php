@@ -4,10 +4,12 @@ namespace Tests\Feature\Api;
 
 use App\Models\Appointment;
 use App\Models\Customer;
+use App\Models\DailyServiceEntry;
 use App\Models\Organization;
 use App\Models\Professional;
 use App\Models\Service;
 use App\Models\User;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -207,5 +209,100 @@ class AppointmentApiTest extends TestCase
             ->assertNoContent();
 
         $this->assertSoftDeleted('appointments', ['id' => $appointment->id]);
+    }
+
+    public function test_index_includes_daily_service_entry_relation(): void
+    {
+        $appointment = Appointment::factory()->create([
+            'customer_id' => $this->customer->id,
+            'professional_id' => $this->professional->id,
+            'service_id' => $this->service->id,
+        ]);
+
+        $entry = DailyServiceEntry::factory()->create([
+            'appointment_id' => $appointment->id,
+        ]);
+
+        $appointment->update(['daily_service_entry_id' => $entry->id]);
+
+        $response = $this->actingAs($this->user)
+            ->getJson('/api/appointments');
+
+        $response->assertOk();
+        $this->assertArrayHasKey('daily_service_entry', $response->json('data.0'));
+        $this->assertNotNull($response->json('data.0.daily_service_entry'));
+        $this->assertEquals($entry->id, $response->json('data.0.daily_service_entry.id'));
+    }
+
+    public function test_show_includes_daily_service_entry_relation(): void
+    {
+        $appointment = Appointment::factory()->create([
+            'customer_id' => $this->customer->id,
+            'professional_id' => $this->professional->id,
+            'service_id' => $this->service->id,
+        ]);
+
+        $entry = DailyServiceEntry::factory()->create([
+            'appointment_id' => $appointment->id,
+        ]);
+
+        $appointment->update(['daily_service_entry_id' => $entry->id]);
+
+        $response = $this->actingAs($this->user)
+            ->getJson("/api/appointments/{$appointment->id}");
+
+        $response->assertOk();
+        $this->assertArrayHasKey('daily_service_entry', $response->json());
+        $this->assertNotNull($response->json('daily_service_entry'));
+        $this->assertEquals($entry->id, $response->json('daily_service_entry.id'));
+    }
+
+    public function test_show_returns_null_daily_service_entry_when_not_linked(): void
+    {
+        $appointment = Appointment::factory()->create([
+            'customer_id' => $this->customer->id,
+            'professional_id' => $this->professional->id,
+            'service_id' => $this->service->id,
+        ]);
+
+        $response = $this->actingAs($this->user)
+            ->getJson("/api/appointments/{$appointment->id}");
+
+        $response->assertOk();
+        $this->assertArrayHasKey('daily_service_entry', $response->json());
+        $this->assertNull($response->json('daily_service_entry'));
+    }
+
+    public function test_index_does_not_n_plus_1_daily_service_entry_queries(): void
+    {
+        $appointments = Appointment::factory()->count(5)->create([
+            'customer_id' => $this->customer->id,
+            'professional_id' => $this->professional->id,
+            'service_id' => $this->service->id,
+        ]);
+
+        foreach ($appointments as $app) {
+            $entry = DailyServiceEntry::factory()->create([
+                'appointment_id' => $app->id,
+            ]);
+            $app->update(['daily_service_entry_id' => $entry->id]);
+        }
+
+        $this->actingAs($this->user);
+
+        DB::enableQueryLog();
+
+        $response = $this->getJson('/api/appointments');
+
+        $response->assertOk();
+
+        $queries = DB::getQueryLog();
+        $dailyServiceEntryQueries = collect($queries)
+            ->filter(fn ($q) => str_contains($q['query'], 'daily_service_entries'))
+            ->count();
+
+        $this->assertLessThanOrEqual(2, $dailyServiceEntryQueries,
+            'Expected at most 2 daily_service_entries queries (1 for count + 1 for data), got ' . $dailyServiceEntryQueries
+        );
     }
 }

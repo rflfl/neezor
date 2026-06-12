@@ -11,6 +11,7 @@ use App\Services\PackageService;
 use App\Services\TenantManager;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
+use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\ValidationException;
@@ -83,6 +84,12 @@ class DailyServiceEntryController extends Controller
                 ]);
             }
 
+            if (DailyServiceEntry::where('appointment_id', $validated['appointment_id'])->exists()) {
+                throw ValidationException::withMessages([
+                    'appointment_id' => ['Já existe um lançamento para este agendamento.'],
+                ]);
+            }
+
             $validated['original_appointment_price'] = $appointment->service_price;
         }
 
@@ -112,27 +119,40 @@ class DailyServiceEntryController extends Controller
         $professionalAmount = round($validated['gross_amount'] * $validated['professional_percentage'] / 100, 2);
         $salonAmount = $validated['gross_amount'] - $professionalAmount;
 
-        $entry = DB::transaction(function () use ($validated, $professionalAmount, $salonAmount) {
-            $entry = DailyServiceEntry::create(array_merge($validated, [
-                'professional_amount' => $professionalAmount,
-                'salon_amount' => $salonAmount,
-            ]));
+        try {
+            $entry = DB::transaction(function () use ($validated, $professionalAmount, $salonAmount) {
+                $entry = DailyServiceEntry::create(array_merge($validated, [
+                    'professional_amount' => $professionalAmount,
+                    'salon_amount' => $salonAmount,
+                ]));
 
-            if ($entry->payment_status === 'paid' && $entry->cash_register_id) {
-                $this->adjustCashRegisterExpectedAmount(
-                    (int) $entry->cash_register_id,
-                    'increment',
-                    (float) $salonAmount,
-                );
+                if ($entry->payment_status === 'paid' && $entry->cash_register_id) {
+                    $this->adjustCashRegisterExpectedAmount(
+                        (int) $entry->cash_register_id,
+                        'increment',
+                        (float) $salonAmount,
+                    );
+                }
+
+                if ($entry->appointment_id) {
+                    Appointment::where('id', $entry->appointment_id)
+                        ->update(['daily_service_entry_id' => $entry->id]);
+                }
+
+                return $entry;
+            });
+        } catch (QueryException $e) {
+            if (str_contains($e->getMessage(), 'daily_service_entries_appointment_id_unique')) {
+                return response()->json([
+                    'message' => 'Já existe um lançamento para este agendamento.',
+                    'errors' => ['appointment_id' => ['Já existe um lançamento para este agendamento.']],
+                ], 422);
             }
 
-            return $entry;
-        });
+            throw $e;
+        }
 
         if ($entry->appointment_id) {
-            Appointment::where('id', $entry->appointment_id)
-                ->update(['daily_service_entry_id' => $entry->id]);
-
             Log::info('daily_service_entry.created_from_appointment', [
                 'entry_id' => $entry->id,
                 'appointment_id' => $entry->appointment_id,

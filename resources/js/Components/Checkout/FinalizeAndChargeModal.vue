@@ -11,7 +11,7 @@ import {
   PhCreditCard,
 } from '@phosphor-icons/vue';
 import { useApi } from '@/composables/useApi';
-import { recordFailure } from '@/composables/useCashRegisterStatus';
+import { refresh, recordFailure } from '@/composables/useCashRegisterStatus';
 import type { CashRegisterState } from '@/types/cash-register';
 
 interface Appointment {
@@ -141,8 +141,13 @@ function handleKeydown(e: KeyboardEvent) {
   }
 }
 
-onMounted(() => {
+onMounted(async () => {
   document.addEventListener('keydown', handleKeydown);
+  try {
+    await refresh();
+  } catch {
+    // fallback: keeps existing state if refresh fails
+  }
   nextTick(() => {
     firstFieldRef.value?.focus();
   });
