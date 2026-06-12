@@ -1,5 +1,4 @@
 <script setup lang="ts">
-// IMPORTANT: `useApi` does not set baseURL. We inline '/api' on every call. See adr-002.
 import { ref, reactive, onMounted, computed } from 'vue';
 import { PhClipboardText, PhPlus, PhX, PhPencil, PhTrash, PhCurrencyCircleDollar, PhUser, PhScissors, PhPackage, PhWarningCircle } from '@phosphor-icons/vue';
 import AppLayout from '@/Layouts/AppLayout.vue';
@@ -66,7 +65,7 @@ onMounted(() => {
 async function fetchEntries() {
   loadError.value = null;
   try {
-    const data = await api.get(`/api/daily-service-entries?date=${selectedDate.value}`);
+    const data = await api.get(`/daily-service-entries?date=${selectedDate.value}`);
     entries.value = data.data || [];
   } catch (e) {
     loadError.value = humanMessage(e);
@@ -77,9 +76,9 @@ async function fetchEntries() {
 async function fetchRelatedData() {
   try {
     const [c, p, s] = await Promise.all([
-      api.get('/api/customers?active=true'),
-      api.get('/api/professionals?active=true'),
-      api.get('/api/services?active=true'),
+      api.get('/customers?active=true'),
+      api.get('/professionals?active=true'),
+      api.get('/services?active=true'),
     ]);
     customers.value = c.data || [];
     professionals.value = p.data || [];
@@ -137,9 +136,9 @@ async function saveEntry() {
   try {
     let response: any;
     if (editingEntry.value) {
-      response = await api.put(`/api/daily-service-entries/${editingEntry.value.id}`, { ...form });
+      response = await api.put(`/daily-service-entries/${editingEntry.value.id}`, { ...form });
     } else {
-      response = await api.post('/api/daily-service-entries', { ...form });
+      response = await api.post('/daily-service-entries', { ...form });
     }
     closeModal();
 
@@ -168,7 +167,7 @@ async function deleteEntry(entry: any) {
   if (confirm(`Tem certeza que deseja excluir o atendimento de ${entry.customer?.name}?`)) {
     loading.value = true;
     try {
-      await api.delete(`/api/daily-service-entries/${entry.id}`);
+      await api.delete(`/daily-service-entries/${entry.id}`);
       fetchEntries();
       fetchCashRegister();
     } catch (e: any) {
@@ -205,7 +204,7 @@ function formatCurrency(value: number) {
 async function confirmPackageUse() {
   if (!packageSuggestion.value || !pendingEntryId.value || !pendingCustomerId.value) return;
   try {
-    await api.post(`/api/customers/${pendingCustomerId.value}/use-package`, {
+    await api.post(`/customers/${pendingCustomerId.value}/use-package`, {
       purchase_id: packageSuggestion.value.purchase_id,
       daily_entry_id: pendingEntryId.value,
     });

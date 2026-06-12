@@ -1,4 +1,5 @@
-import { ref } from 'vue';
+import axios from 'axios';
+import { ref, type Ref } from 'vue';
 
 export const localDateStr = (date?: Date): string => {
   const d = date ?? new Date();
@@ -9,14 +10,33 @@ export const localDateStr = (date?: Date): string => {
 };
 
 export function useApi() {
-  const loading = ref(false);
-  const error = ref<any>(null);
+  const client = axios.create({
+    baseURL: '/api',
+    headers: {
+      Accept: 'application/json',
+      'Content-Type': 'application/json',
+    },
+    withCredentials: true,
+  });
 
-  async function get<T = any>(url: string): Promise<T> {
+  const csrfToken = document.head.querySelector('meta[name="csrf-token"]')?.getAttribute('content');
+  if (csrfToken) {
+    client.defaults.headers.common['X-CSRF-TOKEN'] = csrfToken;
+  }
+
+  const xsrfCookie = document.cookie.split('; ').find((row) => row.startsWith('XSRF-TOKEN='));
+  if (xsrfCookie) {
+    client.defaults.headers.common['X-XSRF-TOKEN'] = decodeURIComponent(xsrfCookie.split('=')[1]);
+  }
+
+  const loading: Ref<boolean> = ref(false);
+  const error: Ref<any> = ref(null);
+
+  async function get<T = any>(url: string, config?: any): Promise<T> {
     loading.value = true;
     error.value = null;
     try {
-      const response = await window.axios.get(url);
+      const response = await client.get<T>(url, config);
       return response.data;
     } catch (e: any) {
       error.value = e;
@@ -30,7 +50,7 @@ export function useApi() {
     loading.value = true;
     error.value = null;
     try {
-      const response = await window.axios.post(url, data, config);
+      const response = await client.post<T>(url, data, config);
       return response.data;
     } catch (e: any) {
       error.value = e;
@@ -44,7 +64,7 @@ export function useApi() {
     loading.value = true;
     error.value = null;
     try {
-      const response = await window.axios.put(url, data, config);
+      const response = await client.put<T>(url, data, config);
       return response.data;
     } catch (e: any) {
       error.value = e;
@@ -58,7 +78,7 @@ export function useApi() {
     loading.value = true;
     error.value = null;
     try {
-      const response = await window.axios.patch(url, data, config);
+      const response = await client.patch<T>(url, data, config);
       return response.data;
     } catch (e: any) {
       error.value = e;
@@ -72,7 +92,7 @@ export function useApi() {
     loading.value = true;
     error.value = null;
     try {
-      const response = await window.axios.delete(url, config);
+      const response = await client.delete<T>(url, config);
       return response.data;
     } catch (e: any) {
       error.value = e;
