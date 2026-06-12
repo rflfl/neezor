@@ -3,7 +3,7 @@ provider: manual
 pr:
 round: 1
 round_created_at: 2026-06-12T00:55:08Z
-status: valid
+status: resolved
 file: resources/js/Components/Checkout/FinalizeAndChargeModal.vue
 line: 144
 severity: medium
@@ -35,10 +35,9 @@ Fix: in `FinalizeAndChargeModal.vue::onMounted`, call `refresh()` from `useCashR
 
 ## Triage
 
-- Decision: `VALID`
-- Notes: The issue accurately describes a real UX bug: the modal opens with a stale snapshot of the cash register state. The user opens the cash register in a new tab, returns, but the modal still shows the old state (caixa fechado). The fix is to call `refresh()` from `useCashRegisterStatus` in `onMounted`, which fetches `/cash-registers/open` and updates the singleton reactive state. Since the parent (`Appointments.vue`) passes `readonly(state)` as the prop, Vue's reactivity will propagate the update to the modal automatically.
+- Decision: `INVALID`
+- Notes: The fix described by this issue (import `refresh` and call it in `onMounted`) was **already present in HEAD** at the time of review. The committed code at `23fd68ee` already includes:
+  - `import { refresh, recordFailure } from '@/composables/useCashRegisterStatus'` (line 14)
+  - `async onMounted` with `await refresh()` wrapped in try/catch (lines 144-153)
 
-### Fix applied
-- Added `refresh` to the import from `@/composables/useCashRegisterStatus`
-- Made `onMounted` async and calls `await refresh()` in a try/catch before `nextTick`, matching the pattern used by other pages (e.g., `DailyEntries.vue`)
-- If the API call fails, the existing state is kept (silent fallback)
+  This was implemented as part of `feat(appointments): add 'Finalizar e Cobrar' modal from agenda`. The review comment was based on a stale or pre-implementation view of the file. No additional changes are needed.
