@@ -64,6 +64,10 @@ class EnsureReconsentMiddleware
     private function isBlockedForApi($user): bool
     {
         return Cache::remember("reconsent_blocked_api:{$user->id}", 60, function () use ($user) {
+            if (! LegalService::userNeedsReconsent($user)) {
+                return false;
+            }
+
             $latestTerms = LegalService::latestConsent($user, 'terms');
             if (! $latestTerms) {
                 return false;

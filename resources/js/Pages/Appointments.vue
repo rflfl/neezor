@@ -1,10 +1,13 @@
 <script setup lang="ts">
 import { ref, reactive, computed, onMounted, watch } from 'vue';
-import { PhCalendar, PhPlus, PhX, PhPencil, PhTrash, PhClock, PhUser, PhScissors, PhCurrencyCircleDollar, PhCaretLeft, PhCaretRight, PhPackage } from '@phosphor-icons/vue';
+import { PhCalendar, PhPlus, PhX, PhPencil, PhTrash, PhClock, PhUser, PhScissors, PhCurrencyCircleDollar, PhCheckCircle, PhCaretLeft, PhCaretRight, PhPackage } from '@phosphor-icons/vue';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import { useApi, localDateStr } from '@/composables/useApi';
+import { useCashRegisterStatus, refresh as refreshCashRegister, isInitialized as isCashRegisterInitialized } from '@/composables/useCashRegisterStatus';
+import FinalizeAndChargeModal from '@/Components/Checkout/FinalizeAndChargeModal.vue';
 
 const api = useApi();
+const { state: cashRegisterState } = useCashRegisterStatus();
 
 const appointments = ref([]);
 const monthAppointments = ref([]);
@@ -18,6 +21,8 @@ const editingAppointment = ref(null);
 const packageSuggestion = ref<any>(null);
 const pendingAppointmentId = ref<any>(null);
 const pendingCustomerId = ref<any>(null);
+const showFinalizeModal = ref(false);
+const finalizeTargetAppointment = ref<any>(null);
 
 const initialState = {
   customer_id: '',
@@ -58,6 +63,9 @@ onMounted(() => {
   fetchAppointments();
   fetchMonthAppointments();
   fetchRelatedData();
+  if (!isCashRegisterInitialized()) {
+    refreshCashRegister().catch((e) => console.error('Erro ao buscar estado do caixa:', e));
+  }
 });
 
 watch(currentMonth, () => {
@@ -216,6 +224,36 @@ async function deleteAppointment(appointment: any) {
       loading.value = false;
     }
   }
+}
+
+function openFinalizeModal(appointment: any) {
+  finalizeTargetAppointment.value = appointment;
+  showFinalizeModal.value = true;
+}
+
+function closeFinalizeModal() {
+  showFinalizeModal.value = false;
+  finalizeTargetAppointment.value = null;
+}
+
+async function onEntrySaved() {
+  await fetchAppointments();
+  await fetchMonthAppointments();
+  closeFinalizeModal();
+}
+
+function openLaunch(appointment: any) {
+  window.open('/lancamentos', '_blank');
+}
+
+function launchTooltip(appointment: any): string {
+  const entry = appointment.dailyServiceEntry;
+  if (!entry) {
+    return 'Lançamento gerado';
+  }
+  const amount = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(Number(entry.gross_amount));
+  const method = entry.payment_method ? ` (${entry.payment_method.toUpperCase()})` : '';
+  return `Lançamento gerado — ${amount}${method}`;
 }
 
 const filteredAppointments = computed(() => {
@@ -409,6 +447,15 @@ function declinePackageUse() {
                 <span :class="getStatusClass(appointment.status)" class="px-2 py-1 rounded-full text-xs font-medium">
                   {{ getStatusLabel(appointment.status) }}
                 </span>
+                <button
+                  v-if="appointment.status === 'completed' && appointment.dailyServiceEntry"
+                  @click="openLaunch(appointment)"
+                  class="inline-flex items-center gap-1 px-2 py-1 rounded-full text-xs font-medium bg-green-600/10 text-green-600 hover:bg-green-600/20"
+                  :title="launchTooltip(appointment)"
+                >
+                  <PhCheckCircle class="w-3 h-3" />
+                  Lançamento gerado
+                </button>
                 <button @click="openModal(appointment)" class="p-2 text-muted hover:text-teal-600 transition-colors">
                   <PhPencil class="w-4 h-4" />
                 </button>
@@ -434,6 +481,10 @@ function declinePackageUse() {
               </button>
               <button v-if="!['completed', 'cancelled'].includes(appointment.status)" @click="updateStatus(appointment, 'cancelled')" class="px-3 py-1 text-xs bg-red-600/10 text-red-600 rounded-lg hover:bg-red-600/20">
                 Cancelar
+              </button>
+              <button v-if="appointment.status === 'completed' && !appointment.dailyServiceEntry" @click="openFinalizeModal(appointment)" class="px-3 py-1 text-xs bg-teal-600/10 text-teal-600 rounded-lg hover:bg-teal-600/20 inline-flex items-center gap-1">
+                <PhCurrencyCircleDollar class="w-3 h-3" />
+                Finalizar e Cobrar
               </button>
             </div>
           </div>
@@ -538,6 +589,17 @@ function declinePackageUse() {
           </div>
         </div>
       </div>
+
+      <FinalizeAndChargeModal
+        v-if="showFinalizeModal && finalizeTargetAppointment"
+        :appointment="finalizeTargetAppointment"
+        :services="services"
+        :professionals="professionals"
+        :customers="customers"
+        :cashRegisterState="cashRegisterState"
+        @saved="onEntrySaved"
+        @close="closeFinalizeModal"
+      />
     </div>
   </AppLayout>
 </template>
