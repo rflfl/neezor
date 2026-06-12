@@ -15,7 +15,7 @@ class AppointmentController extends Controller
 {
     public function index(Request $request)
     {
-        $query = Appointment::with(['customer', 'professional', 'service']);
+        $query = Appointment::with(['customer', 'professional', 'service', 'dailyServiceEntry']);
 
         if ($request->date) {
             $query->whereDate('appointment_date', $request->date);
@@ -91,7 +91,7 @@ class AppointmentController extends Controller
     public function show(Appointment $appointment)
     {
         $this->authorize('view', $appointment);
-        return $appointment->load(['customer', 'professional', 'service']);
+        return $appointment->load(['customer', 'professional', 'service', 'dailyServiceEntry']);
     }
 
     public function update(Request $request, Appointment $appointment)

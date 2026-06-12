@@ -30,6 +30,7 @@ class DailyServiceEntryFactory extends Factory
             'appointment_id' => null,
             'service_date' => fake()->dateTimeBetween('-30 days', 'now')->format('Y-m-d'),
             'gross_amount' => $grossAmount,
+            'original_appointment_price' => fake()->randomFloat(2, 30, 300),
             'professional_percentage' => $professionalPercentage,
             'professional_amount' => $professionalAmount,
             'salon_amount' => $salonAmount,
@@ -37,5 +38,31 @@ class DailyServiceEntryFactory extends Factory
             'payment_method' => $paymentStatus === 'paid' ? fake()->randomElement(['cash', 'pix', 'card', 'mixed']) : null,
             'notes' => fake()->optional(0.2)->sentence(),
         ];
+    }
+
+    public function paid(): static
+    {
+        return $this->state(fn () => [
+            'payment_status' => 'paid',
+            'payment_method' => 'pix',
+            'cash_register_id' => CashRegister::factory(),
+        ]);
+    }
+
+    public function pending(): static
+    {
+        return $this->state(fn () => [
+            'payment_status' => 'pending',
+            'payment_method' => null,
+            'cash_register_id' => null,
+        ]);
+    }
+
+    public function forCashRegister(CashRegister $cashRegister): static
+    {
+        return $this->state(fn () => [
+            'cash_register_id' => $cashRegister->id,
+            'payment_status' => 'paid',
+        ]);
     }
 }

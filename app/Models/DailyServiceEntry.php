@@ -20,6 +20,7 @@ class DailyServiceEntry extends Model
         'appointment_id',
         'service_date',
         'gross_amount',
+        'original_appointment_price',
         'professional_percentage',
         'professional_amount',
         'salon_amount',
@@ -33,6 +34,7 @@ class DailyServiceEntry extends Model
     protected $casts = [
         'service_date' => 'date',
         'gross_amount' => 'decimal:2',
+        'original_appointment_price' => 'decimal:2',
         'professional_percentage' => 'decimal:2',
         'professional_amount' => 'decimal:2',
         'salon_amount' => 'decimal:2',

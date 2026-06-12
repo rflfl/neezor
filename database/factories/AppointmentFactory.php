@@ -41,4 +41,11 @@ class AppointmentFactory extends Factory
             'notes' => fake()->optional(0.2)->sentence(),
         ];
     }
+
+    public function completed(): static
+    {
+        return $this->state(fn () => [
+            'status' => 'completed',
+        ]);
+    }
 }
