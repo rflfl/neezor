@@ -1,0 +1,364 @@
+<?php
+
+namespace Tests\Feature\Api;
+
+use App\Models\CashRegister;
+use App\Models\DailyServiceEntry;
+use App\Models\Organization;
+use App\Models\User;
+use App\Support\PaymentMethod;
+use Carbon\Carbon;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\TestCase;
+
+class ReportsTest extends TestCase
+{
+    use RefreshDatabase;
+
+    protected User $user;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->user = User::factory()->create();
+    }
+
+    public function test_payment_methods_groups_by_payment_method(): void
+    {
+        DailyServiceEntry::factory()->paid()->count(3)->create([
+            'payment_method' => 'pix',
+            'gross_amount' => 100.00,
+            'service_date' => now()->format('Y-m-d'),
+        ]);
+        DailyServiceEntry::factory()->paid()->count(2)->create([
+            'payment_method' => 'cash',
+            'gross_amount' => 50.00,
+            'service_date' => now()->format('Y-m-d'),
+        ]);
+        DailyServiceEntry::factory()->paid()->count(1)->create([
+            'payment_method' => 'credit',
+            'gross_amount' => 200.00,
+            'service_date' => now()->format('Y-m-d'),
+        ]);
+
+        $startDate = now()->startOfMonth()->format('Y-m-d');
+        $endDate = now()->endOfMonth()->format('Y-m-d');
+
+        $response = $this->actingAs($this->user)
+            ->getJson("/api/reports?start_date={$startDate}&end_date={$endDate}");
+
+        $response->assertOk();
+        $response->assertJsonStructure([
+            'payment_methods' => [
+                '*' => ['method', 'label', 'count', 'total', 'percentage'],
+            ],
+        ]);
+
+        $methods = $response->json('payment_methods');
+        $this->assertCount(5, $methods);
+
+        $pix = collect($methods)->firstWhere('method', 'pix');
+        $this->assertEquals(3, $pix['count']);
+        $this->assertEquals(300.00, $pix['total']);
+
+        $cash = collect($methods)->firstWhere('method', 'cash');
+        $this->assertEquals(2, $cash['count']);
+        $this->assertEquals(100.00, $cash['total']);
+
+        $credit = collect($methods)->firstWhere('method', 'credit');
+        $this->assertEquals(1, $credit['count']);
+        $this->assertEquals(200.00, $credit['total']);
+
+        $debit = collect($methods)->firstWhere('method', 'debit');
+        $this->assertEquals(0, $debit['count']);
+        $this->assertEquals(0.00, $debit['total']);
+
+        $mixed = collect($methods)->firstWhere('method', 'mixed');
+        $this->assertEquals(0, $mixed['count']);
+        $this->assertEquals(0.00, $mixed['total']);
+    }
+
+    public function test_payment_methods_excludes_pending_entries(): void
+    {
+        DailyServiceEntry::factory()->paid()->create([
+            'payment_method' => 'pix',
+            'gross_amount' => 100.00,
+            'service_date' => now()->format('Y-m-d'),
+        ]);
+        DailyServiceEntry::factory()->pending()->create([
+            'service_date' => now()->format('Y-m-d'),
+        ]);
+
+        $startDate = now()->startOfMonth()->format('Y-m-d');
+        $endDate = now()->endOfMonth()->format('Y-m-d');
+
+        $response = $this->actingAs($this->user)
+            ->getJson("/api/reports?start_date={$startDate}&end_date={$endDate}");
+
+        $response->assertOk();
+        $methods = $response->json('payment_methods');
+
+        $totalCount = collect($methods)->sum('count');
+        $this->assertEquals(1, $totalCount);
+    }
+
+    public function test_payment_methods_excludes_null_method(): void
+    {
+        DailyServiceEntry::factory()->paid()->create([
+            'payment_method' => 'pix',
+            'gross_amount' => 100.00,
+            'service_date' => now()->format('Y-m-d'),
+        ]);
+        DailyServiceEntry::factory()->create([
+            'payment_status' => 'paid',
+            'payment_method' => null,
+            'gross_amount' => 50.00,
+            'service_date' => now()->format('Y-m-d'),
+            'cash_register_id' => CashRegister::factory(),
+        ]);
+
+        $startDate = now()->startOfMonth()->format('Y-m-d');
+        $endDate = now()->endOfMonth()->format('Y-m-d');
+
+        $response = $this->actingAs($this->user)
+            ->getJson("/api/reports?start_date={$startDate}&end_date={$endDate}");
+
+        $response->assertOk();
+        $methods = $response->json('payment_methods');
+
+        $totalCount = collect($methods)->sum('count');
+        $this->assertEquals(1, $totalCount);
+    }
+
+    public function test_payment_methods_respects_date_range(): void
+    {
+        $cashRegister = CashRegister::factory()->create();
+        $lastMonth = now()->subMonth();
+
+        DailyServiceEntry::factory()->paid()->create([
+            'payment_method' => 'pix',
+            'gross_amount' => 100.00,
+            'service_date' => now()->format('Y-m-d'),
+        ]);
+        DailyServiceEntry::factory()->paid()->create([
+            'payment_method' => 'pix',
+            'gross_amount' => 50.00,
+            'service_date' => $lastMonth->format('Y-m-d'),
+        ]);
+
+        $startDate = now()->startOfMonth()->format('Y-m-d');
+        $endDate = now()->endOfMonth()->format('Y-m-d');
+
+        $response = $this->actingAs($this->user)
+            ->getJson("/api/reports?start_date={$startDate}&end_date={$endDate}");
+
+        $response->assertOk();
+        $methods = $response->json('payment_methods');
+
+        $pix = collect($methods)->firstWhere('method', 'pix');
+        $this->assertEquals(1, $pix['count']);
+        $this->assertEquals(100.00, $pix['total']);
+    }
+
+    public function test_payment_methods_respects_tenant_boundary(): void
+    {
+        $otherOrg = Organization::factory()->create();
+        $otherCashRegister = CashRegister::factory()->create([
+            'organization_id' => $otherOrg->id,
+        ]);
+
+        DailyServiceEntry::factory()->paid()->create([
+            'payment_method' => 'pix',
+            'gross_amount' => 100.00,
+            'service_date' => now()->format('Y-m-d'),
+        ]);
+        DailyServiceEntry::factory()->paid()->create([
+            'payment_method' => 'credit',
+            'gross_amount' => 200.00,
+            'service_date' => now()->format('Y-m-d'),
+            'organization_id' => $otherOrg->id,
+            'cash_register_id' => $otherCashRegister->id,
+        ]);
+
+        $startDate = now()->startOfMonth()->format('Y-m-d');
+        $endDate = now()->endOfMonth()->format('Y-m-d');
+
+        $response = $this->actingAs($this->user)
+            ->getJson("/api/reports?start_date={$startDate}&end_date={$endDate}");
+
+        $response->assertOk();
+        $methods = $response->json('payment_methods');
+
+        $pix = collect($methods)->firstWhere('method', 'pix');
+        $this->assertEquals(1, $pix['count']);
+
+        $credit = collect($methods)->firstWhere('method', 'credit');
+        $this->assertEquals(0, $credit['count']);
+    }
+
+    public function test_payment_methods_includes_zero_count_methods(): void
+    {
+        DailyServiceEntry::factory()->paid()->create([
+            'payment_method' => 'pix',
+            'gross_amount' => 100.00,
+            'service_date' => now()->format('Y-m-d'),
+        ]);
+        DailyServiceEntry::factory()->paid()->create([
+            'payment_method' => 'cash',
+            'gross_amount' => 50.00,
+            'service_date' => now()->format('Y-m-d'),
+        ]);
+
+        $startDate = now()->startOfMonth()->format('Y-m-d');
+        $endDate = now()->endOfMonth()->format('Y-m-d');
+
+        $response = $this->actingAs($this->user)
+            ->getJson("/api/reports?start_date={$startDate}&end_date={$endDate}");
+
+        $response->assertOk();
+        $methods = $response->json('payment_methods');
+
+        $this->assertCount(5, $methods);
+
+        $debit = collect($methods)->firstWhere('method', 'debit');
+        $this->assertNotNull($debit);
+        $this->assertEquals(0, $debit['count']);
+        $this->assertEquals(0.00, $debit['total']);
+        $this->assertEquals(0.0, $debit['percentage']);
+    }
+
+    public function test_payment_methods_orders_by_total_desc(): void
+    {
+        DailyServiceEntry::factory()->paid()->create([
+            'payment_method' => 'pix',
+            'gross_amount' => 100.00,
+            'service_date' => now()->format('Y-m-d'),
+        ]);
+        DailyServiceEntry::factory()->paid()->create([
+            'payment_method' => 'credit',
+            'gross_amount' => 200.00,
+            'service_date' => now()->format('Y-m-d'),
+        ]);
+        DailyServiceEntry::factory()->paid()->create([
+            'payment_method' => 'cash',
+            'gross_amount' => 50.00,
+            'service_date' => now()->format('Y-m-d'),
+        ]);
+
+        $startDate = now()->startOfMonth()->format('Y-m-d');
+        $endDate = now()->endOfMonth()->format('Y-m-d');
+
+        $response = $this->actingAs($this->user)
+            ->getJson("/api/reports?start_date={$startDate}&end_date={$endDate}");
+
+        $response->assertOk();
+        $methods = $response->json('payment_methods');
+
+        $totals = collect($methods)->pluck('total')->toArray();
+        for ($i = 0; $i < count($totals) - 1; $i++) {
+            $this->assertGreaterThanOrEqual($totals[$i + 1], $totals[$i]);
+        }
+
+        $this->assertEquals('mixed', $methods[4]['method']);
+        $this->assertEquals(0.00, $methods[4]['total']);
+    }
+
+    public function test_payment_methods_percentages_sum_to_within_one_percent(): void
+    {
+        DailyServiceEntry::factory()->paid()->count(3)->create([
+            'payment_method' => 'pix',
+            'gross_amount' => 100.00,
+            'service_date' => now()->format('Y-m-d'),
+        ]);
+        DailyServiceEntry::factory()->paid()->count(2)->create([
+            'payment_method' => 'cash',
+            'gross_amount' => 100.00,
+            'service_date' => now()->format('Y-m-d'),
+        ]);
+        DailyServiceEntry::factory()->paid()->count(1)->create([
+            'payment_method' => 'credit',
+            'gross_amount' => 100.00,
+            'service_date' => now()->format('Y-m-d'),
+        ]);
+
+        $startDate = now()->startOfMonth()->format('Y-m-d');
+        $endDate = now()->endOfMonth()->format('Y-m-d');
+
+        $response = $this->actingAs($this->user)
+            ->getJson("/api/reports?start_date={$startDate}&end_date={$endDate}");
+
+        $response->assertOk();
+        $methods = $response->json('payment_methods');
+
+        $sum = collect($methods)->sum('percentage');
+        $this->assertGreaterThanOrEqual(99.5, $sum);
+        $this->assertLessThanOrEqual(100.0, $sum);
+    }
+
+    public function test_payment_methods_percentages_sum_to_one_hundred_with_null_method_entries(): void
+    {
+        DailyServiceEntry::factory()->paid()->count(3)->create([
+            'payment_method' => 'pix',
+            'gross_amount' => 100.00,
+            'service_date' => now()->format('Y-m-d'),
+        ]);
+        DailyServiceEntry::factory()->paid()->count(2)->create([
+            'payment_method' => 'cash',
+            'gross_amount' => 100.00,
+            'service_date' => now()->format('Y-m-d'),
+        ]);
+        DailyServiceEntry::factory()->create([
+            'payment_status' => 'paid',
+            'payment_method' => null,
+            'gross_amount' => 50.00,
+            'service_date' => now()->format('Y-m-d'),
+            'cash_register_id' => CashRegister::factory(),
+        ]);
+
+        $startDate = now()->startOfMonth()->format('Y-m-d');
+        $endDate = now()->endOfMonth()->format('Y-m-d');
+
+        $response = $this->actingAs($this->user)
+            ->getJson("/api/reports?start_date={$startDate}&end_date={$endDate}");
+
+        $response->assertOk();
+        $methods = $response->json('payment_methods');
+
+        // Only methods with data are pix (300) and cash (200); credit/debit/mixed are 0
+        $pix = collect($methods)->firstWhere('method', 'pix');
+        $cash = collect($methods)->firstWhere('method', 'cash');
+
+        $this->assertEquals(300.0, $pix['total']);
+        $this->assertEquals(200.0, $cash['total']);
+
+        // Percentage should be relative to method totals (500), not period total (550)
+        $this->assertEquals(60.0, $pix['percentage']);
+        $this->assertEquals(40.0, $cash['percentage']);
+
+        $sum = collect($methods)->sum('percentage');
+        $this->assertGreaterThanOrEqual(99.5, $sum);
+        $this->assertLessThanOrEqual(100.0, $sum);
+    }
+
+    public function test_payment_methods_uses_pt_br_labels(): void
+    {
+        DailyServiceEntry::factory()->paid()->create([
+            'payment_method' => 'pix',
+            'gross_amount' => 100.00,
+            'service_date' => now()->format('Y-m-d'),
+        ]);
+
+        $startDate = now()->startOfMonth()->format('Y-m-d');
+        $endDate = now()->endOfMonth()->format('Y-m-d');
+
+        $response = $this->actingAs($this->user)
+            ->getJson("/api/reports?start_date={$startDate}&end_date={$endDate}");
+
+        $response->assertOk();
+        $methods = $response->json('payment_methods');
+
+        foreach ($methods as $row) {
+            $this->assertEquals(PaymentMethod::LABELS[$row['method']], $row['label']);
+        }
+    }
+}

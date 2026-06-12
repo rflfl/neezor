@@ -10,6 +10,7 @@ use App\Models\Service;
 use App\Models\Professional;
 use App\Models\MonthlyExpense;
 use App\Services\TenantManager;
+use App\Support\PaymentMethod;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Carbon\Carbon;
@@ -84,6 +85,16 @@ class ReportsController extends Controller
                 ];
             });
 
+        // Payment methods breakdown
+        $paymentMethodRows = DailyServiceEntry::whereBetween('service_date', [$startDate, $endDate])
+            ->where('payment_status', 'paid')
+            ->whereNotNull('payment_method')
+            ->selectRaw('payment_method, COUNT(*) as count, SUM(gross_amount) as total')
+            ->groupBy('payment_method')
+            ->get();
+
+        $paymentMethods = $this->buildPaymentMethodBreakdown($paymentMethodRows, $periodRevenue);
+
         // Chart data for the last 7 days (or period if shorter)
         $daysCount = min(7, $startDate->diffInDays($endDate) + 1);
         $chartLabels = [];
@@ -151,6 +162,47 @@ class ReportsController extends Controller
                 'total_professionals' => Professional::where('active', true)->count(),
                 'total_services' => Service::where('active', true)->count(),
             ],
+            'payment_methods' => $paymentMethods,
         ]);
+    }
+
+    private function buildPaymentMethodBreakdown($rows, float $periodRevenue): array
+    {
+        $rowMap = [];
+        foreach ($rows as $row) {
+            $rowMap[$row->payment_method] = $row;
+        }
+
+        $result = [];
+        foreach (PaymentMethod::ALL as $method) {
+            $label = PaymentMethod::LABELS[$method];
+            $count = isset($rowMap[$method]) ? (int) $rowMap[$method]->count : 0;
+            $total = isset($rowMap[$method]) ? (float) $rowMap[$method]->total : 0.0;
+
+            $result[] = [
+                'method' => $method,
+                'label' => $label,
+                'count' => $count,
+                'total' => $total,
+                'percentage' => 0.0,
+            ];
+        }
+
+        $methodRevenue = array_sum(array_column($result, 'total'));
+        foreach ($result as &$item) {
+            $item['percentage'] = $methodRevenue > 0
+                ? round(($item['total'] / $methodRevenue) * 100, 1)
+                : 0.0;
+        }
+        unset($item);
+
+        usort($result, function (array $a, array $b): int {
+            if ($b['total'] !== $a['total']) {
+                return $b['total'] <=> $a['total'];
+            }
+            return $a['method'] <=> $b['method'];
+        });
+
+        return $result;
     }
 }
