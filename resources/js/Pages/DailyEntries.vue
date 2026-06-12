@@ -1,6 +1,7 @@
 <script setup lang="ts">
+// IMPORTANT: `useApi` does not set baseURL. We inline '/api' on every call. See adr-002.
 import { ref, reactive, onMounted, computed } from 'vue';
-import { PhClipboardText, PhPlus, PhX, PhPencil, PhTrash, PhCurrencyCircleDollar, PhUser, PhScissors, PhPackage } from '@phosphor-icons/vue';
+import { PhClipboardText, PhPlus, PhX, PhPencil, PhTrash, PhCurrencyCircleDollar, PhUser, PhScissors, PhPackage, PhWarningCircle } from '@phosphor-icons/vue';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import { useApi, localDateStr } from '@/composables/useApi';
 import { useCashRegisterStatus, refresh, recordFailure } from '@/composables/useCashRegisterStatus';
@@ -20,6 +21,7 @@ const selectedDate = ref(localDateStr());
 const packageSuggestion = ref<any>(null);
 const pendingEntryId = ref<any>(null);
 const pendingCustomerId = ref<any>(null);
+const loadError = ref<string | null>(null);
 
 const initialState = {
   customer_id: '',
@@ -48,6 +50,13 @@ const paymentMethodLabels: Record<string, string> = {
   mixed: 'Misto',
 };
 
+function humanMessage(e: any): string {
+  const detail = e?.response?.data?.message;
+  return detail
+    ? `Não foi possível carregar os lançamentos (detalhes: ${detail}).`
+    : 'Não foi possível carregar os lançamentos.';
+}
+
 onMounted(() => {
   fetchEntries();
   fetchRelatedData();
@@ -55,10 +64,12 @@ onMounted(() => {
 });
 
 async function fetchEntries() {
+  loadError.value = null;
   try {
-    const data = await api.get(`/daily-service-entries?date=${selectedDate.value}`);
+    const data = await api.get(`/api/daily-service-entries?date=${selectedDate.value}`);
     entries.value = data.data || [];
   } catch (e) {
+    loadError.value = humanMessage(e);
     console.error('Erro ao buscar lancamentos:', e);
   }
 }
@@ -66,9 +77,9 @@ async function fetchEntries() {
 async function fetchRelatedData() {
   try {
     const [c, p, s] = await Promise.all([
-      api.get('/customers?active=true'),
-      api.get('/professionals?active=true'),
-      api.get('/services?active=true'),
+      api.get('/api/customers?active=true'),
+      api.get('/api/professionals?active=true'),
+      api.get('/api/services?active=true'),
     ]);
     customers.value = c.data || [];
     professionals.value = p.data || [];
@@ -126,9 +137,9 @@ async function saveEntry() {
   try {
     let response: any;
     if (editingEntry.value) {
-      response = await api.put(`/daily-service-entries/${editingEntry.value.id}`, { ...form });
+      response = await api.put(`/api/daily-service-entries/${editingEntry.value.id}`, { ...form });
     } else {
-      response = await api.post('/daily-service-entries', { ...form });
+      response = await api.post('/api/daily-service-entries', { ...form });
     }
     closeModal();
 
@@ -157,7 +168,7 @@ async function deleteEntry(entry: any) {
   if (confirm(`Tem certeza que deseja excluir o atendimento de ${entry.customer?.name}?`)) {
     loading.value = true;
     try {
-      await api.delete(`/daily-service-entries/${entry.id}`);
+      await api.delete(`/api/daily-service-entries/${entry.id}`);
       fetchEntries();
       fetchCashRegister();
     } catch (e: any) {
@@ -182,6 +193,11 @@ function formatDate(dateStr: string) {
   return new Date(dateStr).toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' });
 }
 
+function formatDateBR(dateStr: string): string {
+  const [y, m, d] = dateStr.split('-');
+  return `${d}/${m}/${y}`;
+}
+
 function formatCurrency(value: number) {
   return new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(value || 0);
 }
@@ -189,7 +205,7 @@ function formatCurrency(value: number) {
 async function confirmPackageUse() {
   if (!packageSuggestion.value || !pendingEntryId.value || !pendingCustomerId.value) return;
   try {
-    await api.post(`/customers/${pendingCustomerId.value}/use-package`, {
+    await api.post(`/api/customers/${pendingCustomerId.value}/use-package`, {
       purchase_id: packageSuggestion.value.purchase_id,
       daily_entry_id: pendingEntryId.value,
     });
@@ -249,6 +265,24 @@ const dayTotals = computed(() => {
       </div>
 
       <CashRegisterStatusBanner />
+
+      <div
+        v-if="loadError"
+        role="alert"
+        class="rounded-2xl border border-danger/40 bg-danger/5 p-4 flex items-start gap-3"
+      >
+        <PhWarningCircle class="w-5 h-5 mt-0.5 text-danger flex-shrink-0" />
+        <div class="flex-1 text-sm text-zinc-800 dark:text-zinc-100">
+          {{ loadError }}
+        </div>
+        <button
+          type="button"
+          class="text-sm font-semibold text-danger hover:underline whitespace-nowrap"
+          @click="fetchEntries"
+        >
+          Tentar novamente
+        </button>
+      </div>
 
       <!-- Date Navigation -->
       <div class="bg-white dark:bg-zinc-900 rounded-2xl p-4 border border-border/50">
@@ -344,9 +378,12 @@ const dayTotals = computed(() => {
           </div>
         </div>
 
-        <div v-if="entries.length === 0" class="text-center py-12 text-muted">
+        <div v-if="entries.length === 0 && !loadError" class="text-center py-12 text-muted">
           <PhClipboardText class="w-12 h-12 mx-auto mb-4 opacity-50" />
-          <p>Nenhum lançamento para esta data</p>
+           <p>Você ainda não registrou nenhum atendimento em {{ formatDateBR(selectedDate) }}.</p>
+          <p v-if="state.state === 'closed'" class="text-sm mt-2 opacity-75">
+            Abra o caixa para registrar um novo atendimento.
+          </p>
         </div>
       </div>
 
