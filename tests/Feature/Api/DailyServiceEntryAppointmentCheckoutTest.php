@@ -10,9 +10,11 @@ use App\Models\Organization;
 use App\Models\Professional;
 use App\Models\Service;
 use App\Models\User;
+use App\Http\Controllers\Api\DailyServiceEntryController;
 use App\Services\TenantManager;
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Tests\TestCase;
 
@@ -552,31 +554,43 @@ class DailyServiceEntryAppointmentCheckoutTest extends TestCase
         ]);
     }
 
-    public function test_query_exception_catch_detects_unique_violation_portably(): void
+    public function test_store_returns_422_when_db_unique_index_fires_after_proactive_check(): void
     {
-        $detect = function (QueryException $e): bool {
-            $sqlState = $e->errorInfo[0] ?? null;
-            $driverCode = $e->errorInfo[1] ?? null;
-            $isUniqueViolation = $sqlState === '23000' && in_array($driverCode, [1062, 19, 23505], true);
-            $messageMentionsAppointmentId = str_contains($e->getMessage(), 'appointment_id')
-                && (str_contains($e->getMessage(), 'UNIQUE') || str_contains($e->getMessage(), 'unique'));
-            return $isUniqueViolation && $messageMentionsAppointmentId;
-        };
+        $appointment = Appointment::factory()->completed()->create([
+            'customer_id' => $this->customer->id,
+            'professional_id' => $this->professional->id,
+            'service_id' => $this->service->id,
+            'service_price' => 100,
+            'professional_percentage' => 40,
+        ]);
 
-        $sqlitePdo = new \PDOException('UNIQUE constraint failed: daily_service_entries.appointment_id', 19);
-        $sqlitePdo->errorInfo = ['23000', 19, 0];
-        $sqliteException = new QueryException('sqlite', 'insert into "daily_service_entries" (...) values (...)', [], $sqlitePdo);
+        DB::table('daily_service_entries')->insert([
+            'organization_id' => $this->organization->id,
+            'customer_id' => $this->customer->id,
+            'professional_id' => $this->professional->id,
+            'service_id' => $this->service->id,
+            'appointment_id' => $appointment->id,
+            'service_date' => today(),
+            'gross_amount' => 100,
+            'professional_percentage' => 40,
+            'professional_amount' => 40,
+            'salon_amount' => 60,
+            'payment_status' => 'pending',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
 
-        $mysqlPdo = new \PDOException("Duplicate entry '42' for key 'daily_service_entries_appointment_id_unique'", 1062);
-        $mysqlPdo->errorInfo = ['23000', 1062, 0];
-        $mysqlException = new QueryException('mysql', 'insert into `daily_service_entries` (...) values (...)', [], $mysqlPdo);
+        $this->partialMock(DailyServiceEntryController::class, function ($mock) {
+            $mock->shouldAllowMockingProtectedMethods();
+            $mock->shouldReceive('appointmentEntryExists')->andReturn(false);
+        });
 
-        $pgsqlPdo = new \PDOException('duplicate key value violates unique constraint "daily_service_entries_appointment_id_unique"', 7);
-        $pgsqlPdo->errorInfo = ['23000', 23505, 0];
-        $pgsqlException = new QueryException('pgsql', 'insert into "daily_service_entries" (...) values (...)', [], $pgsqlPdo);
+        $response = $this->actingAs($this->user)
+            ->postJson('/api/daily-service-entries', $this->basePayload([
+                'appointment_id' => $appointment->id,
+            ]));
 
-        $this->assertTrue($detect($sqliteException));
-        $this->assertTrue($detect($mysqlException));
-        $this->assertTrue($detect($pgsqlException));
+        $response->assertUnprocessable()
+            ->assertJsonValidationErrorFor('appointment_id');
     }
 }

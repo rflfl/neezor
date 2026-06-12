@@ -84,7 +84,7 @@ class DailyServiceEntryController extends Controller
                 ]);
             }
 
-            if (DailyServiceEntry::where('appointment_id', $validated['appointment_id'])->exists()) {
+            if ($this->appointmentEntryExists($validated['appointment_id'])) {
                 throw ValidationException::withMessages([
                     'appointment_id' => ['Já existe um lançamento para este agendamento.'],
                 ]);
@@ -273,6 +273,11 @@ class DailyServiceEntryController extends Controller
         });
 
         return response()->json(null, 204);
+    }
+
+    protected function appointmentEntryExists(int $appointmentId): bool
+    {
+        return DailyServiceEntry::where('appointment_id', $appointmentId)->exists();
     }
 
     // TODO: Phase 2 — extend `update()` with `appointment_id` support (parity with `store()`).
