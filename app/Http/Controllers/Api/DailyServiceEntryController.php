@@ -142,7 +142,13 @@ class DailyServiceEntryController extends Controller
                 return $entry;
             });
         } catch (QueryException $e) {
-            if (str_contains($e->getMessage(), 'daily_service_entries_appointment_id_unique')) {
+            $sqlState = $e->errorInfo[0] ?? null;
+            $driverCode = $e->errorInfo[1] ?? null;
+            $isUniqueViolation = $sqlState === '23000' && in_array($driverCode, [1062, 19, 23505], true);
+            $messageMentionsAppointmentId = str_contains($e->getMessage(), 'appointment_id')
+                && (str_contains($e->getMessage(), 'UNIQUE') || str_contains($e->getMessage(), 'unique'));
+
+            if ($isUniqueViolation && $messageMentionsAppointmentId) {
                 return response()->json([
                     'message' => 'Já existe um lançamento para este agendamento.',
                     'errors' => ['appointment_id' => ['Já existe um lançamento para este agendamento.']],

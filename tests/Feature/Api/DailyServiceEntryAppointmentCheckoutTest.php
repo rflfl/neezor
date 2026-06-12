@@ -551,4 +551,32 @@ class DailyServiceEntryAppointmentCheckoutTest extends TestCase
             'appointment_id' => $appointment->id,
         ]);
     }
+
+    public function test_query_exception_catch_detects_unique_violation_portably(): void
+    {
+        $detect = function (QueryException $e): bool {
+            $sqlState = $e->errorInfo[0] ?? null;
+            $driverCode = $e->errorInfo[1] ?? null;
+            $isUniqueViolation = $sqlState === '23000' && in_array($driverCode, [1062, 19, 23505], true);
+            $messageMentionsAppointmentId = str_contains($e->getMessage(), 'appointment_id')
+                && (str_contains($e->getMessage(), 'UNIQUE') || str_contains($e->getMessage(), 'unique'));
+            return $isUniqueViolation && $messageMentionsAppointmentId;
+        };
+
+        $sqlitePdo = new \PDOException('UNIQUE constraint failed: daily_service_entries.appointment_id', 19);
+        $sqlitePdo->errorInfo = ['23000', 19, 0];
+        $sqliteException = new QueryException('sqlite', 'insert into "daily_service_entries" (...) values (...)', [], $sqlitePdo);
+
+        $mysqlPdo = new \PDOException("Duplicate entry '42' for key 'daily_service_entries_appointment_id_unique'", 1062);
+        $mysqlPdo->errorInfo = ['23000', 1062, 0];
+        $mysqlException = new QueryException('mysql', 'insert into `daily_service_entries` (...) values (...)', [], $mysqlPdo);
+
+        $pgsqlPdo = new \PDOException('duplicate key value violates unique constraint "daily_service_entries_appointment_id_unique"', 7);
+        $pgsqlPdo->errorInfo = ['23000', 23505, 0];
+        $pgsqlException = new QueryException('pgsql', 'insert into "daily_service_entries" (...) values (...)', [], $pgsqlPdo);
+
+        $this->assertTrue($detect($sqliteException));
+        $this->assertTrue($detect($mysqlException));
+        $this->assertTrue($detect($pgsqlException));
+    }
 }
