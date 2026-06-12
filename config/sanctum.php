@@ -16,10 +16,15 @@ return [
     */
 
     'stateful' => explode(',', env('SANCTUM_STATEFUL_DOMAINS', sprintf(
-        '%s%s',
+        '%s%s%s',
         'localhost,localhost:3000,127.0.0.1,127.0.0.1:8000,::1',
         Sanctum::currentApplicationUrlWithPort(),
-        // Sanctum::currentRequestHost(),
+        // Multi-tenant subdomains: include the current request's host so any
+        // tenant subdomain (e.g. "salon.neezor.app.br") automatically gets
+        // stateful SPA auth. Requires the request host to be trustworthy —
+        // i.e. behind a trusted proxy like Cloudflare (see
+        // config/trustedproxies.php).
+        Sanctum::currentRequestHost(),
     ))),
 
     /*

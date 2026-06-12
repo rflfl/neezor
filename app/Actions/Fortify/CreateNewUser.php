@@ -5,13 +5,13 @@ namespace App\Actions\Fortify;
 use App\Models\ExpenseCategory;
 use App\Models\Organization;
 use App\Models\User;
+use App\Multitenancy\OrganizationSlugService;
 use App\Services\LegalService;
 use App\Services\TenantManager;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Validator;
-use Illuminate\Support\Str;
 use Laravel\Fortify\Contracts\CreatesNewUsers;
 use Laravel\Jetstream\Jetstream;
 
@@ -21,6 +21,7 @@ class CreateNewUser implements CreatesNewUsers
 
     public function __construct(
         protected LegalService $legalService,
+        protected OrganizationSlugService $slugService,
     ) {}
 
     /**
@@ -53,7 +54,7 @@ class CreateNewUser implements CreatesNewUsers
 
             $organization = Organization::create([
                 'name' => $input['salon_name'],
-                'slug' => $this->generateUniqueSlug($input['salon_name']),
+                'slug' => $this->slugService->generateUnique($input['salon_name']),
                 'status' => 'active',
                 'plan' => 'trial',
             ]);
@@ -76,18 +77,5 @@ class CreateNewUser implements CreatesNewUsers
 
             return $user->fresh();
         });
-    }
-
-    protected function generateUniqueSlug(string $name): string
-    {
-        $base = Str::slug($name) ?: 'salao';
-        $slug = $base;
-        $counter = 1;
-
-        while (Organization::withTrashed()->where('slug', $slug)->exists()) {
-            $slug = $base.'-'.$counter++;
-        }
-
-        return $slug;
     }
 }
