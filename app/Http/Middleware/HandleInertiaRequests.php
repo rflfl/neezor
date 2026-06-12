@@ -2,6 +2,7 @@
 
 namespace App\Http\Middleware;
 
+use App\Multitenancy\SubdomainUrlBuilder;
 use App\Services\LegalService;
 use App\Services\TenantManager;
 use Illuminate\Http\Request;
@@ -33,6 +34,8 @@ class HandleInertiaRequests extends Middleware
         }
 
         $tenant = TenantManager::getCurrentTenant();
+        $subdomainUrl = app(SubdomainUrlBuilder::class)
+            ->buildFor($tenant, $request, '/');
 
         return [
             ...parent::share($request),
@@ -45,6 +48,12 @@ class HandleInertiaRequests extends Middleware
                     'reconsent_deadline' => $reconsentDeadline,
                     'role' => $user->getRoleForOrganization($tenant),
                     'organization_id' => $tenant?->id,
+                ] : null,
+                'organization' => $tenant ? [
+                    'id' => $tenant->id,
+                    'name' => $tenant->name,
+                    'slug' => $tenant->slug,
+                    'subdomain_url' => $subdomainUrl,
                 ] : null,
             ],
         ];

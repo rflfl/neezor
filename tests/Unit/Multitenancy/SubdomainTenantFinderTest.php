@@ -56,6 +56,28 @@ class SubdomainTenantFinderTest extends TestCase
         }
     }
 
+    public function test_ignores_all_reserved_subdomains_in_service_list(): void
+    {
+        // Reserved subdomains must NOT resolve to an organization even
+        // if one happens to exist with that slug. The reserved list
+        // is owned by OrganizationSlugService::RESERVED_SLUGS.
+        foreach (\App\Multitenancy\OrganizationSlugService::RESERVED_SLUGS as $reserved) {
+            Organization::factory()->create([
+                'slug' => $reserved,
+                'status' => 'active',
+            ]);
+        }
+
+        $finder = new SubdomainTenantFinder();
+
+        foreach (\App\Multitenancy\OrganizationSlugService::RESERVED_SLUGS as $reserved) {
+            $request = Request::create("https://{$reserved}.neezor.app.br/api/test");
+            $result = $finder->find($request);
+
+            $this->assertNull($result, "Subdomain '{$reserved}' should be ignored");
+        }
+    }
+
     public function test_returns_null_when_subdomain_does_not_match_any_org(): void
     {
         Organization::factory()->create(['slug' => 'cliente']);
