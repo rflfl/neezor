@@ -9,11 +9,13 @@ use App\Models\DailyServiceEntry;
 use App\Services\CashRegisterStatus;
 use App\Services\PackageService;
 use App\Services\TenantManager;
+use App\Support\PaymentMethod;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
 class DailyServiceEntryController extends Controller
@@ -22,7 +24,40 @@ class DailyServiceEntryController extends Controller
     {
         $query = DailyServiceEntry::with(['customer', 'professional', 'service']);
 
-        if ($request->date) {
+        if ($request->start_date && $request->end_date) {
+            $errors = [];
+
+            $startValid = preg_match('/^\d{4}-\d{2}-\d{2}$/', $request->start_date) === 1;
+            if ($startValid) {
+                [$year, $month, $day] = explode('-', $request->start_date);
+                $startValid = checkdate((int) $month, (int) $day, (int) $year);
+            }
+            if (! $startValid) {
+                $errors['start_date'] = 'Parâmetro "start_date" inválido. Use o formato YYYY-MM-DD.';
+            }
+
+            $endValid = preg_match('/^\d{4}-\d{2}-\d{2}$/', $request->end_date) === 1;
+            if ($endValid) {
+                [$year, $month, $day] = explode('-', $request->end_date);
+                $endValid = checkdate((int) $month, (int) $day, (int) $year);
+            }
+            if (! $endValid) {
+                $errors['end_date'] = 'Parâmetro "end_date" inválido. Use o formato YYYY-MM-DD.';
+            }
+
+            if ($startValid && $endValid && $request->end_date < $request->start_date) {
+                $errors['end_date'] = 'A data final deve ser maior ou igual à data inicial.';
+            }
+
+            if ($errors) {
+                return response()->json([
+                    'message' => reset($errors),
+                    'errors' => $errors,
+                ], 422);
+            }
+
+            $query->whereBetween('service_date', [$request->start_date, $request->end_date]);
+        } elseif ($request->date) {
             $valid = preg_match('/^\d{4}-\d{2}-\d{2}$/', $request->date) === 1;
             if ($valid) {
                 [$year, $month, $day] = explode('-', $request->date);
@@ -49,6 +84,10 @@ class DailyServiceEntryController extends Controller
             $query->where('payment_status', $request->payment_status);
         }
 
+        if ($request->payment_method && PaymentMethod::isValid($request->payment_method)) {
+            $query->where('payment_method', $request->payment_method);
+        }
+
         return $query->orderBy('created_at', 'desc')->paginate(50);
     }
 
@@ -69,7 +108,7 @@ class DailyServiceEntryController extends Controller
             'gross_amount' => 'required|numeric|min:0',
             'professional_percentage' => 'required|numeric|min:0|max:100',
             'payment_status' => 'sometimes|in:pending,paid',
-            'payment_method' => 'sometimes|in:cash,pix,card,mixed',
+            'payment_method' => ['sometimes', 'string', Rule::in(PaymentMethod::ALL)],
             'notes' => 'nullable|string',
         ]);
 
@@ -207,7 +246,7 @@ class DailyServiceEntryController extends Controller
             'gross_amount' => 'sometimes|numeric|min:0',
             'professional_percentage' => 'sometimes|numeric|min:0|max:100',
             'payment_status' => 'sometimes|in:pending,paid',
-            'payment_method' => 'sometimes|in:cash,pix,card,mixed',
+            'payment_method' => ['sometimes', 'string', Rule::in(PaymentMethod::ALL)],
             'notes' => 'nullable|string',
         ]);
 

@@ -8,7 +8,10 @@ use App\Models\DailyServiceEntry;
 use App\Models\Professional;
 use App\Models\Service;
 use App\Models\User;
+use App\Support\PaymentMethod;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Validator;
+use Illuminate\Validation\Rule;
 use Tests\TestCase;
 
 class DailyEntryApiTest extends TestCase
@@ -354,5 +357,205 @@ class DailyEntryApiTest extends TestCase
 
         $response->assertOk();
         $this->assertCount(1, $response->json('data'));
+    }
+
+    public function test_store_validation_accepts_credit(): void
+    {
+        $rules = [
+            'payment_method' => ['sometimes', 'string', Rule::in(PaymentMethod::ALL)],
+        ];
+
+        $validator = Validator::make(
+            ['payment_method' => 'credit'],
+            $rules,
+        );
+
+        $this->assertFalse($validator->fails());
+    }
+
+    public function test_store_validation_accepts_debit(): void
+    {
+        $rules = [
+            'payment_method' => ['sometimes', 'string', Rule::in(PaymentMethod::ALL)],
+        ];
+
+        $validator = Validator::make(
+            ['payment_method' => 'debit'],
+            $rules,
+        );
+
+        $this->assertFalse($validator->fails());
+    }
+
+    public function test_store_validation_rejects_card(): void
+    {
+        $rules = [
+            'payment_method' => ['sometimes', 'string', Rule::in(PaymentMethod::ALL)],
+        ];
+
+        $validator = Validator::make(
+            ['payment_method' => 'card'],
+            $rules,
+        );
+
+        $this->assertTrue($validator->fails());
+        $this->assertArrayHasKey('payment_method', $validator->errors()->toArray());
+    }
+
+    public function test_store_post_rejects_card_with_422(): void
+    {
+        $cashRegister = CashRegister::factory()->openToday()->create([
+            'opened_by' => $this->user->id,
+            'expected_amount' => 0,
+        ]);
+
+        $data = [
+            'customer_id' => $this->customer->id,
+            'professional_id' => $this->professional->id,
+            'service_id' => $this->service->id,
+            'service_date' => today()->format('Y-m-d'),
+            'gross_amount' => 100.00,
+            'professional_percentage' => 40,
+            'payment_status' => 'paid',
+            'payment_method' => 'card',
+        ];
+
+        $this->actingAs($this->user)
+            ->postJson('/api/daily-service-entries', $data)
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['payment_method']);
+    }
+
+    public function test_index_filters_by_payment_method(): void
+    {
+        DailyServiceEntry::factory()->count(3)->create([
+            'customer_id' => $this->customer->id,
+            'professional_id' => $this->professional->id,
+            'service_id' => $this->service->id,
+            'payment_status' => 'paid',
+            'payment_method' => 'credit',
+        ]);
+
+        DailyServiceEntry::factory()->count(2)->create([
+            'customer_id' => $this->customer->id,
+            'professional_id' => $this->professional->id,
+            'service_id' => $this->service->id,
+            'payment_status' => 'paid',
+            'payment_method' => 'cash',
+        ]);
+
+        $response = $this->actingAs($this->user)
+            ->getJson('/api/daily-service-entries?payment_method=credit');
+
+        $response->assertOk();
+        $this->assertCount(3, $response->json('data'));
+    }
+
+    public function test_index_filters_by_date_range(): void
+    {
+        DailyServiceEntry::factory()->count(3)->create([
+            'customer_id' => $this->customer->id,
+            'professional_id' => $this->professional->id,
+            'service_id' => $this->service->id,
+            'payment_status' => 'paid',
+            'service_date' => '2026-06-01',
+        ]);
+
+        DailyServiceEntry::factory()->count(2)->create([
+            'customer_id' => $this->customer->id,
+            'professional_id' => $this->professional->id,
+            'service_id' => $this->service->id,
+            'payment_status' => 'paid',
+            'service_date' => '2026-06-08',
+        ]);
+
+        $response = $this->actingAs($this->user)
+            ->getJson('/api/daily-service-entries?start_date=2026-06-01&end_date=2026-06-07');
+
+        $response->assertOk();
+        $this->assertCount(3, $response->json('data'));
+    }
+
+    public function test_index_rejects_invalid_payment_method_silently(): void
+    {
+        $response = $this->actingAs($this->user)
+            ->getJson('/api/daily-service-entries?payment_method=bitcoin');
+
+        $response->assertOk();
+        $this->assertCount(0, $response->json('data'));
+    }
+
+    public function test_index_rejects_invalid_start_date_with_422(): void
+    {
+        $response = $this->actingAs($this->user)
+            ->getJson('/api/daily-service-entries?start_date=garbage&end_date=2026-06-07');
+
+        $response->assertUnprocessable()
+            ->assertJsonStructure(['message', 'errors' => ['start_date']])
+            ->assertJsonFragment(['message' => 'Parâmetro "start_date" inválido. Use o formato YYYY-MM-DD.']);
+    }
+
+    public function test_index_rejects_semantically_invalid_start_date_with_422(): void
+    {
+        $response = $this->actingAs($this->user)
+            ->getJson('/api/daily-service-entries?start_date=2026-13-01&end_date=2026-06-07');
+
+        $response->assertUnprocessable()
+            ->assertJsonStructure(['message', 'errors' => ['start_date']])
+            ->assertJsonFragment(['message' => 'Parâmetro "start_date" inválido. Use o formato YYYY-MM-DD.']);
+    }
+
+    public function test_index_rejects_invalid_end_date_with_422(): void
+    {
+        $response = $this->actingAs($this->user)
+            ->getJson('/api/daily-service-entries?start_date=2026-06-01&end_date=not-a-date');
+
+        $response->assertUnprocessable()
+            ->assertJsonStructure(['message', 'errors' => ['end_date']])
+            ->assertJsonFragment(['message' => 'Parâmetro "end_date" inválido. Use o formato YYYY-MM-DD.']);
+    }
+
+    public function test_index_rejects_end_date_before_start_date(): void
+    {
+        $response = $this->actingAs($this->user)
+            ->getJson('/api/daily-service-entries?start_date=2026-06-10&end_date=2026-06-01');
+
+        $response->assertUnprocessable()
+            ->assertJsonStructure(['message', 'errors' => ['end_date']])
+            ->assertJsonFragment(['message' => 'A data final deve ser maior ou igual à data inicial.']);
+    }
+
+    public function test_index_rejects_single_digit_month_in_range(): void
+    {
+        $response = $this->actingAs($this->user)
+            ->getJson('/api/daily-service-entries?start_date=2026-6-01&end_date=2026-06-07');
+
+        $response->assertUnprocessable()
+            ->assertJsonStructure(['message', 'errors' => ['start_date']]);
+    }
+
+    public function test_index_falls_back_to_date_when_no_range(): void
+    {
+        $date = '2026-06-01';
+
+        DailyServiceEntry::factory()->count(2)->create([
+            'customer_id' => $this->customer->id,
+            'professional_id' => $this->professional->id,
+            'service_id' => $this->service->id,
+            'service_date' => $date,
+        ]);
+
+        DailyServiceEntry::factory()->create([
+            'customer_id' => $this->customer->id,
+            'professional_id' => $this->professional->id,
+            'service_id' => $this->service->id,
+            'service_date' => '2026-06-08',
+        ]);
+
+        $response = $this->actingAs($this->user)
+            ->getJson("/api/daily-service-entries?date={$date}");
+
+        $response->assertOk();
+        $this->assertCount(2, $response->json('data'));
     }
 }
