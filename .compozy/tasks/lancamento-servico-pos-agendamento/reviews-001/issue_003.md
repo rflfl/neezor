@@ -3,7 +3,7 @@ provider: manual
 pr:
 round: 1
 round_created_at: 2026-06-12T00:55:08Z
-status: valid
+status: resolved
 file: database/migrations/2026_04_24_023822_create_daily_service_entries_table.php
 line: 0
 severity: high

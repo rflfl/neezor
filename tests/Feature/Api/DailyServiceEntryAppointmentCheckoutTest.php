@@ -500,4 +500,55 @@ class DailyServiceEntryAppointmentCheckoutTest extends TestCase
             'daily_service_entry_id' => $response->json('id'),
         ]);
     }
+
+    public function test_unique_index_on_daily_service_entries_appointment_id_blocks_duplicate(): void
+    {
+        $appointment = Appointment::factory()->completed()->create([
+            'customer_id' => $this->customer->id,
+            'professional_id' => $this->professional->id,
+            'service_id' => $this->service->id,
+            'service_price' => 100,
+            'professional_percentage' => 40,
+        ]);
+
+        $this->actingAs($this->user)
+            ->postJson('/api/daily-service-entries', $this->basePayload([
+                'appointment_id' => $appointment->id,
+            ]))
+            ->assertCreated();
+
+        $this->actingAs($this->user)
+            ->postJson('/api/daily-service-entries', $this->basePayload([
+                'appointment_id' => $appointment->id,
+            ]))
+            ->assertUnprocessable()
+            ->assertJsonValidationErrorFor('appointment_id');
+    }
+
+    public function test_db_unique_index_on_daily_service_entries_appointment_id_throws_query_exception(): void
+    {
+        $appointment = Appointment::factory()->completed()->create([
+            'customer_id' => $this->customer->id,
+            'professional_id' => $this->professional->id,
+            'service_id' => $this->service->id,
+            'service_price' => 100,
+            'professional_percentage' => 40,
+        ]);
+
+        DailyServiceEntry::factory()->create([
+            'customer_id' => $this->customer->id,
+            'professional_id' => $this->professional->id,
+            'service_id' => $this->service->id,
+            'appointment_id' => $appointment->id,
+        ]);
+
+        $this->expectException(QueryException::class);
+
+        DailyServiceEntry::factory()->create([
+            'customer_id' => $this->customer->id,
+            'professional_id' => $this->professional->id,
+            'service_id' => $this->service->id,
+            'appointment_id' => $appointment->id,
+        ]);
+    }
 }
