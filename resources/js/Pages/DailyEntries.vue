@@ -1,11 +1,14 @@
 <script setup lang="ts">
 import { ref, reactive, onMounted, computed } from 'vue';
 import { PhClipboardText, PhPlus, PhX, PhPencil, PhTrash, PhCurrencyCircleDollar, PhUser, PhScissors, PhPackage, PhWarningCircle } from '@phosphor-icons/vue';
+import { usePage } from '@inertiajs/vue3';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import { useApi, localDateStr } from '@/composables/useApi';
 import { useCashRegisterStatus, refresh, recordFailure } from '@/composables/useCashRegisterStatus';
 import CashRegisterStatusBanner from '@/Components/CashRegisterStatusBanner.vue';
+import { PAYMENT_METHODS, PAYMENT_METHOD_LABELS } from '@/lib/paymentMethod';
 
+const page = usePage();
 const api = useApi();
 const { state } = useCashRegisterStatus();
 
@@ -21,6 +24,9 @@ const packageSuggestion = ref<any>(null);
 const pendingEntryId = ref<any>(null);
 const pendingCustomerId = ref<any>(null);
 const loadError = ref<string | null>(null);
+const urlFilterPaymentMethod = ref<string | null>(null);
+const urlFilterStartDate = ref<string | null>(null);
+const urlFilterEndDate = ref<string | null>(null);
 
 const initialState = {
   customer_id: '',
@@ -42,12 +48,7 @@ const paymentStatusLabels: Record<string, string> = {
   paid: 'Pago',
 };
 
-const paymentMethodLabels: Record<string, string> = {
-  cash: 'Dinheiro',
-  pix: 'PIX',
-  card: 'Cartão',
-  mixed: 'Misto',
-};
+const paymentMethodLabels = PAYMENT_METHOD_LABELS;
 
 function humanMessage(e: any): string {
   const detail = e?.response?.data?.message;
@@ -57,6 +58,10 @@ function humanMessage(e: any): string {
 }
 
 onMounted(() => {
+  const url = new URL(page.value.url, window.location.origin);
+  urlFilterPaymentMethod.value = url.searchParams.get('payment_method');
+  urlFilterStartDate.value = url.searchParams.get('start_date');
+  urlFilterEndDate.value = url.searchParams.get('end_date');
   fetchEntries();
   fetchRelatedData();
   fetchCashRegister();
@@ -65,7 +70,16 @@ onMounted(() => {
 async function fetchEntries() {
   loadError.value = null;
   try {
-    const data = await api.get(`/daily-service-entries?date=${selectedDate.value}`);
+    let query = '';
+    if (urlFilterStartDate.value && urlFilterEndDate.value) {
+      query = `start_date=${urlFilterStartDate.value}&end_date=${urlFilterEndDate.value}`;
+      if (urlFilterPaymentMethod.value) {
+        query += `&payment_method=${urlFilterPaymentMethod.value}`;
+      }
+    } else {
+      query = `date=${selectedDate.value}`;
+    }
+    const data = await api.get(`/daily-service-entries?${query}`);
     entries.value = data.data || [];
   } catch (e) {
     loadError.value = humanMessage(e);
@@ -182,9 +196,25 @@ async function deleteEntry(entry: any) {
 }
 
 function changeDate(days: number) {
-  const date = new Date(selectedDate.value);
-  date.setDate(date.getDate() + days);
-  selectedDate.value = localDateStr(date);
+  if (urlFilterStartDate.value && urlFilterEndDate.value) {
+    const start = new Date(urlFilterStartDate.value);
+    start.setDate(start.getDate() + days);
+    urlFilterStartDate.value = localDateStr(start);
+    const end = new Date(urlFilterEndDate.value);
+    end.setDate(end.getDate() + days);
+    urlFilterEndDate.value = localDateStr(end);
+  } else {
+    const date = new Date(selectedDate.value);
+    date.setDate(date.getDate() + days);
+    selectedDate.value = localDateStr(date);
+  }
+  fetchEntries();
+}
+
+function clearUrlFilter() {
+  urlFilterPaymentMethod.value = null;
+  urlFilterStartDate.value = null;
+  urlFilterEndDate.value = null;
   fetchEntries();
 }
 
@@ -296,6 +326,26 @@ const dayTotals = computed(() => {
             &rarr;
           </button>
         </div>
+      </div>
+
+      <!-- Filter Banner -->
+      <div
+        v-if="urlFilterPaymentMethod"
+        class="bg-teal-50 dark:bg-teal-900/20 border border-teal-200 dark:border-teal-800 rounded-xl p-3 flex items-center gap-2"
+      >
+        <span class="text-sm text-teal-800 dark:text-teal-200">
+          <span class="font-medium">Filtro ativo:</span>
+          <strong>{{ paymentMethodLabels[urlFilterPaymentMethod] }}</strong>
+          <span v-if="urlFilterStartDate && urlFilterEndDate" class="ml-1">
+            ({{ formatDateBR(urlFilterStartDate) }} → {{ formatDateBR(urlFilterEndDate) }})
+          </span>
+        </span>
+        <button
+          @click="clearUrlFilter"
+          class="ml-auto text-sm font-medium text-teal-700 dark:text-teal-300 hover:underline"
+        >
+          Limpar
+        </button>
       </div>
 
       <!-- Totals -->
@@ -446,10 +496,7 @@ const dayTotals = computed(() => {
               <div>
                 <label class="block text-sm font-medium text-text dark:text-white mb-2">Forma de Pagamento</label>
                 <select v-model="form.payment_method" class="w-full px-4 py-2 bg-secondary/30 dark:bg-zinc-800 border border-border/50 rounded-xl focus:border-teal-600 focus:ring-2 focus:ring-teal-600/20 outline-none">
-                  <option value="cash">Dinheiro</option>
-                  <option value="pix">PIX</option>
-                  <option value="card">Cartão</option>
-                  <option value="mixed">Misto</option>
+                  <option v-for="m in PAYMENT_METHODS" :key="m" :value="m">{{ PAYMENT_METHOD_LABELS[m] }}</option>
                 </select>
               </div>
             </div>
