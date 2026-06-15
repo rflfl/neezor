@@ -234,6 +234,12 @@ const paymentsGrandCount = computed(() => {
   if (!report.value?.payment_methods) return 0;
   return report.value.payment_methods.reduce((s: number, m: any) => s + m.count, 0);
 });
+
+const paymentsGrandPercentage = computed(() => {
+  const methods = report.value?.payment_methods ?? [];
+  if (!methods.length) return 0;
+  return Math.round(methods.reduce((s: number, m: any) => s + m.percentage, 0));
+});
 </script>
 
 <template>
@@ -524,7 +530,7 @@ const paymentsGrandCount = computed(() => {
                       <td class="py-3 text-text dark:text-white">Total</td>
                       <td class="py-3 text-right text-text dark:text-white">{{ paymentsGrandCount }}</td>
                       <td class="py-3 text-right text-teal-600">{{ formatCurrency(paymentsGrandTotal) }}</td>
-                      <td class="py-3 text-right text-text dark:text-white">100%</td>
+                      <td class="py-3 text-right text-text dark:text-white">{{ paymentsGrandPercentage }}%</td>
                     </tr>
                   </tbody>
                 </table>
