@@ -4,7 +4,6 @@ import { PhArrowUp, PhArrowDown, PhMinus, PhPlus, PhX, PhPencil, PhTrash, PhWall
 import AppLayout from '@/Layouts/AppLayout.vue';
 import { useApi } from '@/composables/useApi';
 import { useCashRegisterStatus, refresh, recordFailure } from '@/composables/useCashRegisterStatus';
-import CashRegisterStatusBanner from '@/Components/CashRegisterStatusBanner.vue';
 import { PAYMENT_METHODS, PAYMENT_METHOD_LABELS } from '@/lib/paymentMethod';
 
 const props = defineProps<{
@@ -15,7 +14,6 @@ const api = useApi();
 const { state } = useCashRegisterStatus();
 
 const transactions = ref([]);
-const cashRegister = ref<any>(null);
 const showModal = ref(false);
 const editingTransaction = ref(null);
 
@@ -49,9 +47,6 @@ onMounted(() => {
 async function fetchCashRegister() {
   try {
     await refresh();
-    cashRegister.value = state.value.state === 'open' || state.value.state === 'stale'
-      ? state.value.register
-      : null;
     if (state.value.state === 'open' && state.value.register) {
       form.cash_register_id = state.value.register.id;
     }
@@ -83,8 +78,8 @@ function openModal(transaction = null) {
     errors.value = {};
     form.type = config.value.apiType;
     form.payment_method = 'cash';
-    if (cashRegister.value?.id) {
-      form.cash_register_id = cashRegister.value.id;
+    if (state.value.register?.id) {
+      form.cash_register_id = state.value.register.id;
     }
   }
   showModal.value = true;
@@ -181,22 +176,6 @@ const totalAmount = computed(() => {
           <PhPlus class="w-5 h-5" />
           Nova {{ config.label.slice(0, -1) }}
         </button>
-      </div>
-
-      <CashRegisterStatusBanner />
-
-      <!-- Cash Register Status -->
-      <div v-if="!cashRegister" class="bg-yellow-50 dark:bg-yellow-900/20 border border-yellow-200 dark:border-yellow-800 rounded-2xl p-4 flex items-center gap-3">
-        <span class="w-3 h-3 rounded-full bg-yellow-600"></span>
-        <p class="text-sm text-yellow-800 dark:text-yellow-200">
-          Caixa fechado. Abra o caixa para registrar transações.
-        </p>
-      </div>
-      <div v-else class="bg-green-50 dark:bg-green-900/20 border border-green-200 dark:border-green-800 rounded-2xl p-4 flex items-center gap-3">
-        <span class="w-3 h-3 rounded-full bg-green-600 animate-pulse"></span>
-        <p class="text-sm text-green-800 dark:text-green-200">
-          Caixa aberto. Transações serão vinculadas automaticamente.
-        </p>
       </div>
 
       <!-- Total -->

@@ -26,6 +26,7 @@ class CashRegisterStatus
 
         $current = CashRegister::where('status', CashRegister::STATE_OPEN)
             ->whereDate('open_date', $today)
+            ->with('openedBy:id,name')
             ->orderByDesc('open_date')
             ->orderByDesc('id')
             ->first();
@@ -36,6 +37,7 @@ class CashRegisterStatus
 
         $stale = CashRegister::where('status', CashRegister::STATE_OPEN)
             ->whereDate('open_date', '<', $today)
+            ->with('openedBy:id,name')
             ->orderByDesc('open_date')
             ->orderByDesc('id')
             ->first();
@@ -59,6 +61,7 @@ class CashRegisterStatus
 
         return CashRegister::where('status', self::STATE_OPEN)
             ->whereDate('open_date', '<', $today)
+            ->with('openedBy:id,name')
             ->orderBy('open_date', 'desc')
             ->get();
     }

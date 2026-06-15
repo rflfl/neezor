@@ -3,12 +3,12 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
-use App\Models\CashRegister;
 use App\Models\DailyServiceEntry;
 use App\Models\Customer;
 use App\Models\Service;
 use App\Models\Professional;
 use App\Models\MonthlyExpense;
+use App\Services\CashRegisterStatus;
 use App\Services\TenantManager;
 use App\Support\DateRange;
 use App\Support\PaymentMethod;
@@ -139,9 +139,7 @@ class ReportsController extends Controller
                 'expenses' => $periodExpenses,
                 'profit' => $periodProfit,
             ],
-            'open_cash_register' => CashRegister::where('status', 'open')
-                ->latest('opened_at')
-                ->first(),
+            'open_cash_register' => CashRegisterStatus::current(),
             'top_services' => $topServices,
             'top_professionals' => $topProfessionals,
             'chart' => [

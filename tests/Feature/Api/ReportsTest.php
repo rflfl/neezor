@@ -9,6 +9,7 @@ use App\Models\Organization;
 use App\Models\Professional;
 use App\Models\Service;
 use App\Models\User;
+use App\Services\CashRegisterStatus;
 use App\Support\PaymentMethod;
 use Carbon\Carbon;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -462,5 +463,47 @@ class ReportsTest extends TestCase
             ->getJson("/api/reports?start_date={$startDate}&end_date={$endDate}")
             ->assertOk();
         $this->assertLessThan(1.0, microtime(true) - $t0, 'payment_methods exceeded 1s SLA');
+    }
+
+    public function test_reports_open_cash_register_uses_business_day_filter(): void
+    {
+        $register = CashRegister::factory()->create([
+            'opened_by' => $this->user->id,
+            'status' => CashRegister::STATE_OPEN,
+            'open_date' => today()->subDay()->toDateString(),
+        ]);
+
+        $startDate = now()->startOfMonth()->format('Y-m-d');
+        $endDate = now()->endOfMonth()->format('Y-m-d');
+
+        $response = $this->actingAs($this->user)
+            ->getJson("/api/reports?start_date={$startDate}&end_date={$endDate}");
+
+        $response->assertOk();
+        $response->assertJson([
+            'open_cash_register' => [
+                'state' => CashRegisterStatus::STATE_STALE,
+            ],
+        ]);
+        $response->assertJsonStructure([
+            'open_cash_register' => [
+                'state',
+                'register' => ['id'],
+            ],
+        ]);
+    }
+
+    public function test_reports_endpoint_returns_200(): void
+    {
+        $startDate = now()->startOfMonth()->format('Y-m-d');
+        $endDate = now()->endOfMonth()->format('Y-m-d');
+
+        $response = $this->actingAs($this->user)
+            ->getJson("/api/reports?start_date={$startDate}&end_date={$endDate}");
+
+        $response->assertOk();
+        $response->assertJsonStructure([
+            'open_cash_register' => ['state'],
+        ]);
     }
 }

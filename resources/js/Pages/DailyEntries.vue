@@ -5,7 +5,6 @@ import { usePage, router } from '@inertiajs/vue3';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import { useApi, localDateStr } from '@/composables/useApi';
 import { useCashRegisterStatus, refresh, recordFailure } from '@/composables/useCashRegisterStatus';
-import CashRegisterStatusBanner from '@/Components/CashRegisterStatusBanner.vue';
 import { PAYMENT_METHODS, PAYMENT_METHOD_LABELS } from '@/lib/paymentMethod';
 
 const page = usePage();
@@ -16,7 +15,6 @@ const entries = ref([]);
 const customers = ref([]);
 const professionals = ref([]);
 const services = ref([]);
-const cashRegister = ref<any>(null);
 const showModal = ref(false);
 const editingEntry = ref(null);
 const selectedDate = ref(localDateStr());
@@ -64,7 +62,7 @@ onMounted(() => {
   urlFilterEndDate.value = url.searchParams.get('end_date');
   fetchEntries();
   fetchRelatedData();
-  fetchCashRegister();
+  refresh().catch(e => console.error('Erro ao buscar caixa:', e));
 });
 
 async function fetchEntries() {
@@ -99,17 +97,6 @@ async function fetchRelatedData() {
     services.value = s.data || [];
   } catch (e) {
     console.error('Erro ao carregar dados:', e);
-  }
-}
-
-async function fetchCashRegister() {
-  try {
-    await refresh();
-    cashRegister.value = state.value.state === 'open' || state.value.state === 'stale'
-      ? state.value.register
-      : null;
-  } catch (e) {
-    console.error('Erro ao buscar caixa:', e);
   }
 }
 
@@ -162,8 +149,8 @@ async function saveEntry() {
       packageSuggestion.value = response.package_suggestion;
     } else {
       fetchEntries();
-      fetchCashRegister();
     }
+    try { await refresh(); } catch (_) { console.error('Erro ao buscar caixa:', _); }
   } catch (e: any) {
     if (e.response?.data?.errors) {
       errors.value = e.response.data.errors;
@@ -183,7 +170,7 @@ async function deleteEntry(entry: any) {
     try {
       await api.delete(`/daily-service-entries/${entry.id}`);
       fetchEntries();
-      fetchCashRegister();
+      try { await refresh(); } catch (_) { console.error('Erro ao buscar caixa:', _); }
     } catch (e: any) {
       if (e.response?.data?.cash_register_state) {
         recordFailure(e.response.data.cash_register_state);
@@ -251,7 +238,7 @@ async function confirmPackageUse() {
     pendingEntryId.value = null;
     pendingCustomerId.value = null;
     fetchEntries();
-    fetchCashRegister();
+    try { await refresh(); } catch (_) { console.error('Erro ao buscar caixa:', _); }
   } catch (e) {
     console.error('Erro ao usar pacote:', e);
   }
@@ -262,7 +249,7 @@ function declinePackageUse() {
   pendingEntryId.value = null;
   pendingCustomerId.value = null;
   fetchEntries();
-  fetchCashRegister();
+  refresh().catch(e => console.error('Erro ao buscar caixa:', e));
 }
 
 const dayTotals = computed(() => {
@@ -301,8 +288,6 @@ const dayTotals = computed(() => {
           Novo Lançamento
         </button>
       </div>
-
-      <CashRegisterStatusBanner />
 
       <div
         v-if="loadError"
@@ -382,20 +367,6 @@ const dayTotals = computed(() => {
           <p class="text-sm text-muted mb-1">Parte do Salão</p>
           <p class="text-2xl font-bold text-primary">{{ formatCurrency(dayTotals.salon) }}</p>
         </div>
-      </div>
-
-      <!-- Cash Register Alert -->
-      <div v-if="!cashRegister" class="bg-yellow-50 dark:bg-yellow-900/20 border border-yellow-200 dark:border-yellow-800 rounded-2xl p-4 flex items-center gap-3">
-        <span class="w-3 h-3 rounded-full bg-yellow-600"></span>
-        <p class="text-sm text-yellow-800 dark:text-yellow-200">
-          Caixa fechado. Os lançamentos marcados como "Pago" exigem caixa aberto.
-        </p>
-      </div>
-      <div v-else class="bg-green-50 dark:bg-green-900/20 border border-green-200 dark:border-green-800 rounded-2xl p-4 flex items-center gap-3">
-        <span class="w-3 h-3 rounded-full bg-green-600 animate-pulse"></span>
-        <p class="text-sm text-green-800 dark:text-green-200">
-          Caixa aberto. Recebimentos serão vinculados automaticamente.
-        </p>
       </div>
 
       <!-- Entries List -->
