@@ -32,11 +32,6 @@ class CashRegisterPolicy
         return $user->belongsToOrganization($cashRegister->organization_id);
     }
 
-    public function closeStale(User $user, CashRegister $cashRegister): bool
-    {
-        return $user->isAdmin($cashRegister->organization_id);
-    }
-
     public function viewStale(User $user): bool
     {
         return $user->isAdmin(TenantManager::getTenantId());

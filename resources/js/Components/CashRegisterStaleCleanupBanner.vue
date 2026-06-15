@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { ref, computed, onMounted } from 'vue';
 import { PhWarning, PhX } from '@phosphor-icons/vue';
-import { applyOpenChange } from '@/composables/useCashRegisterStatus';
+import { applyOpenChange, recordFailure } from '@/composables/useCashRegisterStatus';
 import { useApi } from '@/composables/useApi';
 import DialogModal from '@/Components/DialogModal.vue';
 import InputError from '@/Components/InputError.vue';
+import { formatBRL, formatDateBR } from '@/lib/format';
 import type { CashRegister } from '@/types/cash-register';
 
 const api = useApi();
@@ -35,21 +36,6 @@ async function fetchStale() {
 onMounted(fetchStale);
 
 const hasStale = computed(() => staleRegisters.value.length > 0);
-
-function formatDate(dateStr: string): string {
-  return new Intl.DateTimeFormat('pt-BR', {
-    day: '2-digit',
-    month: '2-digit',
-    year: 'numeric',
-  }).format(new Date(dateStr + 'T00:00:00'));
-}
-
-function formatCurrency(value: number): string {
-  return new Intl.NumberFormat('pt-BR', {
-    style: 'currency',
-    currency: 'BRL',
-  }).format(value);
-}
 
 function openModal() {
   showModal.value = true;
@@ -93,19 +79,20 @@ async function confirmCloseAll() {
     for (const register of staleRegisters.value) {
       try {
         await api.put(
-          `/cash-registers/${register.id}/close-stale`,
-          { reason: reason.value.trim() },
+          `/cash-registers/${register.id}`,
+          { closing_amount: register.expected_amount, closing_note: reason.value.trim() },
           { signal: controller.signal },
         );
         completedCount.value++;
-        applyOpenChange({ state: 'closed' });
       } catch (e: any) {
         if (e?.name === 'CanceledError' || e?.code === 'ERR_CANCELED') {
           apiError.value = 'Operação cancelada por timeout.';
         } else if (e?.response?.status === 422) {
           const data = e.response.data;
-          if (data?.errors?.reason) {
-            reasonError.value = data.errors.reason[0];
+          if (data?.cash_register_state) recordFailure(data.cash_register_state);
+          await fetchStale();
+          if (data?.errors?.closing_note) {
+            reasonError.value = data.errors.closing_note[0];
           } else if (data?.message) {
             apiError.value = data.message;
           }
@@ -120,6 +107,7 @@ async function confirmCloseAll() {
       }
     }
 
+    applyOpenChange({ state: 'closed' });
     await fetchStale();
     clearTimeout(timeout);
     isSubmitting.value = false;
@@ -149,8 +137,8 @@ const progressText = computed(() => {
         </p>
         <ul class="mt-1 list-inside list-disc space-y-0.5 text-xs text-red-700">
           <li v-for="r in staleRegisters" :key="r.id">
-            {{ formatDate(r.open_date) }} às {{ (r.open_time || '--').substring(0, 5) }}
-            — Saldo esperado: {{ formatCurrency(r.expected_amount) }}
+            {{ formatDateBR(r.open_date) }} às {{ formatTimeBR(r.open_time) }}
+            — Saldo esperado: {{ formatBRL(r.expected_amount) }}
           </li>
         </ul>
       </div>

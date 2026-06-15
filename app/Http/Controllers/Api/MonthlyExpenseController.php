@@ -8,7 +8,7 @@ use App\Http\Requests\UpdateMonthlyExpenseRequest;
 use App\Models\ExpenseCategory;
 use App\Models\MonthlyExpense;
 use App\Services\TenantManager;
-use Carbon\Carbon;
+use App\Support\DateRange;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
@@ -18,8 +18,9 @@ class MonthlyExpenseController extends Controller
     {
         $query = MonthlyExpense::with('categories:id,name')->orderBy('expense_date', 'desc');
 
-        if ($request->has('start_date') && $request->has('end_date')) {
-            $query->whereBetween('expense_date', [$request->start_date, $request->end_date]);
+        if ($request->start_date || $request->end_date) {
+            [$startDate, $endDate] = DateRange::parseOrFail($request);
+            $query->whereBetween('expense_date', [$startDate, $endDate]);
         }
 
         if ($request->input('category_ids')) {
@@ -77,13 +78,7 @@ class MonthlyExpenseController extends Controller
 
     public function summary(Request $request)
     {
-        $startDate = $request->input('start_date')
-            ? Carbon::parse($request->input('start_date'))->startOfDay()
-            : Carbon::today()->startOfMonth();
-
-        $endDate = $request->input('end_date')
-            ? Carbon::parse($request->input('end_date'))->endOfDay()
-            : Carbon::today()->endOfMonth();
+        [$startDate, $endDate] = DateRange::parseOrFail($request);
 
         $total = MonthlyExpense::whereBetween('expense_date', [$startDate, $endDate])->sum('amount');
 

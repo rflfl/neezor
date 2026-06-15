@@ -1,11 +1,13 @@
 <script setup lang="ts">
 import { ref, reactive, onMounted, computed } from 'vue';
 import { PhClipboardText, PhPlus, PhX, PhPencil, PhTrash, PhCurrencyCircleDollar, PhUser, PhScissors, PhPackage, PhWarningCircle } from '@phosphor-icons/vue';
+import { usePage, router } from '@inertiajs/vue3';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import { useApi, localDateStr } from '@/composables/useApi';
 import { useCashRegisterStatus, refresh, recordFailure } from '@/composables/useCashRegisterStatus';
-import CashRegisterStatusBanner from '@/Components/CashRegisterStatusBanner.vue';
+import { PAYMENT_METHODS, PAYMENT_METHOD_LABELS } from '@/lib/paymentMethod';
 
+const page = usePage();
 const api = useApi();
 const { state } = useCashRegisterStatus();
 
@@ -13,7 +15,6 @@ const entries = ref([]);
 const customers = ref([]);
 const professionals = ref([]);
 const services = ref([]);
-const cashRegister = ref<any>(null);
 const showModal = ref(false);
 const editingEntry = ref(null);
 const selectedDate = ref(localDateStr());
@@ -21,6 +22,9 @@ const packageSuggestion = ref<any>(null);
 const pendingEntryId = ref<any>(null);
 const pendingCustomerId = ref<any>(null);
 const loadError = ref<string | null>(null);
+const urlFilterPaymentMethod = ref<string | null>(null);
+const urlFilterStartDate = ref<string | null>(null);
+const urlFilterEndDate = ref<string | null>(null);
 
 const initialState = {
   customer_id: '',
@@ -42,12 +46,7 @@ const paymentStatusLabels: Record<string, string> = {
   paid: 'Pago',
 };
 
-const paymentMethodLabels: Record<string, string> = {
-  cash: 'Dinheiro',
-  pix: 'PIX',
-  card: 'Cartão',
-  mixed: 'Misto',
-};
+const paymentMethodLabels = PAYMENT_METHOD_LABELS;
 
 function humanMessage(e: any): string {
   const detail = e?.response?.data?.message;
@@ -57,15 +56,28 @@ function humanMessage(e: any): string {
 }
 
 onMounted(() => {
+  const url = new URL(page.value.url, window.location.origin);
+  urlFilterPaymentMethod.value = url.searchParams.get('payment_method');
+  urlFilterStartDate.value = url.searchParams.get('start_date');
+  urlFilterEndDate.value = url.searchParams.get('end_date');
   fetchEntries();
   fetchRelatedData();
-  fetchCashRegister();
+  refresh().catch(e => console.error('Erro ao buscar caixa:', e));
 });
 
 async function fetchEntries() {
   loadError.value = null;
   try {
-    const data = await api.get(`/daily-service-entries?date=${selectedDate.value}`);
+    let query = '';
+    if (urlFilterStartDate.value && urlFilterEndDate.value) {
+      query = `start_date=${urlFilterStartDate.value}&end_date=${urlFilterEndDate.value}`;
+      if (urlFilterPaymentMethod.value) {
+        query += `&payment_method=${urlFilterPaymentMethod.value}`;
+      }
+    } else {
+      query = `date=${selectedDate.value}`;
+    }
+    const data = await api.get(`/daily-service-entries?${query}`);
     entries.value = data.data || [];
   } catch (e) {
     loadError.value = humanMessage(e);
@@ -85,17 +97,6 @@ async function fetchRelatedData() {
     services.value = s.data || [];
   } catch (e) {
     console.error('Erro ao carregar dados:', e);
-  }
-}
-
-async function fetchCashRegister() {
-  try {
-    await refresh();
-    cashRegister.value = state.value.state === 'open' || state.value.state === 'stale'
-      ? state.value.register
-      : null;
-  } catch (e) {
-    console.error('Erro ao buscar caixa:', e);
   }
 }
 
@@ -148,8 +149,8 @@ async function saveEntry() {
       packageSuggestion.value = response.package_suggestion;
     } else {
       fetchEntries();
-      fetchCashRegister();
     }
+    try { await refresh(); } catch (_) { console.error('Erro ao buscar caixa:', _); }
   } catch (e: any) {
     if (e.response?.data?.errors) {
       errors.value = e.response.data.errors;
@@ -169,7 +170,7 @@ async function deleteEntry(entry: any) {
     try {
       await api.delete(`/daily-service-entries/${entry.id}`);
       fetchEntries();
-      fetchCashRegister();
+      try { await refresh(); } catch (_) { console.error('Erro ao buscar caixa:', _); }
     } catch (e: any) {
       if (e.response?.data?.cash_register_state) {
         recordFailure(e.response.data.cash_register_state);
@@ -182,10 +183,35 @@ async function deleteEntry(entry: any) {
 }
 
 function changeDate(days: number) {
-  const date = new Date(selectedDate.value);
-  date.setDate(date.getDate() + days);
-  selectedDate.value = localDateStr(date);
+  if (urlFilterStartDate.value && urlFilterEndDate.value) {
+    const start = new Date(urlFilterStartDate.value);
+    start.setDate(start.getDate() + days);
+    urlFilterStartDate.value = localDateStr(start);
+    const end = new Date(urlFilterEndDate.value);
+    end.setDate(end.getDate() + days);
+    urlFilterEndDate.value = localDateStr(end);
+
+    const params = new URLSearchParams(window.location.search);
+    params.set('start_date', urlFilterStartDate.value);
+    params.set('end_date', urlFilterEndDate.value);
+    if (urlFilterPaymentMethod.value) {
+      params.set('payment_method', urlFilterPaymentMethod.value);
+    }
+    router.replace({ url: `${window.location.pathname}?${params.toString()}` });
+  } else {
+    const date = new Date(selectedDate.value);
+    date.setDate(date.getDate() + days);
+    selectedDate.value = localDateStr(date);
+  }
   fetchEntries();
+}
+
+function clearUrlFilter() {
+  urlFilterPaymentMethod.value = null;
+  urlFilterStartDate.value = null;
+  urlFilterEndDate.value = null;
+  fetchEntries();
+  router.replace({ url: window.location.pathname });
 }
 
 function formatDate(dateStr: string) {
@@ -212,7 +238,7 @@ async function confirmPackageUse() {
     pendingEntryId.value = null;
     pendingCustomerId.value = null;
     fetchEntries();
-    fetchCashRegister();
+    try { await refresh(); } catch (_) { console.error('Erro ao buscar caixa:', _); }
   } catch (e) {
     console.error('Erro ao usar pacote:', e);
   }
@@ -223,7 +249,7 @@ function declinePackageUse() {
   pendingEntryId.value = null;
   pendingCustomerId.value = null;
   fetchEntries();
-  fetchCashRegister();
+  refresh().catch(e => console.error('Erro ao buscar caixa:', e));
 }
 
 const dayTotals = computed(() => {
@@ -263,8 +289,6 @@ const dayTotals = computed(() => {
         </button>
       </div>
 
-      <CashRegisterStatusBanner />
-
       <div
         v-if="loadError"
         role="alert"
@@ -286,16 +310,47 @@ const dayTotals = computed(() => {
       <!-- Date Navigation -->
       <div class="bg-white dark:bg-zinc-900 rounded-2xl p-4 border border-border/50">
         <div class="flex items-center justify-between">
-          <button @click="changeDate(-1)" class="p-2 text-muted hover:text-teal-600 transition-colors">
+          <button
+            @click="changeDate(-1)"
+            :title="urlFilterStartDate ? 'Período anterior' : 'Dia anterior'"
+            class="p-2 text-muted hover:text-teal-600 transition-colors"
+          >
             &larr;
           </button>
           <div class="text-center">
-            <h3 class="text-lg font-semibold text-text dark:text-white">{{ formatDate(selectedDate) }}</h3>
+            <h3 v-if="urlFilterStartDate" class="text-lg font-semibold text-text dark:text-white">
+              {{ formatDateBR(urlFilterStartDate) }} → {{ formatDateBR(urlFilterEndDate) }}
+            </h3>
+            <h3 v-else class="text-lg font-semibold text-text dark:text-white">{{ formatDate(selectedDate) }}</h3>
           </div>
-          <button @click="changeDate(1)" class="p-2 text-muted hover:text-teal-600 transition-colors">
+          <button
+            @click="changeDate(1)"
+            :title="urlFilterStartDate ? 'Próximo período' : 'Próximo dia'"
+            class="p-2 text-muted hover:text-teal-600 transition-colors"
+          >
             &rarr;
           </button>
         </div>
+      </div>
+
+      <!-- Filter Banner -->
+      <div
+        v-if="urlFilterPaymentMethod"
+        class="bg-teal-50 dark:bg-teal-900/20 border border-teal-200 dark:border-teal-800 rounded-xl p-3 flex items-center gap-2"
+      >
+        <span class="text-sm text-teal-800 dark:text-teal-200">
+          <span class="font-medium">Filtro ativo:</span>
+          <strong>{{ paymentMethodLabels[urlFilterPaymentMethod] }}</strong>
+          <span v-if="urlFilterStartDate && urlFilterEndDate" class="ml-1">
+            ({{ formatDateBR(urlFilterStartDate) }} → {{ formatDateBR(urlFilterEndDate) }})
+          </span>
+        </span>
+        <button
+          @click="clearUrlFilter"
+          class="ml-auto text-sm font-medium text-teal-700 dark:text-teal-300 hover:underline"
+        >
+          Limpar
+        </button>
       </div>
 
       <!-- Totals -->
@@ -312,20 +367,6 @@ const dayTotals = computed(() => {
           <p class="text-sm text-muted mb-1">Parte do Salão</p>
           <p class="text-2xl font-bold text-primary">{{ formatCurrency(dayTotals.salon) }}</p>
         </div>
-      </div>
-
-      <!-- Cash Register Alert -->
-      <div v-if="!cashRegister" class="bg-yellow-50 dark:bg-yellow-900/20 border border-yellow-200 dark:border-yellow-800 rounded-2xl p-4 flex items-center gap-3">
-        <span class="w-3 h-3 rounded-full bg-yellow-600"></span>
-        <p class="text-sm text-yellow-800 dark:text-yellow-200">
-          Caixa fechado. Os lançamentos marcados como "Pago" exigem caixa aberto.
-        </p>
-      </div>
-      <div v-else class="bg-green-50 dark:bg-green-900/20 border border-green-200 dark:border-green-800 rounded-2xl p-4 flex items-center gap-3">
-        <span class="w-3 h-3 rounded-full bg-green-600 animate-pulse"></span>
-        <p class="text-sm text-green-800 dark:text-green-200">
-          Caixa aberto. Recebimentos serão vinculados automaticamente.
-        </p>
       </div>
 
       <!-- Entries List -->
@@ -379,7 +420,8 @@ const dayTotals = computed(() => {
 
         <div v-if="entries.length === 0 && !loadError" class="text-center py-12 text-muted">
           <PhClipboardText class="w-12 h-12 mx-auto mb-4 opacity-50" />
-           <p>Você ainda não registrou nenhum atendimento em {{ formatDateBR(selectedDate) }}.</p>
+           <p v-if="urlFilterStartDate">Nenhum atendimento encontrado no período {{ formatDateBR(urlFilterStartDate) }} → {{ formatDateBR(urlFilterEndDate) }}.</p>
+           <p v-else>Você ainda não registrou nenhum atendimento em {{ formatDateBR(selectedDate) }}.</p>
           <p v-if="state.state === 'closed'" class="text-sm mt-2 opacity-75">
             Abra o caixa para registrar um novo atendimento.
           </p>
@@ -446,10 +488,7 @@ const dayTotals = computed(() => {
               <div>
                 <label class="block text-sm font-medium text-text dark:text-white mb-2">Forma de Pagamento</label>
                 <select v-model="form.payment_method" class="w-full px-4 py-2 bg-secondary/30 dark:bg-zinc-800 border border-border/50 rounded-xl focus:border-teal-600 focus:ring-2 focus:ring-teal-600/20 outline-none">
-                  <option value="cash">Dinheiro</option>
-                  <option value="pix">PIX</option>
-                  <option value="card">Cartão</option>
-                  <option value="mixed">Misto</option>
+                  <option v-for="m in PAYMENT_METHODS" :key="m" :value="m">{{ PAYMENT_METHOD_LABELS[m] }}</option>
                 </select>
               </div>
             </div>

@@ -157,20 +157,6 @@ function renderCharts() {
         </div>
       </div>
 
-      <!-- Cash Register Alert -->
-      <div v-if="dashboard.open_cash_register" class="bg-green-50 dark:bg-green-900/20 border border-green-200 dark:border-green-800 rounded-2xl p-4 flex items-center gap-3">
-        <span class="w-3 h-3 rounded-full bg-green-600 animate-pulse"></span>
-        <p class="text-sm text-green-800 dark:text-green-200">
-          Caixa aberto com fundo de {{ formatCurrency(dashboard.open_cash_register.opening_amount) }} — Esperado: {{ formatCurrency(dashboard.open_cash_register.expected_amount) }}
-        </p>
-      </div>
-      <div v-else class="bg-yellow-50 dark:bg-yellow-900/20 border border-yellow-200 dark:border-yellow-800 rounded-2xl p-4 flex items-center gap-3">
-        <span class="w-3 h-3 rounded-full bg-yellow-600"></span>
-        <p class="text-sm text-yellow-800 dark:text-yellow-200">
-          Nenhum caixa aberto. <Link href="/caixa" class="underline font-medium">Abrir caixa agora</Link>
-        </p>
-      </div>
-
       <!-- Charts Grid -->
       <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
         <!-- Revenue Chart -->
