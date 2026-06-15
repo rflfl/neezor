@@ -103,7 +103,12 @@ onBeforeUnmount(() => {
 });
 
 function goToMethodEntries(method: string) {
-  router.visit(`/lancamentos?payment_method=${method}&start_date=${startDate.value}&end_date=${endDate.value}`);
+  const params = new URLSearchParams({
+    payment_method: method,
+    start_date: startDate.value,
+    end_date: endDate.value,
+  });
+  router.visit(`/lancamentos?${params.toString()}`);
 }
 
 onMounted(() => {
