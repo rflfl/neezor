@@ -64,6 +64,7 @@ class DateRangeTest extends TestCase
     {
         try {
             DateRange::parseSingleOrFail('custom_field', 'invalid');
+            $this->fail('Expected ValidationException was not thrown.');
         } catch (ValidationException $e) {
             $errors = $e->errors();
             $this->assertArrayHasKey('custom_field', $errors);
