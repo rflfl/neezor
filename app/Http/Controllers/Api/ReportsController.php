@@ -3,28 +3,25 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
-use App\Models\CashRegister;
 use App\Models\DailyServiceEntry;
 use App\Models\Customer;
 use App\Models\Service;
 use App\Models\Professional;
 use App\Models\MonthlyExpense;
+use App\Services\CashRegisterStatus;
 use App\Services\TenantManager;
+use App\Support\DateRange;
+use App\Support\PaymentMethod;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Carbon\Carbon;
 
 class ReportsController extends Controller
 {
-    public function __invoke(Request $request)
+    public function __invoke(Request $request): JsonResponse
     {
-        $startDate = $request->input('start_date') 
-            ? Carbon::parse($request->input('start_date'))->startOfDay()
-            : Carbon::today()->startOfMonth();
-        
-        $endDate = $request->input('end_date') 
-            ? Carbon::parse($request->input('end_date'))->endOfDay()
-            : Carbon::today()->endOfMonth();
+        [$startDate, $endDate] = DateRange::parseOrFail($request);
 
         // Daily metrics
         $today = Carbon::today();
@@ -84,6 +81,16 @@ class ReportsController extends Controller
                 ];
             });
 
+        // Payment methods breakdown
+        $paymentMethodRows = DailyServiceEntry::whereBetween('service_date', [$startDate, $endDate])
+            ->where('payment_status', 'paid')
+            ->whereNotNull('payment_method')
+            ->selectRaw('payment_method, COUNT(*) as count, SUM(gross_amount) as total')
+            ->groupBy('payment_method')
+            ->get();
+
+        $paymentMethods = $this->buildPaymentMethodBreakdown($paymentMethodRows);
+
         // Chart data for the last 7 days (or period if shorter)
         $daysCount = min(7, $startDate->diffInDays($endDate) + 1);
         $chartLabels = [];
@@ -132,9 +139,7 @@ class ReportsController extends Controller
                 'expenses' => $periodExpenses,
                 'profit' => $periodProfit,
             ],
-            'open_cash_register' => CashRegister::where('status', 'open')
-                ->latest('opened_at')
-                ->first(),
+            'open_cash_register' => CashRegisterStatus::current(),
             'top_services' => $topServices,
             'top_professionals' => $topProfessionals,
             'chart' => [
@@ -151,6 +156,47 @@ class ReportsController extends Controller
                 'total_professionals' => Professional::where('active', true)->count(),
                 'total_services' => Service::where('active', true)->count(),
             ],
+            'payment_methods' => $paymentMethods,
         ]);
+    }
+
+    private function buildPaymentMethodBreakdown($rows): array
+    {
+        $rowMap = [];
+        foreach ($rows as $row) {
+            $rowMap[$row->payment_method] = $row;
+        }
+
+        $result = [];
+        foreach (PaymentMethod::ALL as $method) {
+            $label = PaymentMethod::LABELS[$method];
+            $count = isset($rowMap[$method]) ? (int) $rowMap[$method]->count : 0;
+            $total = isset($rowMap[$method]) ? (float) $rowMap[$method]->total : 0.0;
+
+            $result[] = [
+                'method' => $method,
+                'label' => $label,
+                'count' => $count,
+                'total' => $total,
+                'percentage' => 0.0,
+            ];
+        }
+
+        $methodRevenue = array_sum(array_column($result, 'total'));
+        foreach ($result as &$item) {
+            $item['percentage'] = $methodRevenue > 0
+                ? round(($item['total'] / $methodRevenue) * 100, 1)
+                : 0.0;
+        }
+        unset($item);
+
+        usort($result, function (array $a, array $b): int {
+            if ($b['total'] !== $a['total']) {
+                return $b['total'] <=> $a['total'];
+            }
+            return $a['method'] <=> $b['method'];
+        });
+
+        return $result;
     }
 }

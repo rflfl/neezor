@@ -8,6 +8,7 @@ use App\Models\DailyServiceEntry;
 use App\Models\Organization;
 use App\Models\Professional;
 use App\Models\Service;
+use App\Support\PaymentMethod;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
 class DailyServiceEntryFactory extends Factory
@@ -35,7 +36,7 @@ class DailyServiceEntryFactory extends Factory
             'professional_amount' => $professionalAmount,
             'salon_amount' => $salonAmount,
             'payment_status' => $paymentStatus,
-            'payment_method' => $paymentStatus === 'paid' ? fake()->randomElement(['cash', 'pix', 'card', 'mixed']) : null,
+            'payment_method' => $paymentStatus === 'paid' ? fake()->randomElement(PaymentMethod::ALL) : null,
             'notes' => fake()->optional(0.2)->sentence(),
         ];
     }

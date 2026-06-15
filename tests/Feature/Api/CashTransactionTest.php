@@ -2,12 +2,15 @@
 
 namespace Tests\Feature\Api;
 
+use App\Http\Requests\StoreCashTransactionRequest;
+use App\Http\Requests\UpdateCashTransactionRequest;
 use App\Models\CashRegister;
 use App\Models\CashTransaction;
 use App\Models\Organization;
 use App\Models\User;
 use App\Services\CashRegisterStatus;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Validator;
 use Tests\TestCase;
 
 class CashTransactionTest extends TestCase
@@ -31,9 +34,10 @@ class CashTransactionTest extends TestCase
     {
         CashTransaction::factory()->count(3)->create([
             'cash_register_id' => $this->cashRegister->id,
+            'payment_method' => 'cash',
         ]);
         $otherOrg = Organization::factory()->create();
-        CashTransaction::factory()->create(['organization_id' => $otherOrg->id]);
+        CashTransaction::factory()->create(['organization_id' => $otherOrg->id, 'payment_method' => 'cash']);
 
         $response = $this->actingAs($this->user)
             ->getJson('/api/cash-transactions');
@@ -186,6 +190,7 @@ class CashTransactionTest extends TestCase
     {
         $transaction = CashTransaction::factory()->create([
             'cash_register_id' => $this->cashRegister->id,
+            'payment_method' => 'cash',
         ]);
 
         $response = $this->actingAs($this->user)
@@ -198,7 +203,7 @@ class CashTransactionTest extends TestCase
     public function test_prevents_showing_other_users_transactions()
     {
         $otherOrg = Organization::factory()->create();
-        $otherTransaction = CashTransaction::factory()->create(['organization_id' => $otherOrg->id]);
+        $otherTransaction = CashTransaction::factory()->create(['organization_id' => $otherOrg->id, 'payment_method' => 'cash']);
 
         $this->actingAs($this->user)
             ->getJson("/api/cash-transactions/{$otherTransaction->id}")
@@ -210,6 +215,7 @@ class CashTransactionTest extends TestCase
         $transaction = CashTransaction::factory()->create([
             'cash_register_id' => $this->cashRegister->id,
             'type' => 'income',
+            'payment_method' => 'cash',
             'amount' => 100.00,
         ]);
         $this->cashRegister->update(['expected_amount' => 100]);
@@ -232,6 +238,7 @@ class CashTransactionTest extends TestCase
         $transaction = CashTransaction::factory()->create([
             'cash_register_id' => $this->cashRegister->id,
             'type' => 'income',
+            'payment_method' => 'cash',
             'amount' => 100.00,
         ]);
         $this->cashRegister->update(['expected_amount' => 100]);
@@ -250,10 +257,12 @@ class CashTransactionTest extends TestCase
         CashTransaction::factory()->create([
             'cash_register_id' => $this->cashRegister->id,
             'type' => 'income',
+            'payment_method' => 'cash',
         ]);
         CashTransaction::factory()->create([
             'cash_register_id' => $this->cashRegister->id,
             'type' => 'expense',
+            'payment_method' => 'cash',
         ]);
 
         $response = $this->actingAs($this->user)
@@ -272,9 +281,11 @@ class CashTransactionTest extends TestCase
 
         CashTransaction::factory()->create([
             'cash_register_id' => $this->cashRegister->id,
+            'payment_method' => 'cash',
         ]);
         CashTransaction::factory()->create([
             'cash_register_id' => $otherRegister->id,
+            'payment_method' => 'cash',
         ]);
 
         $response = $this->actingAs($this->user)
@@ -308,6 +319,7 @@ class CashTransactionTest extends TestCase
         $transaction = CashTransaction::factory()->create([
             'cash_register_id' => $this->cashRegister->id,
             'type' => 'income',
+            'payment_method' => 'cash',
             'amount' => 100.00,
         ]);
         $this->cashRegister->update(['expected_amount' => 100, 'status' => 'closed']);
@@ -383,6 +395,7 @@ class CashTransactionTest extends TestCase
         $transaction = CashTransaction::factory()->create([
             'cash_register_id' => $this->cashRegister->id,
             'type' => 'income',
+            'payment_method' => 'cash',
             'amount' => 100.00,
         ]);
         $this->cashRegister->update(['expected_amount' => 100, 'status' => 'closed']);
@@ -409,6 +422,7 @@ class CashTransactionTest extends TestCase
         $transaction = CashTransaction::factory()->create([
             'cash_register_id' => $this->cashRegister->id,
             'type' => 'income',
+            'payment_method' => 'cash',
             'amount' => 100.00,
         ]);
         $this->cashRegister->update(['expected_amount' => 100, 'status' => 'closed']);
@@ -428,6 +442,7 @@ class CashTransactionTest extends TestCase
         $transaction = CashTransaction::factory()->create([
             'cash_register_id' => $this->cashRegister->id,
             'type' => 'income',
+            'payment_method' => 'cash',
             'amount' => 100.00,
         ]);
         $this->cashRegister->update(['expected_amount' => 100, 'status' => 'closed']);
@@ -445,5 +460,67 @@ class CashTransactionTest extends TestCase
             ->assertJsonPath('errors.cash_register.0', 'O caixa está fechado');
 
         $this->assertDatabaseHas('cash_transactions', ['id' => $transaction->id]);
+    }
+
+    public function test_store_request_accepts_credit(): void
+    {
+        $request = new StoreCashTransactionRequest();
+        $validator = Validator::make(
+            ['type' => 'income', 'payment_method' => 'credit', 'amount' => 100, 'description' => 'test'],
+            $request->rules(),
+            $request->messages(),
+        );
+
+        $this->assertFalse($validator->fails());
+    }
+
+    public function test_store_request_accepts_debit(): void
+    {
+        $request = new StoreCashTransactionRequest();
+        $validator = Validator::make(
+            ['type' => 'income', 'payment_method' => 'debit', 'amount' => 100, 'description' => 'test'],
+            $request->rules(),
+            $request->messages(),
+        );
+
+        $this->assertFalse($validator->fails());
+    }
+
+    public function test_store_request_rejects_card(): void
+    {
+        $request = new StoreCashTransactionRequest();
+        $validator = Validator::make(
+            ['type' => 'income', 'payment_method' => 'card', 'amount' => 100, 'description' => 'test'],
+            $request->rules(),
+            $request->messages(),
+        );
+
+        $this->assertTrue($validator->fails());
+        $this->assertArrayHasKey('payment_method', $validator->errors()->toArray());
+    }
+
+    public function test_update_request_accepts_credit(): void
+    {
+        $request = new UpdateCashTransactionRequest();
+        $validator = Validator::make(
+            ['type' => 'income', 'payment_method' => 'credit', 'amount' => 100, 'description' => 'test'],
+            $request->rules(),
+            $request->messages(),
+        );
+
+        $this->assertFalse($validator->fails());
+    }
+
+    public function test_update_request_rejects_card(): void
+    {
+        $request = new UpdateCashTransactionRequest();
+        $validator = Validator::make(
+            ['type' => 'income', 'payment_method' => 'card', 'amount' => 100, 'description' => 'test'],
+            $request->rules(),
+            $request->messages(),
+        );
+
+        $this->assertTrue($validator->fails());
+        $this->assertArrayHasKey('payment_method', $validator->errors()->toArray());
     }
 }

@@ -1,10 +1,12 @@
 <script setup lang="ts">
-import { ref, watch } from 'vue';
+import { ref, watch, onMounted } from 'vue';
 import { Head, Link, router, usePage } from '@inertiajs/vue3';
 import { PhSignOut, PhList, PhX, PhBell, PhCaretDown, PhCopy, PhCheck, PhGlobe } from '@phosphor-icons/vue';
 import AppReconsentBanner from '@/Components/AppReconsentBanner.vue';
+import CashRegisterStatusBanner from '@/Components/CashRegisterStatusBanner.vue';
 import CashRegisterStaleCleanupBanner from '@/Components/CashRegisterStaleCleanupBanner.vue';
 import { useNavigation, type NavGroup, type NavItem } from '@/composables/useNavigation';
+import { refresh } from '@/composables/useCashRegisterStatus';
 
 defineProps({
   title: String,
@@ -122,6 +124,10 @@ syncActiveExpansion();
 
 watch(() => page.url, syncActiveExpansion);
 
+onMounted(() => {
+  refresh();
+});
+
 const logout = () => {
   router.post(route('logout'));
 };
@@ -136,6 +142,8 @@ const logout = () => {
       :needs_reconsent="page.props.auth.user.needs_reconsent"
       :reconsent_deadline="page.props.auth.user.reconsent_deadline"
     />
+
+    <CashRegisterStatusBanner v-if="page.props.auth.user" />
 
     <CashRegisterStaleCleanupBanner v-if="page.props.auth.user?.role === 'admin'" />
 

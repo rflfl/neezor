@@ -4,7 +4,7 @@ import { PhArrowUp, PhArrowDown, PhMinus, PhPlus, PhX, PhPencil, PhTrash, PhWall
 import AppLayout from '@/Layouts/AppLayout.vue';
 import { useApi } from '@/composables/useApi';
 import { useCashRegisterStatus, refresh, recordFailure } from '@/composables/useCashRegisterStatus';
-import CashRegisterStatusBanner from '@/Components/CashRegisterStatusBanner.vue';
+import { PAYMENT_METHODS, PAYMENT_METHOD_LABELS } from '@/lib/paymentMethod';
 
 const props = defineProps<{
   type: string;
@@ -14,7 +14,6 @@ const api = useApi();
 const { state } = useCashRegisterStatus();
 
 const transactions = ref([]);
-const cashRegister = ref<any>(null);
 const showModal = ref(false);
 const editingTransaction = ref(null);
 
@@ -38,12 +37,7 @@ const typeConfig: Record<string, { label: string; color: string; icon: any; apiT
 
 const config = computed(() => typeConfig[props.type] || typeConfig.entrada);
 
-const paymentMethodLabels: Record<string, string> = {
-  cash: 'Dinheiro',
-  pix: 'PIX',
-  card: 'Cartão',
-  mixed: 'Misto',
-};
+const paymentMethodLabels = PAYMENT_METHOD_LABELS;
 
 onMounted(() => {
   fetchCashRegister();
@@ -53,9 +47,6 @@ onMounted(() => {
 async function fetchCashRegister() {
   try {
     await refresh();
-    cashRegister.value = state.value.state === 'open' || state.value.state === 'stale'
-      ? state.value.register
-      : null;
     if (state.value.state === 'open' && state.value.register) {
       form.cash_register_id = state.value.register.id;
     }
@@ -87,8 +78,8 @@ function openModal(transaction = null) {
     errors.value = {};
     form.type = config.value.apiType;
     form.payment_method = 'cash';
-    if (cashRegister.value?.id) {
-      form.cash_register_id = cashRegister.value.id;
+    if (state.value.register?.id) {
+      form.cash_register_id = state.value.register.id;
     }
   }
   showModal.value = true;
@@ -187,22 +178,6 @@ const totalAmount = computed(() => {
         </button>
       </div>
 
-      <CashRegisterStatusBanner />
-
-      <!-- Cash Register Status -->
-      <div v-if="!cashRegister" class="bg-yellow-50 dark:bg-yellow-900/20 border border-yellow-200 dark:border-yellow-800 rounded-2xl p-4 flex items-center gap-3">
-        <span class="w-3 h-3 rounded-full bg-yellow-600"></span>
-        <p class="text-sm text-yellow-800 dark:text-yellow-200">
-          Caixa fechado. Abra o caixa para registrar transações.
-        </p>
-      </div>
-      <div v-else class="bg-green-50 dark:bg-green-900/20 border border-green-200 dark:border-green-800 rounded-2xl p-4 flex items-center gap-3">
-        <span class="w-3 h-3 rounded-full bg-green-600 animate-pulse"></span>
-        <p class="text-sm text-green-800 dark:text-green-200">
-          Caixa aberto. Transações serão vinculadas automaticamente.
-        </p>
-      </div>
-
       <!-- Total -->
       <div class="bg-white dark:bg-zinc-900 rounded-2xl p-6 border border-border/50">
         <p class="text-sm text-muted mb-1">Total de {{ config.label }}</p>
@@ -275,10 +250,7 @@ const totalAmount = computed(() => {
               <div>
                 <label class="block text-sm font-medium text-text dark:text-white mb-2">Forma de Pagamento</label>
                 <select v-model="form.payment_method" class="w-full px-4 py-2 bg-secondary/30 dark:bg-zinc-800 border border-border/50 rounded-xl focus:border-teal-600 focus:ring-2 focus:ring-teal-600/20 outline-none">
-                  <option value="cash">Dinheiro</option>
-                  <option value="pix">PIX</option>
-                  <option value="card">Cartão</option>
-                  <option value="mixed">Misto</option>
+                  <option v-for="m in PAYMENT_METHODS" :key="m" :value="m">{{ PAYMENT_METHOD_LABELS[m] }}</option>
                 </select>
               </div>
             </div>

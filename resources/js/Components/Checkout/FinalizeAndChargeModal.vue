@@ -13,6 +13,8 @@ import {
 import { useApi } from '@/composables/useApi';
 import { refresh, recordFailure } from '@/composables/useCashRegisterStatus';
 import type { CashRegisterState } from '@/types/cash-register';
+import { PAYMENT_METHODS, PAYMENT_METHOD_LABELS } from '@/lib/paymentMethod';
+import type { PaymentMethod } from '@/lib/paymentMethod';
 
 interface Appointment {
   id: number;
@@ -79,7 +81,7 @@ const form = reactive({
   gross_amount: Number(props.appointment.service_price) as number,
   professional_percentage: Number(props.appointment.professional_percentage) as number,
   payment_status: 'paid' as 'paid' | 'pending',
-  payment_method: 'pix' as 'cash' | 'pix' | 'card' | 'mixed',
+  payment_method: 'pix' as PaymentMethod,
   notes: '',
 });
 
@@ -89,12 +91,7 @@ const savedEntry = ref<DailyServiceEntry | null>(null);
 const savingAsPending = ref(false);
 const firstFieldRef = ref<HTMLSelectElement | null>(null);
 
-const paymentMethodLabels: Record<string, string> = {
-  cash: 'Dinheiro',
-  pix: 'PIX',
-  card: 'Cartão',
-  mixed: 'Misto',
-};
+const paymentMethodLabels = PAYMENT_METHOD_LABELS;
 
 function formatCurrency(value: number | string): string {
   return new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(Number(value));
@@ -397,10 +394,7 @@ function handleClose() {
               v-model="form.payment_method"
               class="w-full px-4 py-2 bg-secondary/30 dark:bg-zinc-800 border border-border/50 rounded-xl focus:border-teal-600 focus:ring-2 focus:ring-teal-600/20 outline-none"
             >
-              <option value="cash">Dinheiro</option>
-              <option value="pix">PIX</option>
-              <option value="card">Cartão</option>
-              <option value="mixed">Misto</option>
+              <option v-for="m in PAYMENT_METHODS" :key="m" :value="m">{{ PAYMENT_METHOD_LABELS[m] }}</option>
             </select>
           </div>
         </div>
