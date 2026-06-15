@@ -3,8 +3,11 @@
 namespace Tests\Feature\Api;
 
 use App\Models\CashRegister;
+use App\Models\Customer;
 use App\Models\DailyServiceEntry;
 use App\Models\Organization;
+use App\Models\Professional;
+use App\Models\Service;
 use App\Models\User;
 use App\Support\PaymentMethod;
 use Carbon\Carbon;
@@ -360,5 +363,95 @@ class ReportsTest extends TestCase
         foreach ($methods as $row) {
             $this->assertEquals(PaymentMethod::LABELS[$row['method']], $row['label']);
         }
+    }
+
+    public function test_rejects_invalid_start_date_format(): void
+    {
+        $response = $this->actingAs($this->user)
+            ->getJson('/api/reports?start_date=not-a-date&end_date=2026-01-31');
+
+        $response->assertStatus(422);
+        $response->assertJsonValidationErrors(['start_date']);
+    }
+
+    public function test_rejects_invalid_end_date_format(): void
+    {
+        $response = $this->actingAs($this->user)
+            ->getJson('/api/reports?start_date=2026-01-01&end_date=31/01/2026');
+
+        $response->assertStatus(422);
+        $response->assertJsonValidationErrors(['end_date']);
+    }
+
+    public function test_rejects_start_after_end(): void
+    {
+        $response = $this->actingAs($this->user)
+            ->getJson('/api/reports?start_date=2026-06-01&end_date=2026-05-01');
+
+        $response->assertStatus(422);
+        $response->assertJsonValidationErrors(['end_date']);
+    }
+
+    public function test_rejects_one_sided_date_range(): void
+    {
+        $response = $this->actingAs($this->user)
+            ->getJson('/api/reports?start_date=2026-01-01');
+
+        $response->assertStatus(422);
+        $response->assertJsonValidationErrors(['start_date']);
+    }
+
+    public function test_returns_ok_without_dates(): void
+    {
+        $response = $this->actingAs($this->user)
+            ->getJson('/api/reports');
+
+        $response->assertOk();
+        $response->assertJsonStructure([
+            'payment_methods' => ['*' => ['method', 'label', 'count', 'total', 'percentage']],
+        ]);
+    }
+
+    public function test_rejects_february_30(): void
+    {
+        $response = $this->actingAs($this->user)
+            ->getJson('/api/reports?start_date=2026-02-01&end_date=2026-02-30');
+
+        $response->assertStatus(422);
+        $response->assertJsonValidationErrors(['end_date']);
+    }
+
+    public function test_payment_methods_responds_under_one_second(): void
+    {
+        if (! env('RUN_SLOW_TESTS', false)) {
+            $this->markTestSkipped('Performance benchmark; set RUN_SLOW_TESTS=1.');
+        }
+
+        $customer = Customer::factory()->create();
+        $professional = Professional::factory()->create();
+        $service = Service::factory()->create();
+        $cashRegister = CashRegister::factory()->create();
+
+        DailyServiceEntry::factory()
+            ->paid()
+            ->count(5000)
+            ->recycle($customer)
+            ->recycle($professional)
+            ->recycle($service)
+            ->recycle($cashRegister)
+            ->sequence(fn ($seq) => [
+                'payment_method' => PaymentMethod::ALL[$seq->index % 5],
+                'service_date' => now()->subDays($seq->index % 30)->format('Y-m-d'),
+            ])
+            ->create();
+
+        $startDate = now()->subDays(29)->format('Y-m-d');
+        $endDate = now()->format('Y-m-d');
+
+        $t0 = microtime(true);
+        $this->actingAs($this->user)
+            ->getJson("/api/reports?start_date={$startDate}&end_date={$endDate}")
+            ->assertOk();
+        $this->assertLessThan(1.0, microtime(true) - $t0, 'payment_methods exceeded 1s SLA');
     }
 }

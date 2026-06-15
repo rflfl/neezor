@@ -10,22 +10,22 @@ use App\Models\Service;
 use App\Models\Professional;
 use App\Models\MonthlyExpense;
 use App\Services\TenantManager;
+use App\Support\DateRange;
 use App\Support\PaymentMethod;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Carbon\Carbon;
 
 class ReportsController extends Controller
 {
-    public function __invoke(Request $request)
+    public function __invoke(Request $request): JsonResponse
     {
-        $startDate = $request->input('start_date') 
-            ? Carbon::parse($request->input('start_date'))->startOfDay()
-            : Carbon::today()->startOfMonth();
-        
-        $endDate = $request->input('end_date') 
-            ? Carbon::parse($request->input('end_date'))->endOfDay()
-            : Carbon::today()->endOfMonth();
+        $dates = DateRange::parseOrFail($request);
+        if ($dates instanceof JsonResponse) {
+            return $dates;
+        }
+        [$startDate, $endDate] = $dates;
 
         // Daily metrics
         $today = Carbon::today();
