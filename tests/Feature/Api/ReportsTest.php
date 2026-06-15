@@ -423,7 +423,7 @@ class ReportsTest extends TestCase
 
     public function test_payment_methods_responds_under_one_second(): void
     {
-        if (! env('RUN_SLOW_TESTS', false)) {
+        if (env('RUN_SLOW_TESTS') !== '1') {
             $this->markTestSkipped('Performance benchmark; set RUN_SLOW_TESTS=1.');
         }
 
