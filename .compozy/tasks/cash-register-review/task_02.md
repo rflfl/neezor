@@ -58,7 +58,7 @@ See TechSpec "Core Interfaces" and "API Endpoints" sections. The `closing_transa
 - `app/Http/Controllers/Api/CashRegisterController.php:129-188` — `closeStale()` method (deleted in task 03)
 - `routes/api.php:33` — `close-stale` route (removed in task 03)
 - `resources/js/Components/CashRegisterStaleCleanupBanner.vue` — refactored in task 08 to call the unified close
-- `tests/Feature/Api/CashRegisterApiTest.php:285-469` — existing `close-stale` tests (removed in a later test sweep; the cleanup is task 03 + the test file refactor)
+- `tests/Feature/Api/CashRegisterApiTest.php:285-469` — existing `close-stale` tests (removed in task 03)
 
 ### Related ADRs
 - [ADR-002: Unify the normal and stale close flows](../adrs/adr-002-unify-close-flow.md) — drives the `update()` refactor
