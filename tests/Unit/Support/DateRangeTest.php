@@ -4,6 +4,7 @@ namespace Tests\Unit\Support;
 
 use App\Support\DateRange;
 use Carbon\Carbon;
+use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
 use Tests\TestCase;
 
@@ -77,5 +78,59 @@ class DateRangeTest extends TestCase
     {
         $result = DateRange::parseSingleOrFail('date', '2026-06-14');
         $this->assertSame('00:00:00', $result->format('H:i:s'));
+    }
+
+    // parseOrFail
+    public function test_parse_or_fail_returns_current_month_when_no_dates_supplied(): void
+    {
+        $result = DateRange::parseOrFail(Request::create('/api/reports', 'GET'));
+        $this->assertCount(2, $result);
+        $this->assertSame(Carbon::today()->startOfMonth()->format('Y-m-d'), $result[0]->format('Y-m-d'));
+        $this->assertSame(Carbon::today()->endOfMonth()->format('Y-m-d'), $result[1]->format('Y-m-d'));
+    }
+
+    public function test_parse_or_fail_throws_on_one_sided_range(): void
+    {
+        $request = Request::create('/api/reports', 'GET', ['start_date' => '2026-01-01']);
+        $this->expectException(ValidationException::class);
+        DateRange::parseOrFail($request);
+    }
+
+    public function test_parse_or_fail_throws_on_array_typed_params(): void
+    {
+        $request = Request::create('/api/reports', 'GET', ['start_date' => ['2026-01-01']]);
+        $this->expectException(ValidationException::class);
+        DateRange::parseOrFail($request);
+    }
+
+    public function test_parse_or_fail_throws_on_invalid_format(): void
+    {
+        $request = Request::create('/api/reports', 'GET', [
+            'start_date' => 'not-a-date',
+            'end_date' => '2026-01-31',
+        ]);
+        $this->expectException(ValidationException::class);
+        DateRange::parseOrFail($request);
+    }
+
+    public function test_parse_or_fail_throws_when_end_before_start(): void
+    {
+        $request = Request::create('/api/reports', 'GET', [
+            'start_date' => '2026-06-01',
+            'end_date' => '2026-05-01',
+        ]);
+        $this->expectException(ValidationException::class);
+        DateRange::parseOrFail($request);
+    }
+
+    public function test_parse_or_fail_returns_start_and_end_of_day_carbon_pair(): void
+    {
+        $request = Request::create('/api/reports', 'GET', [
+            'start_date' => '2026-01-01',
+            'end_date' => '2026-01-31',
+        ]);
+        [$start, $end] = DateRange::parseOrFail($request);
+        $this->assertSame('2026-01-01 00:00:00', $start->format('Y-m-d H:i:s'));
+        $this->assertSame('2026-01-31 23:59:59', $end->format('Y-m-d H:i:s'));
     }
 }
