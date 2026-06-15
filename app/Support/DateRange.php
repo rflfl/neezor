@@ -17,7 +17,9 @@ final class DateRange
         }
 
         if (!$request->start_date && !$request->end_date) {
-            return [Carbon::today()->startOfMonth(), Carbon::today()->endOfMonth()];
+            $now = Carbon::today();
+
+            return [$now->startOfMonth(), $now->copy()->endOfMonth()];
         }
 
         if (! is_string($request->start_date) || ! is_string($request->end_date)) {
