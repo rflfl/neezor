@@ -401,6 +401,15 @@ class ReportsTest extends TestCase
         $response->assertJsonValidationErrors(['start_date']);
     }
 
+    public function test_rejects_array_valued_date_params(): void
+    {
+        $response = $this->actingAs($this->user)
+            ->getJson('/api/reports?start_date[]=2026-01-01&end_date[]=2026-01-31');
+
+        $response->assertStatus(422);
+        $response->assertJsonValidationErrors(['start_date']);
+    }
+
     public function test_returns_ok_without_dates(): void
     {
         $response = $this->actingAs($this->user)

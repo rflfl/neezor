@@ -20,6 +20,12 @@ final class DateRange
             return [Carbon::today()->startOfMonth(), Carbon::today()->endOfMonth()];
         }
 
+        if (! is_string($request->start_date) || ! is_string($request->end_date)) {
+            throw ValidationException::withMessages([
+                'start_date' => ['Parâmetros inválidos.'],
+            ]);
+        }
+
         $errors = [];
 
         if (! self::isValidDate($request->start_date)) {

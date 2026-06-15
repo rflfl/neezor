@@ -3,7 +3,7 @@ provider: manual
 pr:
 round: 5
 round_created_at: 2026-06-15T02:23:39Z
-status: pending
+status: resolved
 file: app/Support/DateRange.php
 line: 28
 severity: low
@@ -66,5 +66,5 @@ If the round-5 fix to issue 018 is applied (throw `ValidationException` instead 
 
 ## Triage
 
-- Decision: `UNREVIEWED`
-- Notes:
+- Decision: `VALID`
+- Notes: The issue is valid. `$request->start_date` returns an array when `?start_date[]=…` is used, causing TypeError 500 in `isValidDate(string $date)`. Fixed by adding `is_string()` checks after both-empty guard and before `isValidDate()` calls, throwing `ValidationException` (422). Test added in `ReportsTest::test_rejects_array_valued_date_params`. All 26 tests pass.
