@@ -506,8 +506,13 @@ const paymentsGrandCount = computed(() => {
                     <tr
                       v-for="(m, idx) in report.payment_methods"
                       :key="m.method"
+                      tabindex="0"
+                      role="button"
+                      :aria-label="`Ver lançamentos pagos em ${m.label} entre ${startDate} e ${endDate}`"
                       @click="goToMethodEntries(m.method)"
-                      class="border-b border-border/50 hover:bg-white dark:hover:bg-zinc-800 cursor-pointer transition-colors"
+                      @keydown.enter.prevent="goToMethodEntries(m.method)"
+                      @keydown.space.prevent="goToMethodEntries(m.method)"
+                      class="border-b border-border/50 hover:bg-white dark:hover:bg-zinc-800 focus-visible:ring-2 focus-visible:ring-teal-600 focus-visible:bg-white dark:focus-visible:bg-zinc-800 cursor-pointer transition-colors"
                     >
                       <td class="py-3 font-medium text-text dark:text-white">{{ m.label }}</td>
                       <td class="py-3 text-right text-muted">{{ m.count }}</td>
