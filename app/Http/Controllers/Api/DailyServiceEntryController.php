@@ -27,7 +27,7 @@ class DailyServiceEntryController extends Controller
 
         if ($request->start_date || $request->end_date) {
             [$startDate, $endDate] = DateRange::parseOrFail($request);
-            $query->whereBetween('service_date', [$startDate->toDateString(), $endDate->toDateString()]);
+            $query->whereBetween('service_date', [$startDate, $endDate]);
         } elseif ($request->date) {
             $query->where('service_date', DateRange::parseSingleOrFail('date', $request->date));
         } elseif ($request->today) {
