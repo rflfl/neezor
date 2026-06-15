@@ -551,7 +551,6 @@ const paymentsAriaLabel = computed(() => {
             <div class="bg-secondary/30 rounded-2xl p-6">
               <h3 class="text-lg font-semibold text-text dark:text-white mb-4">Distribuição</h3>
               <div id="payments-donut" role="img" :aria-label="paymentsAriaLabel"></div>
-              <span class="sr-only">{{ paymentsAriaLabel }}</span>
             </div>
           </div>
           <div v-else class="text-center py-12 text-muted">
