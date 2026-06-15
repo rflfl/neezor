@@ -9,6 +9,7 @@ use App\Models\DailyServiceEntry;
 use App\Services\CashRegisterStatus;
 use App\Services\PackageService;
 use App\Services\TenantManager;
+use App\Support\DateRange;
 use App\Support\PaymentMethod;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
@@ -67,20 +68,7 @@ class DailyServiceEntryController extends Controller
 
             $query->whereBetween('service_date', [$request->start_date, $request->end_date]);
         } elseif ($request->date) {
-            $valid = preg_match('/^\d{4}-\d{2}-\d{2}$/', $request->date) === 1;
-            if ($valid) {
-                [$year, $month, $day] = explode('-', $request->date);
-                $valid = checkdate((int) $month, (int) $day, (int) $year);
-            }
-            if (! $valid) {
-                $msg = 'Parâmetro "date" inválido. Use o formato YYYY-MM-DD.';
-
-                return response()->json([
-                    'message' => $msg,
-                    'errors' => ['date' => [$msg]],
-                ], 422);
-            }
-            $query->where('service_date', Carbon::parse($request->date));
+            $query->where('service_date', DateRange::parseSingleOrFail('date', $request->date));
         } elseif ($request->today) {
             $query->where('service_date', Carbon::today());
         }

@@ -3,7 +3,7 @@ provider: manual
 pr:
 round: 5
 round_created_at: 2026-06-15T02:23:39Z
-status: pending
+status: resolved
 file: app/Support/DateRange.php
 line: 53
 severity: medium
@@ -68,5 +68,5 @@ The `MonthlyExpenseController` and `CashRegisterController` `Carbon::parse` path
 
 ## Triage
 
-- Decision: `UNREVIEWED`
-- Notes:
+- Decision: `VALID`
+- Notes: `DateRange::isValidDate` was `private static`, making it unreachable from `DailyServiceEntryController` which still had duplicated inline validation for the single `date` parameter. Root cause: incomplete extraction during round-4 refactoring. Fix: promote `isValidDate` to `public static`, add `parseSingleOrFail` method, and refactor the controller's single-date branch to use it. The controller's range-validation block (lines 37-69) was left untouched because its error format uses explicit `response()->json()` instead of `ValidationException`, making it a different pattern. The issue only targeted the single `date` branch as specified.
