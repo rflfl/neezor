@@ -240,6 +240,17 @@ const paymentsGrandPercentage = computed(() => {
   if (!methods.length) return 0;
   return Math.round(methods.reduce((s: number, m: any) => s + m.percentage, 0));
 });
+
+const paymentsAriaLabel = computed(() => {
+  const methods = report.value?.payment_methods ?? [];
+  if (!methods.length || methods.every((m: any) => m.count === 0)) {
+    return 'Distribuição de formas de pagamento: sem dados no período.';
+  }
+  return 'Distribuição de formas de pagamento: ' + methods
+    .filter((m: any) => m.count > 0)
+    .map((m: any) => `${m.label} ${m.percentage}% (R$ ${m.total.toLocaleString('pt-BR', { minimumFractionDigits: 2 })})`)
+    .join('; ');
+});
 </script>
 
 <template>
@@ -539,7 +550,8 @@ const paymentsGrandPercentage = computed(() => {
             <!-- Donut -->
             <div class="bg-secondary/30 rounded-2xl p-6">
               <h3 class="text-lg font-semibold text-text dark:text-white mb-4">Distribuição</h3>
-              <div id="payments-donut"></div>
+              <div id="payments-donut" role="img" :aria-label="paymentsAriaLabel"></div>
+              <span class="sr-only">{{ paymentsAriaLabel }}</span>
             </div>
           </div>
           <div v-else class="text-center py-12 text-muted">
