@@ -361,6 +361,8 @@ The full HTTP stack exercises the controller, the policy, the global scope, the 
 
 - **No front-end tests** — the project has no Vue test runner (`package.json:6-11` has no `test` script, no `vitest.config.*`). The Vue changes are verified manually in dev. The composable and the modal are tested indirectly through the API tests (the modal's submit calls the same endpoint the tests cover).
 
+**PRD criterion reconciliation**: The PRD's Phase 1 success criterion requires "a regression test exists for each of the five Core Features and passes on every release." In the absence of a Vue test runner, manual smoke tests (documented in `task_06.md` §Tests and `task_10.md` §Tests) serve as F4's regression coverage for Phase 1. This is a known MVP constraint — when a Vue test runner is introduced in a future release, the F4 smoke tests should be promoted to automated runner tests and the PRD criterion will be fully satisfied for the front-end layer.
+
 ## Development Sequencing
 
 ### Build Order
@@ -459,6 +461,8 @@ The full HTTP stack exercises the controller, the policy, the global scope, the 
 - **Risk**: The `Dashboard.vue` page reads `dashboard.open_cash_register.opening_amount` and `dashboard.open_cash_register.expected_amount` for the day stats. The new shape wraps these under `register.opening_amount` and `register.expected_amount`. **Likelihood**: medium — direct code change. **Mitigation**: the page is updated in the same release (step 16). The day-stats numbers remain accurate.
 
 - **Risk**: The new `CloseCashRegisterModal` is mounted in two places (the global banner and the `/caixa` page) but only one instance can be visible at a time (the modal is bound to a single `showModal` ref per mount). The page's stale card and the global banner's CTA both open the page-local modal. **Likelihood**: N/A — the design is one modal at a time, bound to the page. **Mitigation**: when the banner's CTA is clicked, it routes to `/caixa` (existing behavior), where the page-local modal opens. The banner does not maintain its own modal copy.
+
+- **Risk**: The PRD's Phase 1 success criterion requires an automated regression test per Core Feature. Core Feature F4 (the stale-resolution card) is covered by manual smoke tests only, because the project has no Vue test runner installed. **Likelihood**: high — this is a documented gap, not a probabilistic risk. **Mitigation**: the TechSpec explicitly relaxes the criterion for front-end features without an automated runner (see §Testing Approach) and documents the manual smoke tests as the regression baseline. When a Vue test runner (Vitest or Cypress) is introduced in a future release, the F4 smoke tests should be promoted to automated runner tests and the PRD criterion will be fully satisfied.
 
 ## Architecture Decision Records
 
