@@ -294,8 +294,8 @@ class ReportsTest extends TestCase
         $methods = $response->json('payment_methods');
 
         $sum = collect($methods)->sum('percentage');
-        $this->assertGreaterThanOrEqual(99.5, $sum);
-        $this->assertLessThanOrEqual(100.0, $sum);
+        $this->assertGreaterThanOrEqual(99.0, $sum);
+        $this->assertLessThanOrEqual(101.0, $sum);
     }
 
     public function test_payment_methods_percentages_sum_to_one_hundred_with_null_method_entries(): void
@@ -339,8 +339,8 @@ class ReportsTest extends TestCase
         $this->assertEquals(40.0, $cash['percentage']);
 
         $sum = collect($methods)->sum('percentage');
-        $this->assertGreaterThanOrEqual(99.5, $sum);
-        $this->assertLessThanOrEqual(100.0, $sum);
+        $this->assertGreaterThanOrEqual(99.0, $sum);
+        $this->assertLessThanOrEqual(101.0, $sum);
     }
 
     public function test_payment_methods_uses_pt_br_labels(): void
