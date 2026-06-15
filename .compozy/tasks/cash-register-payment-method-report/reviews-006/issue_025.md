@@ -3,7 +3,7 @@ provider: manual
 pr:
 round: 6
 round_created_at: 2026-06-15T02:44:17Z
-status: valid
+status: resolved
 file: app/Http/Controllers/Api/DailyServiceEntryController.php
 line: 28
 severity: medium
