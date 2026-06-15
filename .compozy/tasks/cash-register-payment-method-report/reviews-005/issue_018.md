@@ -3,7 +3,7 @@ provider: manual
 pr:
 round: 5
 round_created_at: 2026-06-15T02:23:39Z
-status: pending
+status: resolved
 file: app/Support/DateRange.php
 line: 11
 severity: high
@@ -72,5 +72,5 @@ The `$request->end_date < $request->start_date` comparison uses string ordering 
 
 ## Triage
 
-- Decision: `UNREVIEWED`
-- Notes:
+- Decision: `valid`
+- Notes: The issue correctly identifies that returning `JsonResponse` instead of throwing `ValidationException` is fragile, inconsistent with project conventions (see `DailyServiceEntryController`, `FormRequest` patterns), and produces non-standard error shapes (string vs array under `errors.*`). The suggested fix was implemented: `parseOrFail` now throws `ValidationException::withMessages()` (return type narrowed to `: array`), and `ReportsController::__invoke` destructures directly without the `instanceof` guard. All 16 ReportsTest tests pass, including the 6 date validation cases that assert 422 + `assertJsonValidationErrors`.

@@ -21,11 +21,7 @@ class ReportsController extends Controller
 {
     public function __invoke(Request $request): JsonResponse
     {
-        $dates = DateRange::parseOrFail($request);
-        if ($dates instanceof JsonResponse) {
-            return $dates;
-        }
-        [$startDate, $endDate] = $dates;
+        [$startDate, $endDate] = DateRange::parseOrFail($request);
 
         // Daily metrics
         $today = Carbon::today();

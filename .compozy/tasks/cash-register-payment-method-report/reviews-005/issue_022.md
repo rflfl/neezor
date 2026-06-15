@@ -3,7 +3,7 @@ provider: manual
 pr:
 round: 5
 round_created_at: 2026-06-15T02:23:39Z
-status: pending
+status: resolved
 file: app/Support/DateRange.php
 line: 9
 severity: low
@@ -40,5 +40,6 @@ Note: this is a stylistic/architectural fix, not a runtime issue. The behavior o
 
 ## Triage
 
-- Decision: `UNREVIEWED`
-- Notes:
+- Decision: `VALID`
+- Notes: PaymentMethod at app/Support/PaymentMethod.php:5 is indeed `final`. DateRange is the only other class in App\Support and should follow the same convention. Both are pure-static utility classes with no inheritance use-case. Fix: add `final` keyword to class declaration.
+- Verification: Full test suite run after fix — 13 pre-existing failures (all in CashRegisterStatusTest, CashRegisterApiTest, DailyServiceEntryPackageSuggestionTest — cash register stale/state logic, unrelated to DateRange). 690 tests pass, 0 failures related to this change.
