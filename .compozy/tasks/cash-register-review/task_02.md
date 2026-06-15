@@ -79,7 +79,7 @@ See TechSpec "Core Interfaces" and "API Endpoints" sections. The `closing_transa
   - [ ] `test_unified_close_audit_log_shape_on_current_day_close` — admin closes a current-day register without a note; assert `info('cash_register.closed', $context)` once with `force_close=false` and `closing_note=null`
   - [ ] `test_unified_close_audit_log_not_emitted_on_validation_failure` — send a body that fails `closing_amount` validation; assert `Log::channel('security')` is never called
   - [ ] `test_unified_close_audit_log_not_emitted_on_double_close` — close a register, then send a second close; assert `Log::channel('security')` is called exactly once
-  - [ ] `test_closes_a_cash_register_audit_log_present` — extends the existing `test_closes_a_cash_register` to assert the log line is present (regression for the log emission not being silently removed)
+  - [ ] `test_closes_a_cash_register_audit_log_present` — creates a new test method that closes a current-day register without a note and asserts the log line is emitted (regression guard for the log emission not being silently removed)
   - [ ] All existing tests in `CashRegisterApiTest.php` continue to pass without modification, except for `test_close_stale_*` tests which are removed in task 03
 - Test coverage target: >=80%
 - All tests must pass (`php artisan test --filter=CashRegisterApiTest`)
