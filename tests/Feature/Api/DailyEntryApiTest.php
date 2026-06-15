@@ -492,7 +492,7 @@ class DailyEntryApiTest extends TestCase
 
         $response->assertUnprocessable()
             ->assertJsonStructure(['message', 'errors' => ['start_date']])
-            ->assertJsonFragment(['message' => 'Parâmetro "start_date" inválido. Use o formato YYYY-MM-DD.']);
+            ->assertJsonFragment(['start_date' => ['Parâmetro "start_date" inválido. Use o formato YYYY-MM-DD.']]);
     }
 
     public function test_index_rejects_semantically_invalid_start_date_with_422(): void
@@ -502,7 +502,7 @@ class DailyEntryApiTest extends TestCase
 
         $response->assertUnprocessable()
             ->assertJsonStructure(['message', 'errors' => ['start_date']])
-            ->assertJsonFragment(['message' => 'Parâmetro "start_date" inválido. Use o formato YYYY-MM-DD.']);
+            ->assertJsonFragment(['start_date' => ['Parâmetro "start_date" inválido. Use o formato YYYY-MM-DD.']]);
     }
 
     public function test_index_rejects_invalid_end_date_with_422(): void
@@ -512,7 +512,7 @@ class DailyEntryApiTest extends TestCase
 
         $response->assertUnprocessable()
             ->assertJsonStructure(['message', 'errors' => ['end_date']])
-            ->assertJsonFragment(['message' => 'Parâmetro "end_date" inválido. Use o formato YYYY-MM-DD.']);
+            ->assertJsonFragment(['end_date' => ['Parâmetro "end_date" inválido. Use o formato YYYY-MM-DD.']]);
     }
 
     public function test_index_rejects_end_date_before_start_date(): void
@@ -522,7 +522,7 @@ class DailyEntryApiTest extends TestCase
 
         $response->assertUnprocessable()
             ->assertJsonStructure(['message', 'errors' => ['end_date']])
-            ->assertJsonFragment(['message' => 'A data final deve ser maior ou igual à data inicial.']);
+            ->assertJsonFragment(['end_date' => ['A data final deve ser maior ou igual à data inicial.']]);
     }
 
     public function test_index_rejects_single_digit_month_in_range(): void
@@ -534,6 +534,15 @@ class DailyEntryApiTest extends TestCase
             ->assertJsonStructure(['message', 'errors' => ['start_date']]);
     }
 
+    public function test_index_rejects_array_valued_date_range_params(): void
+    {
+        $response = $this->actingAs($this->user)
+            ->getJson('/api/daily-service-entries?start_date[]=2026-01-01&end_date[]=2026-01-31');
+
+        $response->assertUnprocessable()
+            ->assertJsonValidationErrors(['start_date']);
+    }
+
     public function test_index_rejects_start_date_without_end_date_with_422(): void
     {
         $response = $this->actingAs($this->user)
@@ -541,7 +550,7 @@ class DailyEntryApiTest extends TestCase
 
         $response->assertUnprocessable()
             ->assertJsonStructure(['message', 'errors'])
-            ->assertJsonFragment(['message' => 'Os parâmetros "start_date" e "end_date" devem ser informados juntos.']);
+            ->assertJsonFragment(['message' => 'Informe start_date e end_date juntos, ou nenhum dos dois.']);
     }
 
     public function test_index_rejects_end_date_without_start_date_with_422(): void
@@ -551,7 +560,7 @@ class DailyEntryApiTest extends TestCase
 
         $response->assertUnprocessable()
             ->assertJsonStructure(['message', 'errors'])
-            ->assertJsonFragment(['message' => 'Os parâmetros "start_date" e "end_date" devem ser informados juntos.']);
+            ->assertJsonFragment(['message' => 'Informe start_date e end_date juntos, ou nenhum dos dois.']);
     }
 
     public function test_index_falls_back_to_date_when_no_range(): void

@@ -25,48 +25,9 @@ class DailyServiceEntryController extends Controller
     {
         $query = DailyServiceEntry::with(['customer', 'professional', 'service']);
 
-        if (($request->start_date && !$request->end_date) || (!$request->start_date && $request->end_date)) {
-            return response()->json([
-                'message' => 'Os parâmetros "start_date" e "end_date" devem ser informados juntos.',
-                'errors' => [
-                    'start_date' => 'Informe start_date e end_date juntos, ou nenhum dos dois.',
-                ],
-            ], 422);
-        }
-
-        if ($request->start_date && $request->end_date) {
-            $errors = [];
-
-            $startValid = preg_match('/^\d{4}-\d{2}-\d{2}$/', $request->start_date) === 1;
-            if ($startValid) {
-                [$year, $month, $day] = explode('-', $request->start_date);
-                $startValid = checkdate((int) $month, (int) $day, (int) $year);
-            }
-            if (! $startValid) {
-                $errors['start_date'] = 'Parâmetro "start_date" inválido. Use o formato YYYY-MM-DD.';
-            }
-
-            $endValid = preg_match('/^\d{4}-\d{2}-\d{2}$/', $request->end_date) === 1;
-            if ($endValid) {
-                [$year, $month, $day] = explode('-', $request->end_date);
-                $endValid = checkdate((int) $month, (int) $day, (int) $year);
-            }
-            if (! $endValid) {
-                $errors['end_date'] = 'Parâmetro "end_date" inválido. Use o formato YYYY-MM-DD.';
-            }
-
-            if ($startValid && $endValid && $request->end_date < $request->start_date) {
-                $errors['end_date'] = 'A data final deve ser maior ou igual à data inicial.';
-            }
-
-            if ($errors) {
-                return response()->json([
-                    'message' => reset($errors),
-                    'errors' => $errors,
-                ], 422);
-            }
-
-            $query->whereBetween('service_date', [$request->start_date, $request->end_date]);
+        if ($request->start_date || $request->end_date) {
+            [$startDate, $endDate] = DateRange::parseOrFail($request);
+            $query->whereBetween('service_date', [$startDate->toDateString(), $endDate->toDateString()]);
         } elseif ($request->date) {
             $query->where('service_date', DateRange::parseSingleOrFail('date', $request->date));
         } elseif ($request->today) {
