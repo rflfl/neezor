@@ -83,10 +83,16 @@ class DateRangeTest extends TestCase
     // parseOrFail
     public function test_parse_or_fail_returns_current_month_when_no_dates_supplied(): void
     {
-        $result = DateRange::parseOrFail(Request::create('/api/reports', 'GET'));
-        $this->assertCount(2, $result);
-        $this->assertSame(Carbon::today()->startOfMonth()->format('Y-m-d'), $result[0]->format('Y-m-d'));
-        $this->assertSame(Carbon::today()->endOfMonth()->format('Y-m-d'), $result[1]->format('Y-m-d'));
+        Carbon::setTestNow(Carbon::create(2026, 6, 14, 12, 0, 0));
+
+        try {
+            $result = DateRange::parseOrFail(Request::create('/api/reports', 'GET'));
+            $this->assertCount(2, $result);
+            $this->assertSame('2026-06-01', $result[0]->format('Y-m-d'));
+            $this->assertSame('2026-06-30', $result[1]->format('Y-m-d'));
+        } finally {
+            Carbon::setTestNow();
+        }
     }
 
     public function test_parse_or_fail_throws_on_one_sided_range(): void
@@ -98,9 +104,28 @@ class DateRangeTest extends TestCase
 
     public function test_parse_or_fail_throws_on_array_typed_params(): void
     {
-        $request = Request::create('/api/reports', 'GET', ['start_date' => ['2026-01-01']]);
+        $request = Request::create('/api/reports', 'GET', [
+            'start_date' => ['2026-01-01'],
+            'end_date' => ['2026-01-31'],
+        ]);
         $this->expectException(ValidationException::class);
         DateRange::parseOrFail($request);
+    }
+
+    public function test_parse_or_fail_throws_on_array_typed_params_with_message(): void
+    {
+        $request = Request::create('/api/reports', 'GET', [
+            'start_date' => ['2026-01-01'],
+            'end_date' => ['2026-01-31'],
+        ]);
+        try {
+            DateRange::parseOrFail($request);
+            $this->fail('Expected ValidationException was not thrown.');
+        } catch (ValidationException $e) {
+            $errors = $e->errors();
+            $this->assertArrayHasKey('start_date', $errors);
+            $this->assertSame('Parâmetros inválidos.', $errors['start_date'][0]);
+        }
     }
 
     public function test_parse_or_fail_throws_on_invalid_format(): void
