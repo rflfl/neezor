@@ -5,12 +5,15 @@ namespace App\Http\Controllers\Api;
 use App\Events\AppointmentCreated;
 use App\Events\AppointmentStatusUpdated;
 use App\Http\Controllers\Controller;
+use App\Http\Requests\StoreAppointmentSeriesRequest;
 use App\Models\Appointment;
 use App\Models\Service;
+use App\Models\ServicePackagePurchase;
 use App\Services\PackageService;
+use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\Request;
-use Carbon\Carbon;
+use Illuminate\Support\Facades\DB;
 
 class AppointmentController extends Controller
 {
@@ -26,7 +29,7 @@ class AppointmentController extends Controller
 
         if ($request->date_from && $request->date_to) {
             $query->whereDate('appointment_date', '>=', $request->date_from)
-                  ->whereDate('appointment_date', '<=', $request->date_to);
+                ->whereDate('appointment_date', '<=', $request->date_to);
         }
 
         if ($request->professional_id) {
@@ -47,6 +50,10 @@ class AppointmentController extends Controller
     {
         $this->authorize('create', Appointment::class);
 
+        if ($request->boolean('auto_schedule')) {
+            return $this->storeSeries($request);
+        }
+
         $validated = $request->validate([
             'customer_id' => 'required|exists:customers,id',
             'professional_id' => 'required|exists:professionals,id',
@@ -56,21 +63,9 @@ class AppointmentController extends Controller
         ]);
 
         $service = Service::findOrFail($validated['service_id']);
-        
-        $startsAt = Carbon::createFromFormat('H:i', $validated['starts_at']);
-        $endsAt = $startsAt->copy()->addMinutes($service->duration_minutes);
 
-        $professionalAmount = round($service->price * $service->professional_percentage / 100, 2);
-        $salonAmount = $service->price - $professionalAmount;
-
-        $appointment = Appointment::create(array_merge($validated, [
-            'ends_at' => $endsAt->format('H:i'),
-            'service_price' => $service->price,
-            'professional_percentage' => $service->professional_percentage,
-            'professional_amount' => $professionalAmount,
-            'salon_amount' => $salonAmount,
-            'status' => 'scheduled',
-        ]));
+        $appointment = new Appointment($validated);
+        $this->snapshotServicePrice($appointment, $service);
 
         $customer = $appointment->customer;
         $purchase = PackageService::getActivePurchaseForCustomer($customer);
@@ -137,6 +132,110 @@ class AppointmentController extends Controller
     {
         $this->authorize('delete', $appointment);
         $appointment->delete();
+
         return response()->json(null, 204);
+    }
+
+    private function storeSeries(Request $request)
+    {
+        $formRequest = StoreAppointmentSeriesRequest::createFrom($request, new StoreAppointmentSeriesRequest);
+        $formRequest->setContainer(app());
+        $formRequest->setRedirector(app('redirect'));
+        $formRequest->validateResolved();
+        $validated = $formRequest->validated();
+
+        $service = Service::findOrFail($validated['service_id']);
+        $purchase = ServicePackagePurchase::findOrFail($validated['package_purchase_id']);
+        $session1Date = Carbon::parse($validated['appointment_date']);
+        $startsAt = $validated['starts_at'];
+        $sessionCount = (int) $purchase->sessions_total;
+
+        $sessions = new Collection;
+
+        [$sessions, $conflicts] = DB::transaction(function () use ($validated, $service, $purchase, $session1Date, $startsAt, $sessionCount) {
+            $created = new Collection;
+
+            for ($i = 1; $i <= $sessionCount; $i++) {
+                $sessionDate = $session1Date->copy()->addDays(7 * ($i - 1))->toDateString();
+
+                $session = new Appointment([
+                    'customer_id' => $validated['customer_id'],
+                    'professional_id' => $validated['professional_id'],
+                    'service_id' => $validated['service_id'],
+                    'appointment_date' => $sessionDate,
+                    'starts_at' => $startsAt,
+                    'package_purchase_id' => $purchase->id,
+                    'package_session_used' => true,
+                ]);
+
+                $this->snapshotServicePrice($session, $service);
+
+                $created->push($session);
+            }
+
+            PackageService::useSession($purchase, $created->first()->id);
+
+            $conflicts = $created->values()->map(function (Appointment $session, int $index) {
+                $hasConflict = $this->sessionHasConflict($session);
+
+                return [
+                    'session_index' => $index + 1,
+                    'appointment_id' => $session->id,
+                    'has_conflict' => $hasConflict,
+                    'reason' => $hasConflict ? 'professional_slot_occupied' : null,
+                ];
+            })->all();
+
+            return [$created, $conflicts];
+        });
+
+        $sessions->loadSessionNumbers();
+
+        foreach ($sessions as $session) {
+            $session->load(['customer', 'professional', 'service']);
+            event(new AppointmentCreated($session));
+        }
+
+        return response()->json([
+            'data' => $sessions->values(),
+            'conflicts' => $conflicts,
+        ], 201);
+    }
+
+    private function sessionHasConflict(Appointment $session): bool
+    {
+        $dateStr = $session->appointment_date instanceof \DateTimeInterface
+            ? $session->appointment_date->format('Y-m-d')
+            : (string) $session->appointment_date;
+        $startsAtStr = $session->starts_at instanceof \DateTimeInterface
+            ? $session->starts_at->format('H:i')
+            : (string) $session->starts_at;
+
+        return Appointment::where('professional_id', $session->professional_id)
+            ->whereDate('appointment_date', $dateStr)
+            ->where('starts_at', $startsAtStr)
+            ->where('id', '!=', $session->id)
+            ->whereNotIn('status', ['cancelled', 'no_show'])
+            ->exists();
+    }
+
+    private function snapshotServicePrice(Appointment $appointment, Service $service): void
+    {
+        $startsAt = $appointment->starts_at instanceof \DateTimeInterface
+            ? Carbon::instance($appointment->starts_at)
+            : Carbon::createFromFormat('H:i', $appointment->starts_at);
+        $endsAt = $startsAt->copy()->addMinutes((int) $service->duration_minutes);
+
+        $professionalAmount = round($service->price * $service->professional_percentage / 100, 2);
+        $salonAmount = $service->price - $professionalAmount;
+
+        $appointment->fill([
+            'ends_at' => $endsAt->format('H:i'),
+            'service_price' => $service->price,
+            'professional_percentage' => $service->professional_percentage,
+            'professional_amount' => $professionalAmount,
+            'salon_amount' => $salonAmount,
+            'status' => 'scheduled',
+        ])->save();
     }
 }

@@ -1,5 +1,5 @@
 ---
-status: pending
+status: completed
 title: Create `StoreAppointmentSeriesRequest` Form Request and add series-creation branch to `AppointmentController::store`
 type: backend
 complexity: high
@@ -40,17 +40,17 @@ Implements the heart of the feature: the atomic, transaction-wrapped, conflict-f
 - MUST NOT introduce a new endpoint or change route definitions.
 
 ## Subtasks
-- [ ] 04.1 Create `app/Http/Requests/StoreAppointmentSeriesRequest.php` with the validation rules
-- [ ] 04.2 Extract `snapshotServicePrice(Appointment, Service): void` private helper in `AppointmentController`
-- [ ] 04.3 Add the `if ($request->boolean('auto_schedule'))` branch in `AppointmentController::store`
-- [ ] 04.4 Implement the series loop with `DB::transaction` and `PackageService::useSession` call
-- [ ] 04.5 Implement the `has_conflict` per-session check
-- [ ] 04.6 Build the response shape `{ data, conflicts }` for the series branch
-- [ ] 04.7 Add end-to-end test `tests/Feature/Api/AppointmentSeriesTest.php` covering the happy path
-- [ ] 04.8 Add atomicity test: force the 3rd iteration to throw; assert 0 appointments persist
-- [ ] 04.9 Add conflict-flag test
-- [ ] 04.10 Add multi-tenant isolation test
-- [ ] 04.11 Add regression test: `auto_schedule` absent keeps the existing single-appointment path
+- [x] 04.1 Create `app/Http/Requests/StoreAppointmentSeriesRequest.php` with the validation rules
+- [x] 04.2 Extract `snapshotServicePrice(Appointment, Service): void` private helper in `AppointmentController`
+- [x] 04.3 Add the `if ($request->boolean('auto_schedule'))` branch in `AppointmentController::store`
+- [x] 04.4 Implement the series loop with `DB::transaction` and `PackageService::useSession` call
+- [x] 04.5 Implement the `has_conflict` per-session check
+- [x] 04.6 Build the response shape `{ data, conflicts }` for the series branch
+- [x] 04.7 Add end-to-end test `tests/Feature/Api/AppointmentSeriesTest.php` covering the happy path
+- [x] 04.8 Add atomicity test: force the 3rd iteration to throw; assert 0 appointments persist
+- [x] 04.9 Add conflict-flag test
+- [x] 04.10 Add multi-tenant isolation test
+- [x] 04.11 Add regression test: `auto_schedule` absent keeps the existing single-appointment path
 
 ## Implementation Details
 See TechSpec "API Endpoints" and "Core Interfaces" sections for the response shape and Form Request rules. The controller is at `app/Http/Controllers/Api/AppointmentController.php`; the `store()` method is at line 42. `PackageService` is at `app/Services/PackageService.php`; the `useSession` method is at line 32 and is the canonical pattern (`DB::transaction` + `lockForUpdate`). The series loop uses `Carbon::parse($session1Date)->addDays(7 * ($i - 1))->toDateString()` for the next date and reuses `Carbon::createFromFormat('H:i', $starts_at)` for the time. The `has_conflict` query is a single `Appointment::where('professional_id', X)->whereDate('appointment_date', Y)->where('starts_at', Z)->where('id', '!=', $this->id)->whereNotIn('status', ['cancelled', 'no_show'])->exists()`.
@@ -81,19 +81,19 @@ See TechSpec "API Endpoints" and "Core Interfaces" sections for the response sha
 
 ## Tests
 - Unit tests:
-  - [ ] `POST /api/appointments` with `auto_schedule: true` + 4-session package creates 4 appointments and 1 `ServicePackageUsage` row
-  - [ ] `POST /api/appointments` with `auto_schedule: true` writes `package_purchase_id` on all 4 appointments
-  - [ ] `POST /api/appointments` with `auto_schedule: true` returns `201` with `{ data: [4 appointments], conflicts: [] }` when no conflicts exist
-  - [ ] `POST /api/appointments` with `auto_schedule: true` returns `422` when `package_purchase_id` references a purchase owned by a different customer
-  - [ ] `POST /api/appointments` with `auto_schedule: true` returns `422` when the purchase has `sessions_remaining = 0`
-  - [ ] `POST /api/appointments` with `auto_schedule: true` returns `422` when the purchase belongs to another org
+  - [x] `POST /api/appointments` with `auto_schedule: true` + 4-session package creates 4 appointments and 1 `ServicePackageUsage` row
+  - [x] `POST /api/appointments` with `auto_schedule: true` writes `package_purchase_id` on all 4 appointments
+  - [x] `POST /api/appointments` with `auto_schedule: true` returns `201` with `{ data: [4 appointments], conflicts: [] }` when no conflicts exist
+  - [x] `POST /api/appointments` with `auto_schedule: true` returns `422` when `package_purchase_id` references a purchase owned by a different customer
+  - [x] `POST /api/appointments` with `auto_schedule: true` returns `422` when the purchase has `sessions_remaining = 0`
+  - [x] `POST /api/appointments` with `auto_schedule: true` returns `422` when the purchase belongs to another org
 - Integration tests:
-  - [ ] Forcing the 3rd iteration of the loop to throw results in 0 `appointments` rows persisted and 0 `service_package_usages` rows persisted (atomicity)
-  - [ ] Pre-creating a non-cancelled appointment for the same professional at the same time on session 2's date causes `has_conflict: true` on session 2 only
-  - [ ] Pre-creating a cancelled appointment for the same professional at the same time on session 2's date does NOT cause a conflict
-  - [ ] Pre-creating an appointment for a different professional at the same time on session 2's date does NOT cause a conflict
-  - [ ] `POST /api/appointments` without `auto_schedule` returns the existing singular `Appointment` response (regression)
-  - [ ] `POST /api/appointments` without `auto_schedule` for a customer with an active package still returns `package_suggestion` (legacy modal still works)
+  - [x] Forcing the 3rd iteration of the loop to throw results in 0 `appointments` rows persisted and 0 `service_package_usages` rows persisted (atomicity)
+  - [x] Pre-creating a non-cancelled appointment for the same professional at the same time on session 2's date causes `has_conflict: true` on session 2 only
+  - [x] Pre-creating a cancelled appointment for the same professional at the same time on session 2's date does NOT cause a conflict
+  - [x] Pre-creating an appointment for a different professional at the same time on session 2's date does NOT cause a conflict
+  - [x] `POST /api/appointments` without `auto_schedule` returns the existing singular `Appointment` response (regression)
+  - [x] `POST /api/appointments` without `auto_schedule` for a customer with an active package still returns `package_suggestion` (legacy modal still works)
 - Test coverage target: >=80%
 - All tests must pass
 

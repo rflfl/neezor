@@ -5,14 +5,13 @@ namespace Tests\Feature\Api;
 use App\Models\Appointment;
 use App\Models\Customer;
 use App\Models\DailyServiceEntry;
-use App\Models\Organization;
 use App\Models\Professional;
 use App\Models\Service;
 use App\Models\ServicePackagePurchase;
 use App\Models\ServicePackageTemplate;
 use App\Models\User;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 
 class AppointmentApiTest extends TestCase
@@ -20,8 +19,11 @@ class AppointmentApiTest extends TestCase
     use RefreshDatabase;
 
     protected User $user;
+
     protected Customer $customer;
+
     protected Professional $professional;
+
     protected Service $service;
 
     protected function setUp(): void
@@ -100,6 +102,69 @@ class AppointmentApiTest extends TestCase
 
         $response->assertCreated()
             ->assertJsonFragment(['ends_at' => '11:00']);
+    }
+
+    // test
+    public function test_single_appointment_create_unchanged_without_auto_schedule()
+    {
+        $data = [
+            'customer_id' => $this->customer->id,
+            'professional_id' => $this->professional->id,
+            'service_id' => $this->service->id,
+            'appointment_date' => today()->format('Y-m-d'),
+            'starts_at' => '10:00',
+        ];
+
+        $response = $this->actingAs($this->user)
+            ->postJson('/api/appointments', $data);
+
+        $response->assertCreated()
+            ->assertJsonStructure([
+                'id',
+                'customer_id',
+                'professional_id',
+                'service_id',
+                'appointment_date',
+                'starts_at',
+                'ends_at',
+                'status',
+                'service_price',
+                'professional_percentage',
+                'professional_amount',
+                'salon_amount',
+                'package_suggestion',
+            ]);
+
+        $this->assertNull($response->json('package_suggestion'));
+        $this->assertDatabaseCount('appointments', 1);
+        $this->assertDatabaseCount('service_package_usages', 0);
+    }
+
+    // test
+    public function test_single_appointment_with_active_package_still_returns_package_suggestion()
+    {
+        $template = ServicePackageTemplate::factory()->create(['name' => 'Pacote Manicure']);
+        ServicePackagePurchase::factory()->create([
+            'customer_id' => $this->customer->id,
+            'package_template_id' => $template->id,
+            'sessions_total' => 4,
+            'sessions_remaining' => 3,
+        ]);
+
+        $data = [
+            'customer_id' => $this->customer->id,
+            'professional_id' => $this->professional->id,
+            'service_id' => $this->service->id,
+            'appointment_date' => today()->format('Y-m-d'),
+            'starts_at' => '10:00',
+        ];
+
+        $response = $this->actingAs($this->user)
+            ->postJson('/api/appointments', $data);
+
+        $response->assertCreated()
+            ->assertJsonPath('package_suggestion.template_name', 'Pacote Manicure')
+            ->assertJsonPath('package_suggestion.sessions_remaining', 3);
     }
 
     // test
@@ -304,7 +369,7 @@ class AppointmentApiTest extends TestCase
             ->count();
 
         $this->assertLessThanOrEqual(2, $dailyServiceEntryQueries,
-            'Expected at most 2 daily_service_entries queries (1 for count + 1 for data), got ' . $dailyServiceEntryQueries
+            'Expected at most 2 daily_service_entries queries (1 for count + 1 for data), got '.$dailyServiceEntryQueries
         );
     }
 
@@ -497,7 +562,7 @@ class AppointmentApiTest extends TestCase
             ->count();
 
         $this->assertSame(0, $sessionQueries,
-            'Empty list should not trigger session_number queries, got ' . $sessionQueries);
+            'Empty list should not trigger session_number queries, got '.$sessionQueries);
     }
 
     public function test_index_for_20_appointments_across_2_packages_adds_exactly_2_extra_session_queries(): void
@@ -560,8 +625,8 @@ class AppointmentApiTest extends TestCase
             ->count();
 
         $this->assertSame(1, $sessionPurchaseQueries,
-            'Expected exactly 1 service_package_purchases whereIn query, got ' . $sessionPurchaseQueries);
+            'Expected exactly 1 service_package_purchases whereIn query, got '.$sessionPurchaseQueries);
         $this->assertSame(1, $sessionAppointmentGroupQueries,
-            'Expected exactly 1 appointments whereIn group query, got ' . $sessionAppointmentGroupQueries);
+            'Expected exactly 1 appointments whereIn group query, got '.$sessionAppointmentGroupQueries);
     }
 }
