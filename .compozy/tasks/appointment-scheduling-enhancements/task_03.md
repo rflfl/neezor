@@ -1,5 +1,5 @@
 ---
-status: pending
+status: completed
 title: Add `?customer_id=...&active=true` filter to `ServicePackagePurchaseController::index`
 type: backend
 complexity: low
@@ -31,11 +31,11 @@ Adds two optional query parameters to the existing `ServicePackagePurchaseContro
 </requirements>
 
 ## Subtasks
-- [ ] 03.1 Add `when($request->customer_id, ...)` filter for `customer_id`
-- [ ] 03.2 Add `when($request->boolean('active'), ...)` filter for `active=true`
-- [ ] 03.3 Add 2 unit tests in `tests/Feature/Api/ServicePackagePurchaseControllerTest.php` for the new filters
-- [ ] 03.4 Add 1 unit test verifying both filters combined
-- [ ] 03.5 Verify `php artisan test --filter=ServicePackagePurchaseControllerTest` continues to pass
+- [x] 03.1 Add `when($request->customer_id, ...)` filter for `customer_id`
+- [x] 03.2 Add `when($request->boolean('active'), ...)` filter for `active=true`
+- [x] 03.3 Add 2 unit tests in `tests/Feature/Api/ServicePackagePurchaseControllerTest.php` for the new filters
+- [x] 03.4 Add 1 unit test verifying both filters combined
+- [x] 03.5 Verify `php artisan test --filter=ServicePackagePurchaseControllerTest` continues to pass
 
 ## Implementation Details
 See TechSpec "API Endpoints" section for the filter contract. The controller is at `app/Http/Controllers/Api/ServicePackagePurchaseController.php`; the current `index()` is 7 lines. Follow the existing `when($request->input('xxx'), fn($q, $v) => $q->where(...))` pattern used in `ServiceController::index()`. The multi-tenant scope is inherited automatically; do not add explicit `where('organization_id', ...)` calls.
@@ -56,13 +56,13 @@ See TechSpec "API Endpoints" section for the filter contract. The controller is 
 
 ## Tests
 - Unit tests:
-  - [ ] `GET /api/service-package-purchases?customer_id=<id>` returns only purchases for that customer
-  - [ ] `GET /api/service-package-purchases?active=true` returns only purchases with `sessions_remaining > 0`
-  - [ ] `GET /api/service-package-purchases?customer_id=<id>&active=true` returns the intersection of both filters
-  - [ ] `GET /api/service-package-purchases` (no filters) returns the existing paginated set
-  - [ ] `GET /api/service-package-purchases?customer_id=<other_org_customer_id>` returns an empty result (multi-tenant isolation)
+  - [x] `GET /api/service-package-purchases?customer_id=<id>` returns only purchases for that customer
+  - [x] `GET /api/service-package-purchases?active=true` returns only purchases with `sessions_remaining > 0`
+  - [x] `GET /api/service-package-purchases?customer_id=<id>&active=true` returns the intersection of both filters
+  - [x] `GET /api/service-package-purchases` (no filters) returns the existing paginated set
+  - [x] `GET /api/service-package-purchases?customer_id=<other_org_customer_id>` returns an empty result (multi-tenant isolation)
 - Integration tests:
-  - [ ] `?active=true` excludes purchases with `sessions_remaining = 0` but includes `sessions_remaining = 1` (boundary)
+  - [x] `?active=true` excludes purchases with `sessions_remaining = 0` but includes `sessions_remaining = 1` (boundary)
 - Test coverage target: >=80%
 - All tests must pass
 

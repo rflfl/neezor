@@ -6,7 +6,7 @@
 |---|-------|--------|------------|--------------|
 | 01 | Add Appointment model relationships, session-number accessors, and `loadSessionNumbers` collection macro | completed | medium | — |
 | 02 | Wire `loadSessionNumbers` macro into `AppointmentController::index` and `::show` | completed | low | task_01 |
-| 03 | Add `?customer_id=...&active=true` filter to `ServicePackagePurchaseController::index` | pending | low | — |
+| 03 | Add `?customer_id=...&active=true` filter to `ServicePackagePurchaseController::index` | completed | low | — |
 | 04 | Create `StoreAppointmentSeriesRequest` Form Request and add series-creation branch to `AppointmentController::store` | pending | high | task_03 |
 | 05 | Create shared `AppointmentCard.vue` component with `isCompact` prop | pending | medium | — |
 | 06 | Use `AppointmentCard` in `Appointments.vue` day view and add `xl:grid-cols-2` layout | pending | medium | task_05 |
