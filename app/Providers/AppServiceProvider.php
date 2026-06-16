@@ -28,6 +28,7 @@ use App\Policies\ServiceCategoryPolicy;
 use App\Policies\ServicePackagePurchasePolicy;
 use App\Policies\ServicePackageTemplatePolicy;
 use App\Policies\ServicePolicy;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\ServiceProvider;
@@ -62,6 +63,53 @@ class AppServiceProvider extends ServiceProvider
         Gate::policy(ExpenseCategory::class, ExpenseCategoryPolicy::class);
 
         $this->registerSecurityAuditLogging();
+
+        $this->registerCollectionMacros();
+    }
+
+    private function registerCollectionMacros(): void
+    {
+        Collection::macro('loadSessionNumbers', function (): Collection {
+            $purchaseIds = $this->pluck('package_purchase_id')->filter()->unique()->values();
+
+            if ($purchaseIds->isEmpty()) {
+                return $this;
+            }
+
+            $purchases = ServicePackagePurchase::query()
+                ->whereIn('id', $purchaseIds)
+                ->get()
+                ->keyBy('id');
+
+            $grouped = Appointment::query()
+                ->whereIn('package_purchase_id', $purchaseIds)
+                ->orderBy('appointment_date')
+                ->orderBy('starts_at')
+                ->orderBy('id')
+                ->pluck('id', 'package_purchase_id')
+                ->groupBy('package_purchase_id');
+
+            foreach ($this as $appointment) {
+                if (! $appointment->package_purchase_id) {
+                    continue;
+                }
+
+                $orderedIds = $grouped->get($appointment->package_purchase_id, collect())->values();
+                $position = $orderedIds->search($appointment->id);
+                $appointment->setAttribute(
+                    'session_number',
+                    $position === false ? null : $position + 1,
+                );
+
+                $purchase = $purchases->get($appointment->package_purchase_id);
+                $appointment->setAttribute(
+                    'sessions_total',
+                    $purchase?->sessions_total,
+                );
+            }
+
+            return $this;
+        });
     }
 
     private function registerSecurityAuditLogging(): void

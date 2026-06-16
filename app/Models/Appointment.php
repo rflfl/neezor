@@ -6,6 +6,7 @@ use App\Models\Concerns\BelongsToOrganization;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
@@ -30,6 +31,8 @@ class Appointment extends Model
         'package_session_used',
         'daily_service_entry_id',
     ];
+
+    protected $appends = ['session_number', 'sessions_total'];
 
     protected $casts = [
         'appointment_date' => 'date',
@@ -59,5 +62,43 @@ class Appointment extends Model
     public function dailyServiceEntry(): HasOne
     {
         return $this->hasOne(DailyServiceEntry::class);
+    }
+
+    public function packagePurchase(): BelongsTo
+    {
+        return $this->belongsTo(ServicePackagePurchase::class, 'package_purchase_id');
+    }
+
+    public function packageUsages(): HasMany
+    {
+        return $this->hasMany(ServicePackageUsage::class, 'appointment_id');
+    }
+
+    public function getSessionNumberAttribute(): ?int
+    {
+        if (! $this->package_purchase_id) {
+            return null;
+        }
+
+        $orderedIds = static::query()
+            ->where('package_purchase_id', $this->package_purchase_id)
+            ->orderBy('appointment_date')
+            ->orderBy('starts_at')
+            ->orderBy('id')
+            ->pluck('id')
+            ->all();
+
+        $position = array_search($this->id, $orderedIds, true);
+
+        return $position === false ? null : $position + 1;
+    }
+
+    public function getSessionsTotalAttribute(): ?int
+    {
+        if (! $this->package_purchase_id) {
+            return null;
+        }
+
+        return $this->packagePurchase?->sessions_total;
     }
 }
