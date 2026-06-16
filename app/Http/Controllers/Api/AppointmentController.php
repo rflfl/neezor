@@ -8,6 +8,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Appointment;
 use App\Models\Service;
 use App\Services\PackageService;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\Request;
 use Carbon\Carbon;
 
@@ -36,7 +37,10 @@ class AppointmentController extends Controller
             $query->where('status', $request->status);
         }
 
-        return $query->orderBy('starts_at')->paginate(50);
+        $appointments = $query->orderBy('starts_at')->paginate(50);
+        $appointments->getCollection()->loadSessionNumbers();
+
+        return $appointments;
     }
 
     public function store(Request $request)
@@ -91,7 +95,10 @@ class AppointmentController extends Controller
     public function show(Appointment $appointment)
     {
         $this->authorize('view', $appointment);
-        return $appointment->load(['customer', 'professional', 'service', 'dailyServiceEntry']);
+        $appointment->load(['customer', 'professional', 'service', 'dailyServiceEntry']);
+        (new Collection([$appointment]))->loadSessionNumbers();
+
+        return $appointment;
     }
 
     public function update(Request $request, Appointment $appointment)

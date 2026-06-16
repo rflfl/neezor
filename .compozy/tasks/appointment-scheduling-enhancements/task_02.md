@@ -1,5 +1,5 @@
 ---
-status: pending
+status: completed
 title: Wire loadSessionNumbers macro into AppointmentController::index and ::show
 type: backend
 complexity: low
@@ -31,11 +31,11 @@ Calls the new `loadSessionNumbers` macro on the appointment collections returned
 </requirements>
 
 ## Subtasks
-- [ ] 02.1 Invoke `->loadSessionNumbers()` on `$appointments->getCollection()` in `AppointmentController::index`
-- [ ] 02.2 Invoke `->loadSessionNumbers()` on the single appointment in `AppointmentController::show`
-- [ ] 02.3 Add a regression test asserting the list response includes `session_number` and `sessions_total` keys
-- [ ] 02.4 Add a regression test asserting the show response includes the same keys
-- [ ] 02.5 Verify `php artisan test --filter=AppointmentApiTest` continues to pass
+- [x] 02.1 Invoke `->loadSessionNumbers()` on `$appointments->getCollection()` in `AppointmentController::index`
+- [x] 02.2 Invoke `->loadSessionNumbers()` on the single appointment in `AppointmentController::show`
+- [x] 02.3 Add a regression test asserting the list response includes `session_number` and `sessions_total` keys
+- [x] 02.4 Add a regression test asserting the show response includes the same keys
+- [x] 02.5 Verify `php artisan test --filter=AppointmentApiTest` continues to pass
 
 ## Implementation Details
 See TechSpec "API Endpoints" section for the response shape. `AppointmentController` is at `app/Http/Controllers/Api/AppointmentController.php`. The existing `index()` paginates with `paginate(50)`; the macro must be called on the underlying `getCollection()` to avoid hydrating pagination metadata. The existing `show()` returns a single model; calling the macro on it is a no-op (the collection has one item and 0 extra purchases to look up). Reference the existing eager-load `with(['customer', 'professional', 'service', 'dailyServiceEntry'])` pattern.
@@ -59,12 +59,12 @@ See TechSpec "API Endpoints" section for the response shape. `AppointmentControl
 
 ## Tests
 - Unit tests:
-  - [ ] `GET /api/appointments?date=YYYY-MM-DD` for a date with 3 appointments where 2 share a `package_purchase_id` returns `session_number` and `sessions_total` in the JSON for all 3
-  - [ ] `GET /api/appointments/{id}` for a package-linked appointment returns `session_number = 1..N` and `sessions_total = N`
-  - [ ] `GET /api/appointments/{id}` for a non-package appointment returns `session_number = null` and `sessions_total = null`
+  - [x] `GET /api/appointments?date=YYYY-MM-DD` for a date with 3 appointments where 2 share a `package_purchase_id` returns `session_number` and `sessions_total` in the JSON for all 3
+  - [x] `GET /api/appointments/{id}` for a package-linked appointment returns `session_number = 1..N` and `sessions_total = N`
+  - [x] `GET /api/appointments/{id}` for a non-package appointment returns `session_number = null` and `sessions_total = null`
 - Integration tests:
-  - [ ] `DB::enableQueryLog()` shows exactly 2 extra queries added by `loadSessionNumbers` for a 20-appointment list spanning 2 packages
-  - [ ] `GET /api/appointments` for an empty date returns 200 with an empty `data` array and no extra queries
+  - [x] `DB::enableQueryLog()` shows exactly 2 extra queries added by `loadSessionNumbers` for a 20-appointment list spanning 2 packages
+  - [x] `GET /api/appointments` for an empty date returns 200 with an empty `data` array and no extra queries
 - Test coverage target: >=80%
 - All tests must pass
 
