@@ -1,5 +1,5 @@
 ---
-status: pending
+status: completed
 title: Use `AppointmentCard` in `Appointments.vue` day view and add `xl:grid-cols-2` layout
 type: frontend
 complexity: medium
@@ -32,12 +32,12 @@ Replaces the inline appointment card markup in `Appointments.vue` with the new s
 - MUST NOT change any backend code.
 
 ## Subtasks
-- [ ] 06.1 Add `import AppointmentCard from '@/Components/Agenda/AppointmentCard.vue';` in `Appointments.vue`
-- [ ] 06.2 Add a `windowWidth` ref and a `resize` listener that flips `isCompact` at the 768px breakpoint
-- [ ] 06.3 Replace the inline card `<template>` block with `<AppointmentCard>`
-- [ ] 06.4 Apply `xl:grid-cols-2 gap-3` to the day view container
-- [ ] 06.5 Verify the legacy `packageSuggestion` post-create modal still works (manual smoke test)
-- [ ] 06.6 Run `npm run check:imports` and `npm run build`
+- [x] 06.1 Add `import AppointmentCard from '@/Components/Agenda/AppointmentCard.vue';` in `Appointments.vue`
+- [x] 06.2 Add a `windowWidth` ref and a `resize` listener that flips `isCompact` at the 768px breakpoint
+- [x] 06.3 Replace the inline card `<template>` block with `<AppointmentCard>`
+- [x] 06.4 Apply `xl:grid-cols-2 gap-3` to the day view container
+- [x] 06.5 Verify the legacy `packageSuggestion` post-create modal still works (manual smoke test)
+- [x] 06.6 Run `npm run check:imports` and `npm run build`
 
 ## Implementation Details
 See TechSpec "Component Overview" and "Development Sequencing" step 11-12. The day view container in `Appointments.vue` is the `<div class="lg:col-span-2 ...">` block that loops over the appointments array. The chip/full breakpoint is `md:` (768px) per ADR-003; the 2-column grid breakpoint is `xl:` (1280px). The `useBreakpoints` composable does not exist in the codebase (verified by the explore agent); use a native `addEventListener('resize', ...)` pattern. The `onUnmounted` lifecycle hook must remove the listener to avoid memory leaks.

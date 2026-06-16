@@ -1,5 +1,5 @@
 ---
-status: pending
+status: completed
 title: Create shared `AppointmentCard.vue` component with `isCompact` prop
 type: frontend
 complexity: medium
@@ -33,12 +33,12 @@ Extracts the appointment card markup that currently lives inline in `Appointment
 - MUST NOT include the session-number badge or conflict badge in this task (those arrive in task 09).
 
 ## Subtasks
-- [ ] 05.1 Create `resources/js/Components/Agenda/AppointmentCard.vue` with the chip variant
-- [ ] 05.2 Add the full variant gated by `isCompact`
-- [ ] 05.3 Wire `status-change`, `edit`, `delete`, and `click` events
-- [ ] 05.4 Move the `statusColors` and `statusLabels` maps into the component
-- [ ] 05.5 Verify the component renders identically to the current inline card on tablet/desktop
-- [ ] 05.6 Add a manual visual checklist to verify the chip variant matches the spec
+- [x] 05.1 Create `resources/js/Components/Agenda/AppointmentCard.vue` with the chip variant
+- [x] 05.2 Add the full variant gated by `isCompact`
+- [x] 05.3 Wire `status-change`, `edit`, `delete`, and `click` events
+- [x] 05.4 Move the `statusColors` and `statusLabels` maps into the component
+- [x] 05.5 Verify the component renders identically to the current inline card on tablet/desktop
+- [x] 05.6 Add a manual visual checklist to verify the chip variant matches the spec
 
 ## Implementation Details
 See TechSpec "Component Overview" and "Implementation Design" sections. The current inline card is in `resources/js/Pages/Appointments.vue:420-490` (approximate; the explore agent noted ~70 lines of card markup). The status maps and icon imports are at lines 3 and 38-54. Follow the existing `defineProps<{...}>()` + `defineEmits<{...}>()` pattern used by `FinalizeAndChargeModal`. The chip variant uses `flex items-center gap-2 px-3 py-2`; the full variant uses the current card's `flex gap-3` with a `w-16` time column. Both variants must be tap-to-open on mobile.

@@ -1,13 +1,16 @@
 <script setup lang="ts">
-import { ref, reactive, computed, onMounted, watch } from 'vue';
-import { PhCalendar, PhPlus, PhX, PhPencil, PhTrash, PhClock, PhUser, PhScissors, PhCurrencyCircleDollar, PhCheckCircle, PhCaretLeft, PhCaretRight, PhPackage } from '@phosphor-icons/vue';
+import { ref, reactive, computed, onMounted, onUnmounted, watch } from 'vue';
+import { PhCalendar, PhPlus, PhX, PhCaretLeft, PhCaretRight, PhPackage } from '@phosphor-icons/vue';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import { useApi, localDateStr } from '@/composables/useApi';
 import { useCashRegisterStatus, refresh as refreshCashRegister, isInitialized as isCashRegisterInitialized } from '@/composables/useCashRegisterStatus';
 import FinalizeAndChargeModal from '@/Components/Checkout/FinalizeAndChargeModal.vue';
+import AppointmentCard from '@/Components/Agenda/AppointmentCard.vue';
 
 const api = useApi();
 const { state: cashRegisterState } = useCashRegisterStatus();
+
+const COMPACT_BREAKPOINT = 768;
 
 const appointments = ref([]);
 const monthAppointments = ref([]);
@@ -23,6 +26,7 @@ const pendingAppointmentId = ref<any>(null);
 const pendingCustomerId = ref<any>(null);
 const showFinalizeModal = ref(false);
 const finalizeTargetAppointment = ref<any>(null);
+const windowWidth = ref(typeof window !== 'undefined' ? window.innerWidth : COMPACT_BREAKPOINT);
 
 const initialState = {
   customer_id: '',
@@ -35,37 +39,31 @@ const form = reactive({ ...initialState });
 const errors = ref<Record<string, string[]>>({});
 const loading = ref(false);
 
-const statusColors: Record<string, string> = {
-  scheduled: 'bg-blue-600/10 text-blue-600',
-  confirmed: 'bg-teal-600/10 text-teal-600',
-  in_progress: 'bg-yellow-600/10 text-yellow-600',
-  completed: 'bg-green-600/10 text-green-600',
-  cancelled: 'bg-red-600/10 text-red-600',
-  no_show: 'bg-gray-600/10 text-gray-600',
-};
-
-const statusLabels: Record<string, string> = {
-  scheduled: 'Agendado',
-  confirmed: 'Confirmado',
-  in_progress: 'Em Andamento',
-  completed: 'Finalizado',
-  cancelled: 'Cancelado',
-  no_show: 'Faltou',
-};
-
 const weekDays = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
 const monthNames = [
   'Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho',
   'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro',
 ];
 
+const isCompact = computed(() => windowWidth.value < COMPACT_BREAKPOINT);
+
+function handleResize() {
+  windowWidth.value = window.innerWidth;
+}
+
 onMounted(() => {
+  window.addEventListener('resize', handleResize);
+  handleResize();
   fetchAppointments();
   fetchMonthAppointments();
   fetchRelatedData();
   if (!isCashRegisterInitialized()) {
     refreshCashRegister().catch((e) => console.error('Erro ao buscar estado do caixa:', e));
   }
+});
+
+onUnmounted(() => {
+  window.removeEventListener('resize', handleResize);
 });
 
 watch(currentMonth, () => {
@@ -138,14 +136,6 @@ function formatDate(dateStr: string) {
   return new Date(dateStr + 'T00:00:00').toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' });
 }
 
-function getStatusClass(status: string) {
-  return statusColors[status] || 'bg-gray-600/10 text-gray-600';
-}
-
-function getStatusLabel(status: string) {
-  return statusLabels[status] || status;
-}
-
 async function updateStatus(appointment: any, newStatus: string) {
   try {
     await api.patch(`/appointments/${appointment.id}`, { status: newStatus });
@@ -156,7 +146,7 @@ async function updateStatus(appointment: any, newStatus: string) {
   }
 }
 
-function openModal(appointment = null) {
+function openModal(appointment: any = null) {
   if (appointment) {
     editingAppointment.value = appointment;
     form.customer_id = appointment.customer_id;
@@ -242,18 +232,8 @@ async function onEntrySaved() {
   closeFinalizeModal();
 }
 
-function openLaunch(appointment: any) {
+function openLaunch() {
   window.open('/lancamentos', '_blank');
-}
-
-function launchTooltip(appointment: any): string {
-  const entry = appointment.dailyServiceEntry;
-  if (!entry) {
-    return 'Lançamento gerado';
-  }
-  const amount = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(Number(entry.gross_amount));
-  const method = entry.payment_method ? ` (${entry.payment_method.toUpperCase()})` : '';
-  return `Lançamento gerado — ${amount}${method}`;
 }
 
 const filteredAppointments = computed(() => {
@@ -403,8 +383,8 @@ function declinePackageUse() {
         </div>
 
         <!-- Day Appointments -->
-        <div class="lg:col-span-2 space-y-3">
-          <div class="bg-white dark:bg-zinc-900 rounded-2xl p-4 border border-border/50 flex items-center justify-between">
+        <div class="lg:col-span-2 grid grid-cols-1 xl:grid-cols-2 gap-3">
+          <div class="bg-white dark:bg-zinc-900 rounded-2xl p-4 border border-border/50 flex items-center justify-between xl:col-span-2">
             <button @click="changeDate(-1)" class="p-2 text-muted hover:text-teal-600 transition-colors">
               <PhCaretLeft class="w-5 h-5" />
             </button>
@@ -417,79 +397,21 @@ function declinePackageUse() {
             </button>
           </div>
 
-          <div
+          <AppointmentCard
             v-for="appointment in filteredAppointments"
             :key="appointment.id"
-            class="bg-white dark:bg-zinc-900 rounded-2xl p-6 border border-border/50"
-          >
-            <div class="flex items-start justify-between">
-              <div class="flex items-start gap-4">
-                <div class="w-16 text-center">
-                  <div class="text-2xl font-bold text-teal-600">{{ appointment.starts_at.substring(0, 5) }}</div>
-                  <div class="text-xs text-muted">{{ appointment.ends_at ? appointment.ends_at.substring(0, 5) : '' }}</div>
-                </div>
-                <div>
-                  <h3 class="font-semibold text-text dark:text-white">{{ appointment.customer?.name }}</h3>
-                  <p class="text-sm text-muted">{{ appointment.service?.name }}</p>
-                  <div class="flex items-center gap-2 mt-1 text-xs text-muted">
-                    <span class="flex items-center gap-1">
-                      <PhUser class="w-3 h-3" />
-                      {{ appointment.professional?.name }}
-                    </span>
-                    <span class="flex items-center gap-1">
-                      <PhCurrencyCircleDollar class="w-3 h-3" />
-                      {{ new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(appointment.service_price) }}
-                    </span>
-                  </div>
-                </div>
-              </div>
-              <div class="flex items-center gap-2">
-                <span :class="getStatusClass(appointment.status)" class="px-2 py-1 rounded-full text-xs font-medium">
-                  {{ getStatusLabel(appointment.status) }}
-                </span>
-                <button
-                  v-if="appointment.status === 'completed' && appointment.dailyServiceEntry"
-                  @click="openLaunch(appointment)"
-                  class="inline-flex items-center gap-1 px-2 py-1 rounded-full text-xs font-medium bg-green-600/10 text-green-600 hover:bg-green-600/20"
-                  :title="launchTooltip(appointment)"
-                >
-                  <PhCheckCircle class="w-3 h-3" />
-                  Lançamento gerado
-                </button>
-                <button @click="openModal(appointment)" class="p-2 text-muted hover:text-teal-600 transition-colors">
-                  <PhPencil class="w-4 h-4" />
-                </button>
-                <button @click="deleteAppointment(appointment)" :disabled="loading" class="p-2 text-muted hover:text-red-600 transition-colors disabled:opacity-50 disabled:cursor-not-allowed">
-                  <PhTrash class="w-4 h-4" />
-                </button>
-              </div>
-            </div>
+            :appointment="appointment"
+            :is-compact="isCompact"
+            :loading="loading"
+            @status-change="(newStatus: string) => updateStatus(appointment, newStatus)"
+            @edit="openModal(appointment)"
+            @delete="deleteAppointment(appointment)"
+            @click="openModal(appointment)"
+            @launch="openLaunch"
+            @finalize="openFinalizeModal(appointment)"
+          />
 
-            <!-- Status Actions -->
-            <div class="flex flex-wrap gap-2 mt-4 pt-4 border-t border-border/50">
-              <button v-if="appointment.status === 'scheduled'" @click="updateStatus(appointment, 'confirmed')" class="px-3 py-1 text-xs bg-teal-600/10 text-teal-600 rounded-lg hover:bg-teal-600/20">
-                Confirmar
-              </button>
-              <button v-if="appointment.status === 'confirmed'" @click="updateStatus(appointment, 'in_progress')" class="px-3 py-1 text-xs bg-yellow-600/10 text-yellow-600 rounded-lg hover:bg-yellow-600/20">
-                Iniciar
-              </button>
-              <button v-if="appointment.status === 'in_progress'" @click="updateStatus(appointment, 'completed')" class="px-3 py-1 text-xs bg-green-600/10 text-green-600 rounded-lg hover:bg-green-600/20">
-                Finalizar
-              </button>
-              <button v-if="!['completed', 'cancelled'].includes(appointment.status)" @click="updateStatus(appointment, 'no_show')" class="px-3 py-1 text-xs bg-gray-600/10 text-gray-600 rounded-lg hover:bg-gray-600/20">
-                Faltou
-              </button>
-              <button v-if="!['completed', 'cancelled'].includes(appointment.status)" @click="updateStatus(appointment, 'cancelled')" class="px-3 py-1 text-xs bg-red-600/10 text-red-600 rounded-lg hover:bg-red-600/20">
-                Cancelar
-              </button>
-              <button v-if="appointment.status === 'completed' && !appointment.dailyServiceEntry" @click="openFinalizeModal(appointment)" class="px-3 py-1 text-xs bg-teal-600/10 text-teal-600 rounded-lg hover:bg-teal-600/20 inline-flex items-center gap-1">
-                <PhCurrencyCircleDollar class="w-3 h-3" />
-                Finalizar e Cobrar
-              </button>
-            </div>
-          </div>
-
-          <div v-if="appointments.length === 0" class="text-center py-12 text-muted bg-white dark:bg-zinc-900 rounded-2xl border border-border/50">
+          <div v-if="appointments.length === 0" class="text-center py-12 text-muted bg-white dark:bg-zinc-900 rounded-2xl border border-border/50 xl:col-span-2">
             <PhCalendar class="w-12 h-12 mx-auto mb-4 opacity-50" />
             <p>Nenhum agendamento para esta data</p>
             <button @click="openModal()" class="mt-4 text-teal-600 hover:underline text-sm">
