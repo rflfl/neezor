@@ -27,6 +27,7 @@ const editingAppointment = ref<Appointment | null>(null);
 const packageSuggestion = ref<PackageSuggestion | null>(null);
 const pendingAppointmentId = ref<number | null>(null);
 const pendingCustomerId = ref<number | null>(null);
+const packageUseError = ref<string | null>(null);
 const showFinalizeModal = ref(false);
 const finalizeTargetAppointment = ref<Appointment | null>(null);
 const windowWidth = ref(typeof window !== 'undefined' ? window.innerWidth : COMPACT_BREAKPOINT);
@@ -252,6 +253,7 @@ function isToday(dateStr: string) {
 
 async function confirmPackageUse() {
   if (!packageSuggestion.value || !pendingAppointmentId.value || !pendingCustomerId.value) return;
+  packageUseError.value = null;
   try {
     await api.post(`/customers/${pendingCustomerId.value}/use-package`, {
       purchase_id: packageSuggestion.value.purchase_id,
@@ -260,10 +262,12 @@ async function confirmPackageUse() {
     packageSuggestion.value = null;
     pendingAppointmentId.value = null;
     pendingCustomerId.value = null;
+    packageUseError.value = null;
     fetchAppointments();
     fetchMonthAppointments();
-  } catch (e) {
+  } catch (e: any) {
     console.error('Erro ao usar pacote:', e);
+    packageUseError.value = e?.response?.data?.message || 'Nao foi possivel registrar o uso do pacote. Tente novamente.';
   }
 }
 
@@ -271,6 +275,7 @@ function declinePackageUse() {
   packageSuggestion.value = null;
   pendingAppointmentId.value = null;
   pendingCustomerId.value = null;
+  packageUseError.value = null;
   fetchAppointments();
   fetchMonthAppointments();
 }
@@ -419,6 +424,15 @@ function declinePackageUse() {
               Cliente possui <strong class="text-teal-600">{{ packageSuggestion.sessions_remaining }} sessões</strong>
               restantes do pacote <strong>{{ packageSuggestion.template_name }}</strong>
             </p>
+          </div>
+          <div
+            v-if="packageUseError"
+            class="mb-4 p-3 rounded-xl bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 text-sm text-red-700 dark:text-red-300"
+            role="alert"
+            aria-live="polite"
+            data-testid="package-use-error"
+          >
+            {{ packageUseError }}
           </div>
           <div class="flex justify-center gap-3">
             <button
