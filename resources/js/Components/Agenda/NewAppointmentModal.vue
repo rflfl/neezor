@@ -41,6 +41,7 @@ interface EditingAppointment {
   appointment_date: string;
   starts_at: string;
   package_purchase_id?: number | null;
+  has_conflict?: boolean;
 }
 
 interface Appointment {
@@ -88,6 +89,7 @@ const availablePackages = ref<PackagePurchase[]>([]);
 const selectedPackageId = ref<number | ''>('');
 const packageSeriesSessions = ref<Appointment[]>([]);
 const seriesConflicts = ref<SeriesConflict[]>([]);
+const appointmentDateInput = ref<HTMLInputElement | null>(null);
 
 const initialState = {
   customer_id: '' as number | '',
@@ -150,6 +152,9 @@ watch(
     }
     void nextTick(() => {
       resetting = false;
+      if (appointment?.has_conflict) {
+        appointmentDateInput.value?.focus();
+      }
     });
   },
   { immediate: true },
@@ -581,7 +586,7 @@ const seriesCascadeNote = computed<string | null>(() => {
         <div class="grid grid-cols-2 gap-4">
           <div>
             <label class="block text-sm font-medium text-text dark:text-white mb-2">Data *</label>
-            <input v-model="form.appointment_date" type="date" required class="w-full px-4 py-2 bg-secondary/30 dark:bg-zinc-800 border border-border/50 rounded-xl focus:border-teal-600 focus:ring-2 focus:ring-teal-600/20 outline-none" />
+            <input ref="appointmentDateInput" v-model="form.appointment_date" type="date" required class="w-full px-4 py-2 bg-secondary/30 dark:bg-zinc-800 border border-border/50 rounded-xl focus:border-teal-600 focus:ring-2 focus:ring-teal-600/20 outline-none" />
           </div>
           <div>
             <label class="block text-sm font-medium text-text dark:text-white mb-2">Horário *</label>

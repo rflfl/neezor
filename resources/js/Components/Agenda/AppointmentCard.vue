@@ -26,6 +26,7 @@
  *     [ ] Status badge on the right (color matches statusColors map)
  *     [ ] Session badge "N/M" with teal-600 accent when package_purchase_id + session_number are present (smaller text-xs in chip)
  *     [ ] Red conflict badge with PhWarningCircle icon when has_conflict is true on a package appointment
+ *     [ ] Tapping the conflict badge opens the edit modal with the date field focused
  *     [ ] Tapping the whole card emits `click` (parent opens detail modal)
  *     [ ] No status action buttons visible in the chip
  *
@@ -37,6 +38,7 @@
  *     [ ] Status badge in the top-right cluster
  *     [ ] Session badge "N/M" with teal-600 accent when package_purchase_id + session_number are present (normal text in full)
  *     [ ] Red conflict badge with PhWarningCircle icon when has_conflict is true on a package appointment
+ *     [ ] Tapping the conflict badge opens the edit modal with the date field focused
  *     [ ] "Lançamento gerado" pill when status=completed AND dailyServiceEntry present
  *     [ ] PhPencil and PhTrash icon buttons in the top-right cluster
  *     [ ] Status action row (Confirmar / Iniciar / Finalizar / Faltou / Cancelar / Finalizar e Cobrar)
@@ -200,11 +202,15 @@ function onFinalize(event: Event, apt: Appointment): void {
 
 <template>
   <!-- Chip variant: mobile, tap-to-open -->
-  <button
+  <div
     v-if="isCompact"
-    type="button"
+    role="button"
+    tabindex="0"
+    :aria-label="`Abrir detalhes de ${appointment.customer?.name}`"
+    class="w-full bg-white dark:bg-zinc-900 rounded-xl px-3 py-2 border border-border/50 flex items-center gap-2 text-left hover:border-teal-600 active:scale-[0.99] transition-all cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600/30"
     @click="onCardClick(appointment)"
-    class="w-full bg-white dark:bg-zinc-900 rounded-xl px-3 py-2 border border-border/50 flex items-center gap-2 text-left hover:border-teal-600 active:scale-[0.99] transition-all cursor-pointer"
+    @keydown.enter.prevent="onCardClick(appointment)"
+    @keydown.space.prevent="onCardClick(appointment)"
   >
     <div class="text-base font-bold text-teal-600 shrink-0 tabular-nums">
       {{ formatStart(appointment) }}
@@ -226,15 +232,18 @@ function onFinalize(event: Event, apt: Appointment): void {
       >
         {{ sessionBadge.current }}/{{ sessionBadge.total }}
       </span>
-      <span
+      <button
         v-if="hasConflict"
+        type="button"
         data-testid="conflict-badge-chip"
         aria-live="polite"
-        class="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full text-[10px] font-medium bg-red-600/10 text-red-600"
+        :aria-label="`Reagendar ${appointment.customer?.name} (conflito)`"
+        @click.stop="onEdit($event, appointment)"
+        class="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full text-[10px] font-medium bg-red-600/10 text-red-600 cursor-pointer hover:bg-red-600/20 focus:outline-none focus-visible:ring-2 focus-visible:ring-red-600/30"
       >
         <PhWarningCircle class="w-3 h-3" weight="fill" />
         Conflito
-      </span>
+      </button>
       <span
         :class="getStatusClass(appointment.status)"
         class="px-2 py-1 rounded-full text-xs font-medium"
@@ -242,7 +251,7 @@ function onFinalize(event: Event, apt: Appointment): void {
         {{ getStatusLabel(appointment.status) }}
       </span>
     </div>
-  </button>
+  </div>
 
   <!-- Full variant: tablet/desktop, inline actions -->
   <div
@@ -285,15 +294,18 @@ function onFinalize(event: Event, apt: Appointment): void {
         >
           {{ sessionBadge.current }}/{{ sessionBadge.total }}
         </span>
-        <span
+        <button
           v-if="hasConflict"
+          type="button"
           data-testid="conflict-badge-full"
           aria-live="polite"
-          class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium bg-red-600/10 text-red-600"
+          :aria-label="`Reagendar ${appointment.customer?.name} (conflito)`"
+          @click.stop="onEdit($event, appointment)"
+          class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium bg-red-600/10 text-red-600 cursor-pointer hover:bg-red-600/20 focus:outline-none focus-visible:ring-2 focus-visible:ring-red-600/30"
         >
           <PhWarningCircle class="w-3 h-3" weight="fill" />
           Conflito
-        </span>
+        </button>
         <span
           :class="getStatusClass(appointment.status)"
           class="px-2 py-1 rounded-full text-xs font-medium"
