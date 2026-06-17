@@ -141,17 +141,14 @@ class AppointmentController extends Controller
             'status' => 'sometimes|string|in:scheduled,confirmed,in_progress,completed,cancelled,no_show',
         ]);
 
-        if (isset($validated['service_id'])) {
-            $service = Service::findOrFail($validated['service_id']);
-            $validated['service_price'] = $service->price;
-            $validated['professional_percentage'] = $service->professional_percentage;
-            $validated['professional_amount'] = round($service->price * $service->professional_percentage / 100, 2);
-            $validated['salon_amount'] = $service->price - $validated['professional_amount'];
-        }
-
         $oldStatus = $appointment->status;
 
-        $appointment->update($validated);
+        $appointment->fill($validated)->save();
+
+        if (isset($validated['service_id']) || isset($validated['starts_at'])) {
+            $service = Service::findOrFail($validated['service_id'] ?? $appointment->service_id);
+            $this->snapshotServicePrice($appointment, $service);
+        }
 
         if (isset($validated['status']) && $validated['status'] !== $oldStatus) {
             event(new AppointmentStatusUpdated($appointment, $oldStatus, $validated['status']));

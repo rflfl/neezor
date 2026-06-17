@@ -263,6 +263,49 @@ class AppointmentApiTest extends TestCase
     }
 
     // test
+    public function test_update_recalculates_ends_at_when_service_duration_changes()
+    {
+        $shortService = Service::factory()->create(['duration_minutes' => 30]);
+        $longService = Service::factory()->create(['duration_minutes' => 90]);
+
+        $appointment = Appointment::factory()->create([
+            'customer_id' => $this->customer->id,
+            'professional_id' => $this->professional->id,
+            'service_id' => $longService->id,
+            'starts_at' => '10:00',
+            'ends_at' => '11:30',
+        ]);
+
+        $response = $this->actingAs($this->user)
+            ->putJson("/api/appointments/{$appointment->id}", [
+                'service_id' => $shortService->id,
+            ]);
+
+        $response->assertOk()
+            ->assertJsonFragment(['ends_at' => '10:30']);
+    }
+
+    // test
+    public function test_update_shifts_ends_at_when_starts_at_changes()
+    {
+        $appointment = Appointment::factory()->create([
+            'customer_id' => $this->customer->id,
+            'professional_id' => $this->professional->id,
+            'service_id' => $this->service->id,
+            'starts_at' => '10:00',
+            'ends_at' => '11:00',
+        ]);
+
+        $response = $this->actingAs($this->user)
+            ->putJson("/api/appointments/{$appointment->id}", [
+                'starts_at' => '13:30',
+            ]);
+
+        $response->assertOk()
+            ->assertJsonFragment(['ends_at' => '14:30']);
+    }
+
+    // test
     public function test_deletes_an_appointment()
     {
         $appointment = Appointment::factory()->create([
