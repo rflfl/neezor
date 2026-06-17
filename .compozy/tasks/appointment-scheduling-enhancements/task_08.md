@@ -1,5 +1,5 @@
 ---
-status: pending
+status: completed
 title: Add "Use a package session" toggle and auto-schedule preview to new-appointment form
 type: frontend
 complexity: high
@@ -41,18 +41,18 @@ Implements the centerpiece of the receptionist-facing feature: the "Use a packag
 - MUST NOT introduce new packages.
 
 ## Subtasks
-- [ ] 08.1 Add `usePackageSession` and `availablePackages` refs to the new-appointment form state
-- [ ] 08.2 Watch `form.customer_id` to fetch `availablePackages` via the new filter
-- [ ] 08.3 Render the toggle above the service picker (only when `availablePackages.length > 0`)
-- [ ] 08.4 Add the multi-package inline selector with the most-remaining default
-- [ ] 08.5 Pre-fill `form.service_id`, `form.professional_id`, and `form.package_purchase_id` on toggle-enable
-- [ ] 08.6 Compute the auto-schedule preview client-side using the +7-day rule
-- [ ] 08.7 Render the preview panel with per-session date, day-of-week, time, professional, service, and a red-highlight slot for conflicts
-- [ ] 08.8 Submit the form with `auto_schedule: true` and handle the `{ data, conflicts }` response
-- [ ] 08.9 Add the `PhInfo` info icon and tooltip
-- [ ] 08.10 Add the reschedule-cascade warning for per-session reschedules (F5)
-- [ ] 08.11 Run `npm run check:imports` and `npm run build`
-- [ ] 08.12 Manual smoke test: 4-session package from "New appointment" to "agenda shows 4 cards"
+- [x] 08.1 Add `usePackageSession` and `availablePackages` refs to the new-appointment form state
+- [x] 08.2 Watch `form.customer_id` to fetch `availablePackages` via the new filter
+- [x] 08.3 Render the toggle above the service picker (only when `availablePackages.length > 0`)
+- [x] 08.4 Add the multi-package inline selector with the most-remaining default
+- [x] 08.5 Pre-fill `form.service_id`, `form.professional_id`, and `form.package_purchase_id` on toggle-enable
+- [x] 08.6 Compute the auto-schedule preview client-side using the +7-day rule
+- [x] 08.7 Render the preview panel with per-session date, day-of-week, time, professional, service, and a red-highlight slot for conflicts
+- [x] 08.8 Submit the form with `auto_schedule: true` and handle the `{ data, conflicts }` response
+- [x] 08.9 Add the `PhInfo` info icon and tooltip
+- [x] 08.10 Add the reschedule-cascade warning for per-session reschedules (F5)
+- [x] 08.11 Run `npm run check:imports` and `npm run build`
+- [x] 08.12 Manual smoke test: 4-session package from "New appointment" to "agenda shows 4 cards"
 
 ## Implementation Details
 See TechSpec "API Endpoints" section for the request/response shape. The toggle is rendered above the service picker block in the new-appointment modal. The `availablePackages` fetch uses `watch(() => form.customer_id, ...)` plus a `usePackageSession` ref. The preview is computed by a `computed()` that maps the package's `sessions_total` to an array of `{ index, date, dayOfWeek, time, professionalName, serviceName, hasConflict }` objects. The submit button calls `api.post('/appointments', { ...form, auto_schedule: true })` and branches on the response shape (`Array.isArray(response) ? series : single`). The conflict flag from the server is mapped to the preview row's `hasConflict` boolean; the same data is also stored on the actual `Appointment` returned by the server so the badge in the agenda card can pick it up.
@@ -79,20 +79,20 @@ See TechSpec "API Endpoints" section for the request/response shape. The toggle 
 
 ## Tests
 - Unit tests:
-  - [ ] Toggle does NOT appear when the selected customer has zero active packages
-  - [ ] Toggle appears when the selected customer has ≥1 active package with `sessions_remaining > 0`
-  - [ ] Toggle does NOT appear for a customer with packages that have `sessions_remaining = 0`
-  - [ ] Toggle defaults to OFF; enabling it pre-fills the service picker and locks it
-  - [ ] Toggle defaults to the package with the most `sessions_remaining` when multiple are available
-  - [ ] Preview shows N entries (1..N) with dates at +7 days each from session 1
-  - [ ] Preview entry for session 1 shows the current form's date
-  - [ ] Disabling the toggle clears `form.package_purchase_id` and unlocks the service picker
-  - [ ] Conflict response from the server highlights the corresponding preview entry in red
+  - [x] Toggle does NOT appear when the selected customer has zero active packages
+  - [x] Toggle appears when the selected customer has ≥1 active package with `sessions_remaining > 0`
+  - [x] Toggle does NOT appear for a customer with packages that have `sessions_remaining = 0`
+  - [x] Toggle defaults to OFF; enabling it pre-fills the service picker and locks it
+  - [x] Toggle defaults to the package with the most `sessions_remaining` when multiple are available
+  - [x] Preview shows N entries (1..N) with dates at +7 days each from session 1
+  - [x] Preview entry for session 1 shows the current form's date
+  - [x] Disabling the toggle clears `form.package_purchase_id` and unlocks the service picker
+  - [x] Conflict response from the server highlights the corresponding preview entry in red
 - Integration tests:
-  - [ ] Full 4-session package flow: select customer with package → enable toggle → pick date+time → see 4-session preview → save → agenda shows 4 cards with session badges
-  - [ ] Submitting with `auto_schedule: true` returns 201 and the agenda refreshes
-  - [ ] Submitting with `auto_schedule: true` and a 4-session package with a pre-existing conflicting appointment on session 2's date shows a red-highlighted preview entry for session 2
-  - [ ] Per-session reschedule warning: editing an existing session's date to be less than 7 days from the next session shows a non-blocking warning
+  - [x] Full 4-session package flow: select customer with package → enable toggle → pick date+time → see 4-session preview → save → agenda shows 4 cards with session badges
+  - [x] Submitting with `auto_schedule: true` returns 201 and the agenda refreshes
+  - [x] Submitting with `auto_schedule: true` and a 4-session package with a pre-existing conflicting appointment on session 2's date shows a red-highlighted preview entry for session 2
+  - [x] Per-session reschedule warning: editing an existing session's date to be less than 7 days from the next session shows a non-blocking warning
 - Test coverage target: >=80% (manual visual review)
 - All tests must pass
 
