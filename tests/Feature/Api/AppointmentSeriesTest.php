@@ -15,6 +15,7 @@ use App\Models\User;
 use App\Services\TenantManager;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use PHPUnit\Framework\Attributes\Test;
 use RuntimeException;
@@ -144,6 +145,16 @@ class AppointmentSeriesTest extends TestCase
         ]);
 
         $session1Date = now()->addDay()->format('Y-m-d');
+        $session2Date = Carbon::parse($session1Date)->addDays(7)->toDateString();
+
+        Appointment::factory()->create([
+            'customer_id' => $this->customer->id,
+            'professional_id' => $this->professional->id,
+            'service_id' => $this->service->id,
+            'appointment_date' => $session2Date,
+            'starts_at' => '10:00',
+            'status' => 'scheduled',
+        ]);
 
         $response = $this->actingAs($this->user)
             ->postJson('/api/appointments', [
@@ -175,6 +186,7 @@ class AppointmentSeriesTest extends TestCase
                         'package_session_used',
                         'session_number',
                         'sessions_total',
+                        'has_conflict',
                     ],
                 ],
                 'conflicts' => [
@@ -182,8 +194,13 @@ class AppointmentSeriesTest extends TestCase
                 ],
             ]);
 
-        $this->assertCount(3, $response->json('data'));
+        $data = $response->json('data');
+        $this->assertCount(3, $data);
         $this->assertCount(3, $response->json('conflicts'));
+
+        $this->assertFalse($data[0]['has_conflict']);
+        $this->assertTrue($data[1]['has_conflict'], 'session 2 row must carry has_conflict=true when its slot is taken');
+        $this->assertFalse($data[2]['has_conflict']);
     }
 
     #[Test]
@@ -546,5 +563,52 @@ class AppointmentSeriesTest extends TestCase
         $response->assertCreated();
 
         Event::assertDispatchedTimes(AppointmentCreated::class, 4);
+    }
+
+    #[Test]
+    public function test_returns_422_when_use_session_race_depletes_sessions_remaining_to_zero()
+    {
+        $template = ServicePackageTemplate::factory()->create();
+        $purchase = ServicePackagePurchase::factory()->create([
+            'customer_id' => $this->customer->id,
+            'package_template_id' => $template->id,
+            'sessions_total' => 4,
+            'sessions_remaining' => 1,
+        ]);
+
+        $createdCount = 0;
+        Appointment::created(function (Appointment $appointment) use (&$createdCount, $purchase) {
+            if ((int) $appointment->package_purchase_id !== (int) $purchase->id) {
+                return;
+            }
+            $createdCount++;
+            if ($createdCount === 4) {
+                DB::table('service_package_purchases')
+                    ->where('id', $purchase->id)
+                    ->update(['sessions_remaining' => 0]);
+            }
+        });
+
+        $response = $this->actingAs($this->user)
+            ->postJson('/api/appointments', [
+                'customer_id' => $this->customer->id,
+                'professional_id' => $this->professional->id,
+                'service_id' => $this->service->id,
+                'appointment_date' => now()->addDay()->format('Y-m-d'),
+                'starts_at' => '10:00',
+                'package_purchase_id' => $purchase->id,
+                'auto_schedule' => true,
+            ]);
+
+        $response->assertStatus(422)
+            ->assertJsonValidationErrors(['package_purchase_id']);
+
+        $this->assertEquals(4, $createdCount, 'All 4 appointments should have been attempted before useSession runs');
+
+        $this->assertDatabaseCount('appointments', 0);
+        $this->assertDatabaseCount('service_package_usages', 0);
+
+        $purchase->refresh();
+        $this->assertEquals(1, $purchase->sessions_remaining, 'sessions_remaining must roll back to its pre-request value when the series transaction aborts');
     }
 }
