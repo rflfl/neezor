@@ -109,7 +109,9 @@ class DatabaseSeeder extends Seeder
                 $hour = rand(8, 18);
                 $minute = rand(0, 1) * 30;
                 $startsAt = sprintf('%02d:%02d', $hour, $minute);
-                $endsAt = sprintf('%02d:%02d', $hour + intdiv($service->duration_minutes, 60), $minute);
+                $endsAt = Carbon::createFromFormat('H:i', $startsAt)
+                    ->addMinutes((int) $service->duration_minutes)
+                    ->format('H:i');
 
                 $status = $date->isFuture() || $date->isToday()
                     ? fake()->randomElement(['scheduled', 'confirmed', 'in_progress'])
