@@ -282,8 +282,8 @@ function formatPreviewDate(dateStr: string): string {
   return d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric' });
 }
 
-function sortByName(list: ServiceCategory[]): ServiceCategory[] {
-  return [...list].sort((a, b) => String(a.name).localeCompare(String(b.name), 'pt-BR'));
+function sortByName<T extends { name: string | number | null | undefined }>(list: T[]): T[] {
+  return [...list].sort((a, b) => String(a.name ?? '').localeCompare(String(b.name ?? ''), 'pt-BR'));
 }
 
 const groupedServices = computed<Array<{ key: string; label: string; services: Service[] }>>(() => {
@@ -322,7 +322,7 @@ const groupedServices = computed<Array<{ key: string; label: string; services: S
     groups.push({
       key: `cat-${category.id}`,
       label: category.name,
-      services: sortByName(list) as unknown as Service[],
+      services: sortByName(list),
     });
   }
 
@@ -330,7 +330,7 @@ const groupedServices = computed<Array<{ key: string; label: string; services: S
     groups.push({
       key: 'others',
       label: 'Outros',
-      services: sortByName(others as unknown as ServiceCategory[]) as unknown as Service[],
+      services: sortByName(others),
     });
   }
 
@@ -434,8 +434,6 @@ const seriesCascadeNote = computed<string | null>(() => {
   if (!props.appointment?.package_purchase_id) return null;
   return 'Reagendamentos de uma sessao nao movem as demais. O intervalo de 7 dias pode ser quebrado.';
 });
-
-defineExpose({ resetForm });
 </script>
 
 <template>
