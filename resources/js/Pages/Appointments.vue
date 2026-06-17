@@ -7,14 +7,15 @@ import { useCashRegisterStatus, refresh as refreshCashRegister, isInitialized as
 import FinalizeAndChargeModal from '@/Components/Checkout/FinalizeAndChargeModal.vue';
 import AppointmentCard from '@/Components/Agenda/AppointmentCard.vue';
 import NewAppointmentModal from '@/Components/Agenda/NewAppointmentModal.vue';
+import type { Appointment, AppointmentStatus, PackageSuggestion } from '@/types/appointment';
 
 const api = useApi();
 const { state: cashRegisterState } = useCashRegisterStatus();
 
 const COMPACT_BREAKPOINT = 768;
 
-const appointments = ref<any[]>([]);
-const monthAppointments = ref<any[]>([]);
+const appointments = ref<Appointment[]>([]);
+const monthAppointments = ref<Appointment[]>([]);
 const customers = ref<Array<{ id: number; name: string }>>([]);
 const professionals = ref<Array<{ id: number; name: string }>>([]);
 const services = ref<any[]>([]);
@@ -22,12 +23,12 @@ const serviceCategories = ref<Array<{ id: number; name: string }>>([]);
 const selectedDate = ref(localDateStr());
 const currentMonth = ref(new Date());
 const showModal = ref(false);
-const editingAppointment = ref<any>(null);
-const packageSuggestion = ref<any>(null);
+const editingAppointment = ref<Appointment | null>(null);
+const packageSuggestion = ref<PackageSuggestion | null>(null);
 const pendingAppointmentId = ref<number | null>(null);
 const pendingCustomerId = ref<number | null>(null);
 const showFinalizeModal = ref(false);
-const finalizeTargetAppointment = ref<any>(null);
+const finalizeTargetAppointment = ref<Appointment | null>(null);
 const windowWidth = ref(typeof window !== 'undefined' ? window.innerWidth : COMPACT_BREAKPOINT);
 const loading = ref(false);
 
@@ -144,7 +145,7 @@ function formatDate(dateStr: string) {
   return new Date(dateStr + 'T00:00:00').toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' });
 }
 
-async function updateStatus(appointment: any, newStatus: string) {
+async function updateStatus(appointment: Appointment, newStatus: AppointmentStatus) {
   try {
     await api.patch(`/appointments/${appointment.id}`, { status: newStatus });
     fetchAppointments();
@@ -154,7 +155,7 @@ async function updateStatus(appointment: any, newStatus: string) {
   }
 }
 
-function openModal(appointment: any = null) {
+function openModal(appointment: Appointment | null = null) {
   editingAppointment.value = appointment;
   showModal.value = true;
 }
@@ -177,7 +178,7 @@ function onAppointmentSaved(response: any) {
   fetchMonthAppointments();
 }
 
-async function deleteAppointment(appointment: any) {
+async function deleteAppointment(appointment: Appointment) {
   if (confirm(`Tem certeza que deseja excluir o agendamento de ${appointment.customer?.name}?`)) {
     loading.value = true;
     try {
@@ -192,7 +193,7 @@ async function deleteAppointment(appointment: any) {
   }
 }
 
-function openFinalizeModal(appointment: any) {
+function openFinalizeModal(appointment: Appointment) {
   finalizeTargetAppointment.value = appointment;
   showFinalizeModal.value = true;
 }
@@ -237,7 +238,7 @@ const calendarDays = computed(() => {
 });
 
 function hasAppointments(dateStr: string) {
-  return monthAppointments.value.some((a: any) => a.appointment_date === dateStr);
+  return monthAppointments.value.some((a: Appointment) => a.appointment_date === dateStr);
 }
 
 function isSelected(dateStr: string) {
