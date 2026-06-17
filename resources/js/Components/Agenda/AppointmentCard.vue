@@ -59,32 +59,7 @@ import {
   PhTrash,
   PhWarningCircle,
 } from '@phosphor-icons/vue';
-
-interface DailyServiceEntryLite {
-  id: number;
-  gross_amount: number | string;
-  payment_method?: string | null;
-}
-
-interface Appointment {
-  id: number;
-  customer_id: number;
-  professional_id: number;
-  service_id: number;
-  appointment_date: string;
-  starts_at: string;
-  ends_at?: string | null;
-  status: 'scheduled' | 'confirmed' | 'in_progress' | 'completed' | 'cancelled' | 'no_show';
-  service_price: number | string;
-  customer?: { id: number; name: string };
-  service?: { id: number; name: string };
-  professional?: { id: number; name: string };
-  dailyServiceEntry?: DailyServiceEntryLite | null;
-  package_purchase_id?: number | null;
-  session_number?: number | null;
-  sessions_total?: number | null;
-  has_conflict?: boolean;
-}
+import type { Appointment } from '@/types/appointment';
 
 const props = defineProps<{
   appointment: Appointment;
