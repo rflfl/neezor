@@ -23,8 +23,11 @@ class AppointmentSessionNumberTest extends TestCase
     use RefreshDatabase;
 
     protected User $user;
+
     protected Customer $customer;
+
     protected Professional $professional;
+
     protected Service $service;
 
     protected function setUp(): void
@@ -255,7 +258,7 @@ class AppointmentSessionNumberTest extends TestCase
         DB::enableQueryLog();
         DB::flushQueryLog();
 
-        $result = (new Collection())->loadSessionNumbers();
+        $result = (new Collection)->loadSessionNumbers();
 
         $queries = DB::getQueryLog();
         $this->assertCount(0, $queries);
@@ -310,8 +313,103 @@ class AppointmentSessionNumberTest extends TestCase
         $result->loadSessionNumbers();
 
         $queries = DB::getQueryLog();
-        $this->assertCount(2, $queries, "Expected 2 extra queries for loadSessionNumbers, got " . count($queries));
+        $this->assertCount(2, $queries, 'Expected 2 extra queries for loadSessionNumbers, got '.count($queries));
         $this->assertCount(20, $result);
+    }
+
+    #[Test]
+    public function test_session_number_accessor_short_circuits_when_precomputed_attribute_is_set(): void
+    {
+        $package = $this->makePackage(sessionsTotal: 4);
+        $appointment = $this->makeAppointment([
+            'package_purchase_id' => $package->id,
+            'appointment_date' => '2026-06-01',
+        ]);
+
+        $appointment->setAttribute('session_number', 7);
+
+        DB::enableQueryLog();
+        DB::flushQueryLog();
+
+        $this->assertSame(7, $appointment->session_number);
+
+        $this->assertCount(
+            0,
+            DB::getQueryLog(),
+            'session_number accessor must not query the database when the attribute is precomputed',
+        );
+    }
+
+    #[Test]
+    public function test_sessions_total_accessor_short_circuits_when_precomputed_attribute_is_set(): void
+    {
+        $package = $this->makePackage(sessionsTotal: 4);
+        $appointment = $this->makeAppointment([
+            'package_purchase_id' => $package->id,
+            'appointment_date' => '2026-06-01',
+        ]);
+
+        $appointment->setAttribute('sessions_total', 9);
+
+        DB::enableQueryLog();
+        DB::flushQueryLog();
+
+        $this->assertSame(9, $appointment->sessions_total);
+
+        $this->assertCount(
+            0,
+            DB::getQueryLog(),
+            'sessions_total accessor must not lazy-load packagePurchase when the attribute is precomputed',
+        );
+    }
+
+    #[Test]
+    public function test_session_number_accessor_recomputes_when_precomputed_value_is_null(): void
+    {
+        $package = $this->makePackage(sessionsTotal: 4);
+        $appointment = $this->makeAppointment([
+            'package_purchase_id' => $package->id,
+            'appointment_date' => '2026-06-01',
+        ]);
+
+        $appointment->setAttribute('session_number', null);
+
+        $this->assertSame(1, $appointment->session_number);
+    }
+
+    #[Test]
+    public function test_to_array_does_not_query_session_accessors_when_values_are_precomputed(): void
+    {
+        $package = $this->makePackage(sessionsTotal: 4);
+        $appointment = $this->makeAppointment([
+            'package_purchase_id' => $package->id,
+            'appointment_date' => '2026-06-01',
+        ]);
+
+        $appointment->setAttribute('session_number', 3);
+        $appointment->setAttribute('sessions_total', 4);
+
+        DB::enableQueryLog();
+        DB::flushQueryLog();
+
+        $arr = $appointment->toArray();
+
+        $queries = DB::getQueryLog();
+        $this->assertSame(3, $arr['session_number']);
+        $this->assertSame(4, $arr['sessions_total']);
+
+        $sessionQueries = array_filter(
+            $queries,
+            fn ($q) => str_contains($q['query'], 'order by "appointment_date" asc, "starts_at" asc, "id" asc')
+                || str_contains($q['query'], 'service_package_purchases'),
+        );
+
+        $this->assertCount(
+            0,
+            $sessionQueries,
+            'session_number/sessions_total accessors must not re-query when precomputed. Queries: '
+                .json_encode(array_map(fn ($q) => $q['query'], $sessionQueries)),
+        );
     }
 
     #[Test]

@@ -76,6 +76,10 @@ class Appointment extends Model
 
     public function getSessionNumberAttribute(): ?int
     {
+        if (array_key_exists('session_number', $this->attributes) && $this->attributes['session_number'] !== null) {
+            return (int) $this->attributes['session_number'];
+        }
+
         if (! $this->package_purchase_id) {
             return null;
         }
@@ -95,6 +99,10 @@ class Appointment extends Model
 
     public function getSessionsTotalAttribute(): ?int
     {
+        if (array_key_exists('sessions_total', $this->attributes) && $this->attributes['sessions_total'] !== null) {
+            return (int) $this->attributes['sessions_total'];
+        }
+
         if (! $this->package_purchase_id) {
             return null;
         }

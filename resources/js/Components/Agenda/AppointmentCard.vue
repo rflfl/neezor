@@ -40,6 +40,8 @@
  *     [ ] PhPencil and PhTrash icon buttons in the top-right cluster
  *     [ ] Status action row (Confirmar / Iniciar / Finalizar / Faltou / Cancelar / Finalizar e Cobrar)
  *         renders the right buttons per status without re-emitting `click`
+ *         ("Faltou" is hidden for in_progress/completed/cancelled; "Cancelar" is hidden
+ *         for completed/cancelled only)
  *
  *   Both variants × all 6 statuses (scheduled, confirmed, in_progress, completed, cancelled, no_show)
  *   = 12 combinations to spot-check.
@@ -346,7 +348,7 @@ function onFinalize(event: Event, apt: Appointment): void {
         Finalizar
       </button>
       <button
-        v-if="!['completed', 'cancelled'].includes(appointment.status)"
+        v-if="!['in_progress', 'completed', 'cancelled'].includes(appointment.status)"
         type="button"
         @click="onStatusChange($event, 'no_show')"
         class="px-3 py-1 text-xs bg-gray-600/10 text-gray-600 rounded-lg hover:bg-gray-600/20"
