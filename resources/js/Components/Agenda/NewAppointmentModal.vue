@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, reactive, computed, watch } from 'vue';
+import { ref, reactive, computed, watch, nextTick } from 'vue';
 import { PhX, PhMagnifyingGlass, PhCaretDown, PhInfo, PhWarning } from '@phosphor-icons/vue';
 import { useApi, localDateStr } from '@/composables/useApi';
 
@@ -126,9 +126,12 @@ function resetForm() {
   seriesConflicts.value = [];
 }
 
+let resetting = false;
+
 watch(
   () => props.appointment,
   (appointment) => {
+    resetting = true;
     resetForm();
     if (appointment) {
       form.customer_id = appointment.customer_id;
@@ -145,11 +148,15 @@ watch(
     if (appointment?.package_purchase_id) {
       fetchPackageSeriesSessions(appointment.package_purchase_id);
     }
+    void nextTick(() => {
+      resetting = false;
+    });
   },
   { immediate: true },
 );
 
 watch(() => form.customer_id, (newId) => {
+  if (resetting) return;
   fetchAvailablePackages(newId);
   selectedPackageId.value = '';
   if (usePackageSession.value) {

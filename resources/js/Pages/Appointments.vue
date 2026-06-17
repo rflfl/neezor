@@ -39,8 +39,13 @@ const monthNames = [
 
 const isCompact = computed(() => windowWidth.value < COMPACT_BREAKPOINT);
 
+let resizeTimer: ReturnType<typeof setTimeout> | undefined;
+
 function handleResize() {
-  windowWidth.value = window.innerWidth;
+  if (resizeTimer) clearTimeout(resizeTimer);
+  resizeTimer = setTimeout(() => {
+    windowWidth.value = window.innerWidth;
+  }, 120);
 }
 
 onMounted(() => {
@@ -57,6 +62,7 @@ onMounted(() => {
 
 onUnmounted(() => {
   window.removeEventListener('resize', handleResize);
+  if (resizeTimer) clearTimeout(resizeTimer);
 });
 
 watch(currentMonth, () => {
