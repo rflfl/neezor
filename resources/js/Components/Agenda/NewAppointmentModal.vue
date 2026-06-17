@@ -418,6 +418,7 @@ const previewSessions = computed(() => {
 const seriesRescheduleWarning = computed<string | null>(() => {
   if (!props.appointment?.package_purchase_id) return null;
   if (!form.appointment_date) return null;
+  if (form.appointment_date === props.appointment.appointment_date) return null;
   const currentId = String(props.appointment.id);
   const currentDate = form.appointment_date;
   const others = packageSeriesSessions.value.filter((a) => String(a.id) !== currentId);
