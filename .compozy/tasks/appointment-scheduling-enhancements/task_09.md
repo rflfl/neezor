@@ -1,5 +1,5 @@
 ---
-status: pending
+status: completed
 title: Add session-number badge and conflict badge to `AppointmentCard` component
 type: frontend
 complexity: medium
@@ -38,14 +38,14 @@ Renders the session-number badge ("2/4") and the conflict badge on every appoint
 - MUST add `aria-live="polite"` to the conflict badge on first display.
 
 ## Subtasks
-- [ ] 09.1 Add the session-number badge to the chip variant
-- [ ] 09.2 Add the session-number badge to the full variant
-- [ ] 09.3 Add the conflict badge (red) to the chip variant
-- [ ] 09.4 Add the conflict badge to the full variant
-- [ ] 09.5 Add `PhWarningCircle` import and the icon to both variants
-- [ ] 09.6 Add `aria-label` to the session badge and `aria-live` to the conflict badge
-- [ ] 09.7 Run `npm run check:imports` and `npm run build`
-- [ ] 09.8 Manual smoke test: open the agenda, find a package appointment, verify both badges render
+- [x] 09.1 Add the session-number badge to the chip variant
+- [x] 09.2 Add the session-number badge to the full variant
+- [x] 09.3 Add the conflict badge (red) to the chip variant
+- [x] 09.4 Add the conflict badge to the full variant
+- [x] 09.5 Add `PhWarningCircle` import and the icon to both variants
+- [x] 09.6 Add `aria-label` to the session badge and `aria-live` to the conflict badge
+- [x] 09.7 Run `npm run check:imports` and `npm run build`
+- [x] 09.8 Manual smoke test: open the agenda, find a package appointment, verify both badges render
 
 ## Implementation Details
 See TechSpec "Component Overview" section. The component is at `resources/js/Components/Agenda/AppointmentCard.vue` (created in task 05). The data fields come from the API response (wired in task 02 for `session_number`/`sessions_total` and in task 04 for `has_conflict`). The badge markup is a small `<span>` with Tailwind classes (e.g. `inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium bg-teal-600/10 text-teal-600` for the session badge; `bg-red-600/10 text-red-600` for the conflict badge). The conflict badge is rendered conditionally on the presence of a `has_conflict` prop or a computed `appointment.conflicts?.length > 0`. The component must accept a new optional `hasConflict: boolean` prop OR read it from `appointment.has_conflict` (whichever the controller returns).

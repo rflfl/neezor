@@ -29,6 +29,7 @@ use App\Policies\ServicePackagePurchasePolicy;
 use App\Policies\ServicePackageTemplatePolicy;
 use App\Policies\ServicePolicy;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\ServiceProvider;
@@ -106,6 +107,52 @@ class AppServiceProvider extends ServiceProvider
                     'sessions_total',
                     $purchase?->sessions_total,
                 );
+            }
+
+            return $this;
+        });
+
+        Collection::macro('loadHasConflict', function (): Collection {
+            foreach ($this as $appointment) {
+                if (! $appointment->package_purchase_id) {
+                    $appointment->setAttribute('has_conflict', false);
+                }
+            }
+
+            $packageAppointments = $this->filter(
+                fn (Appointment $a) => $a->package_purchase_id !== null
+                    && ! in_array($a->status, ['cancelled', 'no_show'], true),
+            );
+
+            if ($packageAppointments->isEmpty()) {
+                return $this;
+            }
+
+            $ids = $packageAppointments->pluck('id')->values();
+
+            $conflictingIds = Appointment::query()
+                ->whereIn('appointments.id', $ids)
+                ->whereExists(function ($query) {
+                    $query->select(DB::raw(1))
+                        ->from('appointments as o')
+                        ->whereColumn('o.professional_id', 'appointments.professional_id')
+                        ->whereColumn('o.appointment_date', 'appointments.appointment_date')
+                        ->whereColumn('o.starts_at', 'appointments.starts_at')
+                        ->whereColumn('o.id', '!=', 'appointments.id')
+                        ->whereNull('o.deleted_at')
+                        ->whereNotIn('o.status', ['cancelled', 'no_show']);
+                })
+                ->pluck('appointments.id')
+                ->all();
+
+            $conflictSet = array_flip($conflictingIds);
+
+            foreach ($this as $appointment) {
+                if (! $appointment->package_purchase_id) {
+                    continue;
+                }
+                $hasConflict = isset($conflictSet[$appointment->id]);
+                $appointment->setAttribute('has_conflict', $hasConflict);
             }
 
             return $this;

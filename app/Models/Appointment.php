@@ -32,7 +32,7 @@ class Appointment extends Model
         'daily_service_entry_id',
     ];
 
-    protected $appends = ['session_number', 'sessions_total'];
+    protected $appends = ['session_number', 'sessions_total', 'has_conflict'];
 
     protected $casts = [
         'appointment_date' => 'date',
@@ -100,5 +100,36 @@ class Appointment extends Model
         }
 
         return $this->packagePurchase?->sessions_total;
+    }
+
+    public function getHasConflictAttribute(): bool
+    {
+        if (! $this->package_purchase_id) {
+            return false;
+        }
+
+        if (array_key_exists('has_conflict', $this->attributes) && $this->attributes['has_conflict'] !== null) {
+            return (bool) $this->attributes['has_conflict'];
+        }
+
+        return $this->computeHasConflict();
+    }
+
+    public function computeHasConflict(): bool
+    {
+        $dateStr = $this->appointment_date instanceof \DateTimeInterface
+            ? $this->appointment_date->format('Y-m-d')
+            : (string) $this->appointment_date;
+        $startsAtStr = $this->starts_at instanceof \DateTimeInterface
+            ? $this->starts_at->format('H:i')
+            : (string) $this->starts_at;
+
+        return static::query()
+            ->where('professional_id', $this->professional_id)
+            ->whereDate('appointment_date', $dateStr)
+            ->where('starts_at', $startsAtStr)
+            ->where('id', '!=', $this->id)
+            ->whereNotIn('status', ['cancelled', 'no_show'])
+            ->exists();
     }
 }

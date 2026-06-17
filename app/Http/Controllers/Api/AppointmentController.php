@@ -42,6 +42,7 @@ class AppointmentController extends Controller
 
         $appointments = $query->orderBy('starts_at')->paginate(50);
         $appointments->getCollection()->loadSessionNumbers();
+        $appointments->getCollection()->loadHasConflict();
 
         return $appointments;
     }
@@ -92,6 +93,7 @@ class AppointmentController extends Controller
         $this->authorize('view', $appointment);
         $appointment->load(['customer', 'professional', 'service', 'dailyServiceEntry']);
         (new Collection([$appointment]))->loadSessionNumbers();
+        (new Collection([$appointment]))->loadHasConflict();
 
         return $appointment;
     }
@@ -190,8 +192,11 @@ class AppointmentController extends Controller
         });
 
         $sessions->loadSessionNumbers();
+        $sessions->loadHasConflict();
 
-        foreach ($sessions as $session) {
+        foreach ($sessions as $index => $session) {
+            $conflict = $conflicts[$index] ?? null;
+            $session->setAttribute('has_conflict', (bool) ($conflict['has_conflict'] ?? false));
             $session->load(['customer', 'professional', 'service']);
             event(new AppointmentCreated($session));
         }

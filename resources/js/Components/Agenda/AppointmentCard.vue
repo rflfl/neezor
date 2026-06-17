@@ -24,6 +24,8 @@
  *     [ ] Customer name in semibold, truncates with ellipsis
  *     [ ] Service name + professional name in muted text, truncates
  *     [ ] Status badge on the right (color matches statusColors map)
+ *     [ ] Session badge "N/M" with teal-600 accent when package_purchase_id + session_number are present (smaller text-xs in chip)
+ *     [ ] Red conflict badge with PhWarningCircle icon when has_conflict is true on a package appointment
  *     [ ] Tapping the whole card emits `click` (parent opens detail modal)
  *     [ ] No status action buttons visible in the chip
  *
@@ -32,6 +34,8 @@
  *     [ ] Customer name as h3, service name as muted paragraph
  *     [ ] Professional name with PhUser icon, formatted price with PhCurrencyCircleDollar icon
  *     [ ] Status badge in the top-right cluster
+ *     [ ] Session badge "N/M" with teal-600 accent when package_purchase_id + session_number are present (normal text in full)
+ *     [ ] Red conflict badge with PhWarningCircle icon when has_conflict is true on a package appointment
  *     [ ] "Lançamento gerado" pill when status=completed AND dailyServiceEntry present
  *     [ ] PhPencil and PhTrash icon buttons in the top-right cluster
  *     [ ] Status action row (Confirmar / Iniciar / Finalizar / Faltou / Cancelar / Finalizar e Cobrar)
@@ -39,13 +43,16 @@
  *
  *   Both variants × all 6 statuses (scheduled, confirmed, in_progress, completed, cancelled, no_show)
  *   = 12 combinations to spot-check.
+ *   Plus session-number badge visibility (4 positions: 1/N, 2/N, 3/N, 4/N) and conflict badge on/off.
  */
+import { computed } from 'vue';
 import {
   PhUser,
   PhCurrencyCircleDollar,
   PhCheckCircle,
   PhPencil,
   PhTrash,
+  PhWarningCircle,
 } from '@phosphor-icons/vue';
 
 interface DailyServiceEntryLite {
@@ -68,6 +75,10 @@ interface Appointment {
   service?: { id: number; name: string };
   professional?: { id: number; name: string };
   dailyServiceEntry?: DailyServiceEntryLite | null;
+  package_purchase_id?: number | null;
+  session_number?: number | null;
+  sessions_total?: number | null;
+  has_conflict?: boolean;
 }
 
 const props = defineProps<{
@@ -110,6 +121,27 @@ function getStatusClass(status: string): string {
 function getStatusLabel(status: string): string {
   return statusLabels[status] || status;
 }
+
+const isPackageAppointment = computed(
+  () => props.appointment.package_purchase_id != null,
+);
+
+const sessionBadge = computed(() => {
+  const sn = props.appointment.session_number;
+  const total = props.appointment.sessions_total;
+  if (sn == null || total == null) return null;
+  return { current: sn, total };
+});
+
+const hasConflict = computed(
+  () => isPackageAppointment.value && props.appointment.has_conflict === true,
+);
+
+const sessionAriaLabel = computed(() => {
+  const sb = sessionBadge.value;
+  if (!sb) return undefined;
+  return `Sessão ${sb.current} de ${sb.total}`;
+});
 
 function formatPrice(price: number | string): string {
   return new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(Number(price));
@@ -182,12 +214,31 @@ function onFinalize(event: Event, apt: Appointment): void {
         {{ appointment.service?.name }} · {{ appointment.professional?.name }}
       </div>
     </div>
-    <span
-      :class="getStatusClass(appointment.status)"
-      class="px-2 py-1 rounded-full text-xs font-medium shrink-0"
-    >
-      {{ getStatusLabel(appointment.status) }}
-    </span>
+    <div class="flex items-center gap-1 shrink-0">
+      <span
+        v-if="sessionBadge"
+        data-testid="session-badge-chip"
+        :aria-label="sessionAriaLabel"
+        class="inline-flex items-center px-1.5 py-0.5 rounded-full text-[10px] font-medium bg-teal-600/10 text-teal-600 tabular-nums"
+      >
+        {{ sessionBadge.current }}/{{ sessionBadge.total }}
+      </span>
+      <span
+        v-if="hasConflict"
+        data-testid="conflict-badge-chip"
+        aria-live="polite"
+        class="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full text-[10px] font-medium bg-red-600/10 text-red-600"
+      >
+        <PhWarningCircle class="w-3 h-3" weight="fill" />
+        Conflito
+      </span>
+      <span
+        :class="getStatusClass(appointment.status)"
+        class="px-2 py-1 rounded-full text-xs font-medium"
+      >
+        {{ getStatusLabel(appointment.status) }}
+      </span>
+    </div>
   </button>
 
   <!-- Full variant: tablet/desktop, inline actions -->
@@ -217,6 +268,23 @@ function onFinalize(event: Event, apt: Appointment): void {
         </div>
       </div>
       <div class="flex items-center gap-2">
+        <span
+          v-if="sessionBadge"
+          data-testid="session-badge-full"
+          :aria-label="sessionAriaLabel"
+          class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-teal-600/10 text-teal-600 tabular-nums"
+        >
+          {{ sessionBadge.current }}/{{ sessionBadge.total }}
+        </span>
+        <span
+          v-if="hasConflict"
+          data-testid="conflict-badge-full"
+          aria-live="polite"
+          class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium bg-red-600/10 text-red-600"
+        >
+          <PhWarningCircle class="w-3 h-3" weight="fill" />
+          Conflito
+        </span>
         <span
           :class="getStatusClass(appointment.status)"
           class="px-2 py-1 rounded-full text-xs font-medium"
