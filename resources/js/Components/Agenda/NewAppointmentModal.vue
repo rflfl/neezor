@@ -248,7 +248,7 @@ async function saveAppointment() {
 
     if (usePackageSession.value && response && Array.isArray(response.data)) {
       seriesConflicts.value = Array.isArray(response.conflicts) ? response.conflicts : [];
-      const created = (response.data as unknown[]).length;
+      const created = response.data.length;
       const conflictIndexes = seriesConflicts.value
         .filter((c) => c.has_conflict)
         .map((c) => Number(c.session_index))

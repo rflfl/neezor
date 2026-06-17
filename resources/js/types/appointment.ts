@@ -49,7 +49,7 @@ export interface SeriesConflict {
 export interface SaveResponse {
   id?: number;
   customer_id?: number;
-  data?: unknown;
+  data?: Appointment[];
   conflicts?: SeriesConflict[];
   package_suggestion?: PackageSuggestion | null;
 }
