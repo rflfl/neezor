@@ -87,8 +87,10 @@ class AppServiceProvider extends ServiceProvider
                 ->orderBy('appointment_date')
                 ->orderBy('starts_at')
                 ->orderBy('id')
-                ->pluck('id', 'package_purchase_id')
-                ->groupBy('package_purchase_id');
+                ->select('id', 'package_purchase_id')
+                ->get()
+                ->groupBy('package_purchase_id')
+                ->map(fn ($group) => $group->pluck('id')->values());
 
             foreach ($this as $appointment) {
                 if (! $appointment->package_purchase_id) {

@@ -440,16 +440,18 @@ class AppointmentSessionNumberTest extends TestCase
             'appointment_date' => '2026-07-08',
         ]);
 
-        Appointment::orderBy('id')->get()->loadSessionNumbers();
+        $result = Appointment::orderBy('id')->get();
+        $result->loadSessionNumbers();
+        $byId = $result->keyBy('id');
 
-        $this->assertSame(1, $a1->fresh()->session_number);
-        $this->assertSame(2, $a2->fresh()->session_number);
-        $this->assertSame(3, $a3->fresh()->session_number);
-        $this->assertSame(1, $b1->fresh()->session_number);
-        $this->assertSame(2, $b2->fresh()->session_number);
+        $this->assertSame(1, $byId[$a1->id]->getAttributes()['session_number']);
+        $this->assertSame(2, $byId[$a2->id]->getAttributes()['session_number']);
+        $this->assertSame(3, $byId[$a3->id]->getAttributes()['session_number']);
+        $this->assertSame(1, $byId[$b1->id]->getAttributes()['session_number']);
+        $this->assertSame(2, $byId[$b2->id]->getAttributes()['session_number']);
 
-        $this->assertSame(3, $a1->fresh()->sessions_total);
-        $this->assertSame(2, $b1->fresh()->sessions_total);
+        $this->assertSame(3, $byId[$a1->id]->getAttributes()['sessions_total']);
+        $this->assertSame(2, $byId[$b1->id]->getAttributes()['sessions_total']);
     }
 
     #[Test]
