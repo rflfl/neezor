@@ -209,8 +209,8 @@ function onFinalize(event: Event, apt: Appointment): void {
     :aria-label="`Abrir detalhes de ${appointment.customer?.name}`"
     class="w-full bg-white dark:bg-zinc-900 rounded-xl px-3 py-2 border border-border/50 flex items-center gap-2 text-left hover:border-teal-600 active:scale-[0.99] transition-all cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600/30"
     @click="onCardClick(appointment)"
-    @keydown.enter.prevent="onCardClick(appointment)"
-    @keydown.space.prevent="onCardClick(appointment)"
+    @keydown.enter.self.prevent="onCardClick(appointment)"
+    @keydown.space.self.prevent="onCardClick(appointment)"
   >
     <div class="text-base font-bold text-teal-600 shrink-0 tabular-nums">
       {{ formatStart(appointment) }}
@@ -261,8 +261,8 @@ function onFinalize(event: Event, apt: Appointment): void {
     :aria-label="`Abrir detalhes de ${appointment.customer?.name}`"
     class="bg-white dark:bg-zinc-900 rounded-2xl p-6 border border-border/50 focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600/30 cursor-pointer"
     @click="onCardClick(appointment)"
-    @keydown.enter.prevent="onCardClick(appointment)"
-    @keydown.space.prevent="onCardClick(appointment)"
+    @keydown.enter.self.prevent="onCardClick(appointment)"
+    @keydown.space.self.prevent="onCardClick(appointment)"
   >
     <div class="flex items-start justify-between">
       <div class="flex items-start gap-4">
