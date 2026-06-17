@@ -24,8 +24,8 @@ const currentMonth = ref(new Date());
 const showModal = ref(false);
 const editingAppointment = ref(null);
 const packageSuggestion = ref<any>(null);
-const pendingAppointmentId = ref<any>(null);
-const pendingCustomerId = ref<any>(null);
+const pendingAppointmentId = ref<number | null>(null);
+const pendingCustomerId = ref<number | null>(null);
 const showFinalizeModal = ref(false);
 const finalizeTargetAppointment = ref<any>(null);
 const windowWidth = ref(typeof window !== 'undefined' ? window.innerWidth : COMPACT_BREAKPOINT);
@@ -517,8 +517,12 @@ const seriesRescheduleWarning = computed<string | null>(() => {
     if (Number.isNaN(other.getTime())) continue;
     const diffDays = Math.abs((other.getTime() - current.getTime()) / (1000 * 60 * 60 * 24));
     if (diffDays < 7) {
-      const label = `${a.session_number || ''}/${a.sessions_total || ''}`.replace(/^\//, '/');
-      return `Reagendamentos nao cascateiam: a sessao ${label || ''} do pacote esta em ${a.appointment_date} (${Math.round(diffDays)} dia(s) de diferenca).`;
+      const label = a.session_number && a.sessions_total
+        ? `${a.session_number}/${a.sessions_total}`
+        : a.sessions_total
+          ? `proxima/${a.sessions_total}`
+          : 'proxima';
+      return `Reagendamentos nao cascateiam: a sessao ${label} do pacote esta em ${a.appointment_date} (${Math.round(diffDays)} dia(s) de diferenca).`;
     }
   }
   return null;
