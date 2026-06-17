@@ -333,6 +333,7 @@ function formatConflictList(indexes: number[]): string {
 }
 
 function close() {
+  if (loading.value) return;
   if (summaryDismissTimer) {
     clearTimeout(summaryDismissTimer);
     summaryDismissTimer = null;
@@ -529,7 +530,12 @@ const seriesCascadeNote = computed<string | null>(() => {
         <h3 class="text-xl font-semibold text-text dark:text-white">
           {{ appointment ? 'Editar Agendamento' : 'Novo Agendamento' }}
         </h3>
-        <button @click="close" class="p-2 text-muted hover:text-text">
+        <button
+          type="button"
+          @click="close"
+          :disabled="loading"
+          class="p-2 text-muted hover:text-text disabled:opacity-50 disabled:cursor-not-allowed"
+        >
           <PhX class="w-5 h-5" />
         </button>
       </div>
@@ -761,7 +767,7 @@ const seriesCascadeNote = computed<string | null>(() => {
         </div>
 
         <div class="flex justify-end gap-3 pt-4">
-          <button type="button" @click="close" class="px-4 py-2 text-muted hover:text-text transition-colors">
+          <button type="button" @click="close" :disabled="loading" class="px-4 py-2 text-muted hover:text-text transition-colors disabled:opacity-50 disabled:cursor-not-allowed">
             Cancelar
           </button>
           <button type="submit" :disabled="loading" class="px-4 py-2 bg-teal-600 text-white rounded-xl hover:bg-teal-700 transition-colors">
