@@ -32,7 +32,7 @@ const windowWidth = ref(typeof window !== 'undefined' ? window.innerWidth : COMP
 
 const usePackageSession = ref(false);
 const availablePackages = ref<any[]>([]);
-const selectedPackageId = ref<any>('');
+const selectedPackageId = ref<number | ''>('');
 const packageSeriesSessions = ref<any[]>([]);
 const seriesConflicts = ref<Array<{ session_index: number; appointment_id?: number; has_conflict: boolean; reason?: string | null }>>([]);
 

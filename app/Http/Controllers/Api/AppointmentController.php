@@ -157,8 +157,6 @@ class AppointmentController extends Controller
         $startsAt = $validated['starts_at'];
         $sessionCount = (int) $purchase->sessions_total;
 
-        $sessions = new Collection;
-
         try {
             [$sessions, $conflicts] = DB::transaction(function () use ($validated, $service, $purchase, $session1Date, $startsAt, $sessionCount) {
                 $created = new Collection;
