@@ -629,4 +629,80 @@ class AppointmentApiTest extends TestCase
         $this->assertSame(1, $sessionAppointmentGroupQueries,
             'Expected exactly 1 appointments whereIn group query, got '.$sessionAppointmentGroupQueries);
     }
+
+    public function test_index_filters_by_package_purchase_id(): void
+    {
+        $template = ServicePackageTemplate::factory()->create();
+        $package = ServicePackagePurchase::factory()->create([
+            'customer_id' => $this->customer->id,
+            'package_template_id' => $template->id,
+            'sessions_total' => 4,
+        ]);
+        $otherPackage = ServicePackagePurchase::factory()->create([
+            'customer_id' => $this->customer->id,
+            'package_template_id' => $template->id,
+            'sessions_total' => 4,
+        ]);
+
+        Appointment::factory()->count(3)->create([
+            'customer_id' => $this->customer->id,
+            'professional_id' => $this->professional->id,
+            'service_id' => $this->service->id,
+            'package_purchase_id' => $package->id,
+        ]);
+
+        Appointment::factory()->count(2)->create([
+            'customer_id' => $this->customer->id,
+            'professional_id' => $this->professional->id,
+            'service_id' => $this->service->id,
+            'package_purchase_id' => $otherPackage->id,
+        ]);
+
+        Appointment::factory()->create([
+            'customer_id' => $this->customer->id,
+            'professional_id' => $this->professional->id,
+            'service_id' => $this->service->id,
+            'package_purchase_id' => null,
+        ]);
+
+        $response = $this->actingAs($this->user)
+            ->getJson("/api/appointments?package_purchase_id={$package->id}");
+
+        $response->assertOk();
+        $data = $response->json('data');
+        $this->assertCount(3, $data);
+
+        foreach ($data as $row) {
+            $this->assertEquals($package->id, $row['package_purchase_id']);
+        }
+    }
+
+    public function test_index_filters_by_package_purchase_id_ignores_other_purchase_sessions(): void
+    {
+        $template = ServicePackageTemplate::factory()->create();
+        $package = ServicePackagePurchase::factory()->create([
+            'customer_id' => $this->customer->id,
+            'package_template_id' => $template->id,
+            'sessions_total' => 4,
+        ]);
+        $otherPackage = ServicePackagePurchase::factory()->create([
+            'customer_id' => $this->customer->id,
+            'package_template_id' => $template->id,
+            'sessions_total' => 4,
+        ]);
+
+        Appointment::factory()->create([
+            'customer_id' => $this->customer->id,
+            'professional_id' => $this->professional->id,
+            'service_id' => $this->service->id,
+            'package_purchase_id' => $otherPackage->id,
+            'appointment_date' => '2099-12-31',
+        ]);
+
+        $response = $this->actingAs($this->user)
+            ->getJson("/api/appointments?package_purchase_id={$package->id}&date_from=2099-01-01&date_to=2099-12-31");
+
+        $response->assertOk();
+        $this->assertCount(0, $response->json('data'));
+    }
 }

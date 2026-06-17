@@ -160,12 +160,10 @@ async function fetchPackageSeriesSessions(packagePurchaseId: any) {
     return;
   }
   try {
-    const start = localDateStr(new Date(Date.now() - 60 * 24 * 60 * 60 * 1000));
-    const end = localDateStr(new Date(Date.now() + 365 * 24 * 60 * 60 * 1000));
-    const data = await api.get(`/appointments?date_from=${start}&date_to=${end}`);
+    const data = await api.get(`/appointments?package_purchase_id=${packagePurchaseId}`);
     const all: any[] = data.data || [];
     packageSeriesSessions.value = all
-      .filter((a) => String(a.package_purchase_id) === String(packagePurchaseId))
+      .slice()
       .sort((a, b) => String(a.appointment_date).localeCompare(String(b.appointment_date)));
   } catch (e) {
     console.error('Erro ao carregar sessoes do pacote:', e);

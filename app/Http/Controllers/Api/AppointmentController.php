@@ -14,6 +14,7 @@ use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 class AppointmentController extends Controller
 {
@@ -38,6 +39,10 @@ class AppointmentController extends Controller
 
         if ($request->status) {
             $query->where('status', $request->status);
+        }
+
+        if ($request->package_purchase_id) {
+            $query->where('package_purchase_id', $request->package_purchase_id);
         }
 
         $appointments = $query->orderBy('starts_at')->paginate(50);
@@ -154,42 +159,48 @@ class AppointmentController extends Controller
 
         $sessions = new Collection;
 
-        [$sessions, $conflicts] = DB::transaction(function () use ($validated, $service, $purchase, $session1Date, $startsAt, $sessionCount) {
-            $created = new Collection;
+        try {
+            [$sessions, $conflicts] = DB::transaction(function () use ($validated, $service, $purchase, $session1Date, $startsAt, $sessionCount) {
+                $created = new Collection;
 
-            for ($i = 1; $i <= $sessionCount; $i++) {
-                $sessionDate = $session1Date->copy()->addDays(7 * ($i - 1))->toDateString();
+                for ($i = 1; $i <= $sessionCount; $i++) {
+                    $sessionDate = $session1Date->copy()->addDays(7 * ($i - 1))->toDateString();
 
-                $session = new Appointment([
-                    'customer_id' => $validated['customer_id'],
-                    'professional_id' => $validated['professional_id'],
-                    'service_id' => $validated['service_id'],
-                    'appointment_date' => $sessionDate,
-                    'starts_at' => $startsAt,
-                    'package_purchase_id' => $purchase->id,
-                    'package_session_used' => true,
-                ]);
+                    $session = new Appointment([
+                        'customer_id' => $validated['customer_id'],
+                        'professional_id' => $validated['professional_id'],
+                        'service_id' => $validated['service_id'],
+                        'appointment_date' => $sessionDate,
+                        'starts_at' => $startsAt,
+                        'package_purchase_id' => $purchase->id,
+                        'package_session_used' => true,
+                    ]);
 
-                $this->snapshotServicePrice($session, $service);
+                    $this->snapshotServicePrice($session, $service);
 
-                $created->push($session);
-            }
+                    $created->push($session);
+                }
 
-            PackageService::useSession($purchase, $created->first()->id);
+                PackageService::useSession($purchase, $created->first()->id);
 
-            $conflicts = $created->values()->map(function (Appointment $session, int $index) {
-                $hasConflict = $this->sessionHasConflict($session);
+                $conflicts = $created->values()->map(function (Appointment $session, int $index) {
+                    $hasConflict = $this->sessionHasConflict($session);
 
-                return [
-                    'session_index' => $index + 1,
-                    'appointment_id' => $session->id,
-                    'has_conflict' => $hasConflict,
-                    'reason' => $hasConflict ? 'professional_slot_occupied' : null,
-                ];
-            })->all();
+                    return [
+                        'session_index' => $index + 1,
+                        'appointment_id' => $session->id,
+                        'has_conflict' => $hasConflict,
+                        'reason' => $hasConflict ? 'professional_slot_occupied' : null,
+                    ];
+                })->all();
 
-            return [$created, $conflicts];
-        });
+                return [$created, $conflicts];
+            });
+        } catch (\RuntimeException $e) {
+            throw ValidationException::withMessages([
+                'package_purchase_id' => $e->getMessage(),
+            ]);
+        }
 
         $sessions->loadSessionNumbers();
         $sessions->loadHasConflict();
