@@ -206,8 +206,10 @@ class AppointmentController extends Controller
 
                 PackageService::useSession($purchase, $created->first()->id);
 
+                $created->loadHasConflict();
+
                 $conflicts = $created->values()->map(function (Appointment $session, int $index) {
-                    $hasConflict = $session->computeHasConflict();
+                    $hasConflict = (bool) $session->getAttribute('has_conflict');
 
                     return [
                         'session_index' => $index + 1,

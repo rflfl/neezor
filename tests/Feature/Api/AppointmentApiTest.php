@@ -723,4 +723,22 @@ class AppointmentApiTest extends TestCase
         $response->assertStatus(422)
             ->assertJsonValidationErrors(['date']);
     }
+
+    public function test_index_rejects_date_from_without_date_to(): void
+    {
+        $response = $this->actingAs($this->user)
+            ->getJson('/api/appointments?date_from=2026-06-15');
+
+        $response->assertStatus(422)
+            ->assertJsonValidationErrors(['date_from']);
+    }
+
+    public function test_index_rejects_date_to_without_date_from(): void
+    {
+        $response = $this->actingAs($this->user)
+            ->getJson('/api/appointments?date_to=2026-06-30');
+
+        $response->assertStatus(422)
+            ->assertJsonValidationErrors(['date_from']);
+    }
 }
