@@ -17,6 +17,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Log;
 use PHPUnit\Framework\Attributes\Test;
 use RuntimeException;
 use Tests\TestCase;
@@ -656,5 +657,140 @@ class AppointmentSeriesTest extends TestCase
 
         $purchase->refresh();
         $this->assertEquals(1, $purchase->sessions_remaining, 'sessions_remaining must roll back to its pre-request value when the series transaction aborts');
+    }
+
+    #[Test]
+    public function test_store_series_emits_info_log_event_on_success()
+    {
+        Log::spy();
+
+        $template = ServicePackageTemplate::factory()->create();
+        $purchase = ServicePackagePurchase::factory()->create([
+            'customer_id' => $this->customer->id,
+            'package_template_id' => $template->id,
+            'sessions_total' => 4,
+            'sessions_remaining' => 4,
+        ]);
+
+        $session1Date = now()->addDay()->format('Y-m-d');
+
+        $response = $this->actingAs($this->user)
+            ->postJson('/api/appointments', [
+                'customer_id' => $this->customer->id,
+                'professional_id' => $this->professional->id,
+                'service_id' => $this->service->id,
+                'appointment_date' => $session1Date,
+                'starts_at' => '10:00',
+                'package_purchase_id' => $purchase->id,
+                'auto_schedule' => true,
+            ]);
+
+        $response->assertCreated();
+
+        Log::shouldHaveReceived('info')->once()->withArgs(function (string $message, array $context) use ($purchase) {
+            return $message === 'appointment.series_created'
+                && $context['appointment_count'] === 4
+                && $context['conflicts_count'] === 0
+                && $context['package_purchase_id'] === $purchase->id
+                && $context['organization_id'] === $this->organization->id;
+        });
+    }
+
+    #[Test]
+    public function test_store_series_emits_info_log_with_conflicts_count_when_conflicts_present()
+    {
+        Log::spy();
+
+        $template = ServicePackageTemplate::factory()->create();
+        $purchase = ServicePackagePurchase::factory()->create([
+            'customer_id' => $this->customer->id,
+            'package_template_id' => $template->id,
+            'sessions_total' => 3,
+            'sessions_remaining' => 3,
+        ]);
+
+        $session1Date = now()->addDay()->format('Y-m-d');
+        $session2Date = Carbon::parse($session1Date)->addDays(7)->toDateString();
+
+        Appointment::factory()->create([
+            'customer_id' => $this->customer->id,
+            'professional_id' => $this->professional->id,
+            'service_id' => $this->service->id,
+            'appointment_date' => $session2Date,
+            'starts_at' => '10:00',
+            'status' => 'scheduled',
+        ]);
+
+        $response = $this->actingAs($this->user)
+            ->postJson('/api/appointments', [
+                'customer_id' => $this->customer->id,
+                'professional_id' => $this->professional->id,
+                'service_id' => $this->service->id,
+                'appointment_date' => $session1Date,
+                'starts_at' => '10:00',
+                'package_purchase_id' => $purchase->id,
+                'auto_schedule' => true,
+            ]);
+
+        $response->assertCreated();
+
+        Log::shouldHaveReceived('info')->once()->withArgs(function (string $message, array $context) use ($purchase) {
+            return $message === 'appointment.series_created'
+                && $context['appointment_count'] === 3
+                && $context['conflicts_count'] === 1
+                && $context['package_purchase_id'] === $purchase->id
+                && $context['organization_id'] === $this->organization->id;
+        });
+    }
+
+    #[Test]
+    public function test_store_series_emits_warning_log_event_on_use_session_race()
+    {
+        Log::spy();
+
+        $template = ServicePackageTemplate::factory()->create();
+        $purchase = ServicePackagePurchase::factory()->create([
+            'customer_id' => $this->customer->id,
+            'package_template_id' => $template->id,
+            'sessions_total' => 4,
+            'sessions_remaining' => 1,
+        ]);
+
+        $createdCount = 0;
+        Appointment::created(function (Appointment $appointment) use (&$createdCount, $purchase) {
+            if ((int) $appointment->package_purchase_id !== (int) $purchase->id) {
+                return;
+            }
+            $createdCount++;
+            if ($createdCount === 4) {
+                DB::table('service_package_purchases')
+                    ->where('id', $purchase->id)
+                    ->update(['sessions_remaining' => 0]);
+            }
+        });
+
+        $response = $this->actingAs($this->user)
+            ->postJson('/api/appointments', [
+                'customer_id' => $this->customer->id,
+                'professional_id' => $this->professional->id,
+                'service_id' => $this->service->id,
+                'appointment_date' => now()->addDay()->format('Y-m-d'),
+                'starts_at' => '10:00',
+                'package_purchase_id' => $purchase->id,
+                'auto_schedule' => true,
+            ]);
+
+        $response->assertStatus(422)
+            ->assertJsonValidationErrors(['package_purchase_id']);
+
+        Log::shouldHaveReceived('warning')->once()->withArgs(function (string $message, array $context) use ($purchase) {
+            return $message === 'appointment.series_creation_blocked'
+                && $context['package_purchase_id'] === $purchase->id
+                && $context['organization_id'] === $this->organization->id
+                && is_string($context['reason'])
+                && $context['reason'] !== '';
+        });
+
+        Log::shouldNotHaveReceived('info');
     }
 }

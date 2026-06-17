@@ -10,10 +10,12 @@ use App\Models\Appointment;
 use App\Models\Service;
 use App\Models\ServicePackagePurchase;
 use App\Services\PackageService;
+use App\Services\TenantManager;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\ValidationException;
 
 class AppointmentController extends Controller
@@ -195,10 +197,25 @@ class AppointmentController extends Controller
                 return [$created, $conflicts];
             });
         } catch (\RuntimeException $e) {
+            Log::warning('appointment.series_creation_blocked', [
+                'organization_id' => TenantManager::getTenantId(),
+                'package_purchase_id' => $validated['package_purchase_id'],
+                'reason' => $e->getMessage(),
+            ]);
+
             throw ValidationException::withMessages([
                 'package_purchase_id' => $e->getMessage(),
             ]);
         }
+
+        $conflictsCount = count(array_filter($conflicts, fn ($c) => $c['has_conflict']));
+
+        Log::info('appointment.series_created', [
+            'organization_id' => TenantManager::getTenantId(),
+            'package_purchase_id' => $purchase->id,
+            'appointment_count' => $sessions->count(),
+            'conflicts_count' => $conflictsCount,
+        ]);
 
         $sessions->loadSessionNumbers();
 
