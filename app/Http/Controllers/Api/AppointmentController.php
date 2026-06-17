@@ -182,7 +182,7 @@ class AppointmentController extends Controller
                 PackageService::useSession($purchase, $created->first()->id);
 
                 $conflicts = $created->values()->map(function (Appointment $session, int $index) {
-                    $hasConflict = $this->sessionHasConflict($session);
+                    $hasConflict = $session->computeHasConflict();
 
                     return [
                         'session_index' => $index + 1,
@@ -213,23 +213,6 @@ class AppointmentController extends Controller
             'data' => $sessions->values(),
             'conflicts' => $conflicts,
         ], 201);
-    }
-
-    private function sessionHasConflict(Appointment $session): bool
-    {
-        $dateStr = $session->appointment_date instanceof \DateTimeInterface
-            ? $session->appointment_date->format('Y-m-d')
-            : (string) $session->appointment_date;
-        $startsAtStr = $session->starts_at instanceof \DateTimeInterface
-            ? $session->starts_at->format('H:i')
-            : (string) $session->starts_at;
-
-        return Appointment::where('professional_id', $session->professional_id)
-            ->whereDate('appointment_date', $dateStr)
-            ->where('starts_at', $startsAtStr)
-            ->where('id', '!=', $session->id)
-            ->whereNotIn('status', ['cancelled', 'no_show'])
-            ->exists();
     }
 
     private function snapshotServicePrice(Appointment $appointment, Service $service): void

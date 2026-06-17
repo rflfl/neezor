@@ -125,19 +125,26 @@ class Appointment extends Model
 
     public function computeHasConflict(): bool
     {
-        $dateStr = $this->appointment_date instanceof \DateTimeInterface
-            ? $this->appointment_date->format('Y-m-d')
-            : (string) $this->appointment_date;
-        $startsAtStr = $this->starts_at instanceof \DateTimeInterface
-            ? $this->starts_at->format('H:i')
-            : (string) $this->starts_at;
-
         return static::query()
             ->where('professional_id', $this->professional_id)
-            ->whereDate('appointment_date', $dateStr)
-            ->where('starts_at', $startsAtStr)
+            ->whereDate('appointment_date', $this->normalizeAppointmentDateStr())
+            ->where('starts_at', $this->normalizeStartsAtStr())
             ->where('id', '!=', $this->id)
             ->whereNotIn('status', ['cancelled', 'no_show'])
             ->exists();
+    }
+
+    private function normalizeAppointmentDateStr(): string
+    {
+        return $this->appointment_date instanceof \DateTimeInterface
+            ? $this->appointment_date->format('Y-m-d')
+            : (string) $this->appointment_date;
+    }
+
+    private function normalizeStartsAtStr(): string
+    {
+        return $this->starts_at instanceof \DateTimeInterface
+            ? $this->starts_at->format('H:i')
+            : (string) $this->starts_at;
     }
 }
