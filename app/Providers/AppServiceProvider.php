@@ -115,18 +115,16 @@ class AppServiceProvider extends ServiceProvider
         });
 
         Collection::macro('loadHasConflict', function (): Collection {
-            foreach ($this as $appointment) {
-                if (! $appointment->package_purchase_id) {
-                    $appointment->setAttribute('has_conflict', false);
-                }
-            }
-
             $packageAppointments = $this->filter(
                 fn (Appointment $a) => $a->package_purchase_id !== null
                     && ! in_array($a->status, ['cancelled', 'no_show'], true),
             );
 
             if ($packageAppointments->isEmpty()) {
+                foreach ($this as $appointment) {
+                    $appointment->setAttribute('has_conflict', false);
+                }
+
                 return $this;
             }
 
@@ -151,6 +149,8 @@ class AppServiceProvider extends ServiceProvider
 
             foreach ($this as $appointment) {
                 if (! $appointment->package_purchase_id) {
+                    $appointment->setAttribute('has_conflict', false);
+
                     continue;
                 }
                 $hasConflict = isset($conflictSet[$appointment->id]);
