@@ -130,6 +130,7 @@ class Appointment extends Model
             ->whereDate('appointment_date', $this->normalizeAppointmentDateStr())
             ->where('starts_at', $this->normalizeStartsAtStr())
             ->where('id', '!=', $this->id)
+            ->whereNull('deleted_at')
             ->whereNotIn('status', ['cancelled', 'no_show'])
             ->exists();
     }

@@ -167,6 +167,30 @@ class AppointmentHasConflictTest extends TestCase
     }
 
     #[Test]
+    public function test_compute_has_conflict_ignores_soft_deleted_appointments(): void
+    {
+        $package = $this->makePackage();
+
+        $softDeleted = $this->makeAppointment([
+            'appointment_date' => '2026-06-08',
+            'starts_at' => '10:00',
+            'status' => 'scheduled',
+        ]);
+        $softDeleted->delete();
+
+        $packageAppointment = $this->makeAppointment([
+            'package_purchase_id' => $package->id,
+            'appointment_date' => '2026-06-08',
+            'starts_at' => '10:00',
+        ]);
+
+        $this->assertFalse(
+            $packageAppointment->computeHasConflict(),
+            'A soft-deleted appointment must not count as a conflict.',
+        );
+    }
+
+    #[Test]
     public function test_to_array_includes_has_conflict_key(): void
     {
         $appointment = $this->makeAppointment(['package_purchase_id' => null]);
@@ -205,7 +229,7 @@ class AppointmentHasConflictTest extends TestCase
         DB::enableQueryLog();
         DB::flushQueryLog();
 
-        $result = (new Collection())->loadHasConflict();
+        $result = (new Collection)->loadHasConflict();
 
         $queries = DB::getQueryLog();
         $this->assertCount(0, $queries);
