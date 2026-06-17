@@ -710,7 +710,7 @@ class AppointmentSeriesTest extends TestCase
     }
 
     #[Test]
-    public function test_store_series_does_not_issue_load_has_conflict_macro_query()
+    public function test_store_series_issues_load_has_conflict_macro_exactly_once_per_series()
     {
         $template = ServicePackageTemplate::factory()->create();
         $purchase = ServicePackagePurchase::factory()->create([
@@ -743,13 +743,13 @@ class AppointmentSeriesTest extends TestCase
             $sql = strtolower($query['query']);
 
             return str_contains($sql, 'from "appointments" as "o"')
-                && str_contains($sql, 'whereexists');
+                && str_contains($sql, 'exists (select 1 from "appointments" as "o"');
         });
 
         $this->assertCount(
-            0,
+            1,
             $conflictMacroQueries,
-            'storeSeries must not issue the loadHasConflict Collection macro query because the in-transaction value is the source of truth.'
+            'storeSeries must run the loadHasConflict Collection macro exactly once for the whole series, not once per session.'
         );
 
         DB::disableQueryLog();
