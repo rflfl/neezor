@@ -756,6 +756,51 @@ class AppointmentSeriesTest extends TestCase
     }
 
     #[Test]
+    public function test_store_series_eager_loads_relations_on_the_collection_not_per_session()
+    {
+        $template = ServicePackageTemplate::factory()->create();
+        $purchase = ServicePackagePurchase::factory()->create([
+            'customer_id' => $this->customer->id,
+            'package_template_id' => $template->id,
+            'sessions_total' => 6,
+            'sessions_remaining' => 6,
+        ]);
+
+        $session1Date = now()->addDay()->format('Y-m-d');
+
+        DB::enableQueryLog();
+        DB::flushQueryLog();
+
+        $response = $this->actingAs($this->user)
+            ->postJson('/api/appointments', [
+                'customer_id' => $this->customer->id,
+                'professional_id' => $this->professional->id,
+                'service_id' => $this->service->id,
+                'appointment_date' => $session1Date,
+                'starts_at' => '10:00',
+                'package_purchase_id' => $purchase->id,
+                'auto_schedule' => true,
+            ]);
+
+        $response->assertCreated();
+
+        $queries = DB::getQueryLog();
+
+        $isEagerLoad = fn (string $sql): bool => str_contains($sql, '"id" in (')
+            && ! str_contains($sql, 'limit 1');
+
+        $eagerLoadCustomers = array_filter($queries, fn (array $q) => $isEagerLoad(strtolower($q['query'])) && str_contains(strtolower($q['query']), 'from "customers"'));
+        $eagerLoadProfessionals = array_filter($queries, fn (array $q) => $isEagerLoad(strtolower($q['query'])) && str_contains(strtolower($q['query']), 'from "professionals"'));
+        $eagerLoadServices = array_filter($queries, fn (array $q) => $isEagerLoad(strtolower($q['query'])) && str_contains(strtolower($q['query']), 'from "services"'));
+
+        $this->assertCount(1, $eagerLoadCustomers, 'Eager-loading customers must use a single query for the whole series, not one per session');
+        $this->assertCount(1, $eagerLoadProfessionals, 'Eager-loading professionals must use a single query for the whole series, not one per session');
+        $this->assertCount(1, $eagerLoadServices, 'Eager-loading services must use a single query for the whole series, not one per session');
+
+        DB::disableQueryLog();
+    }
+
+    #[Test]
     public function test_returns_422_when_use_session_race_depletes_sessions_remaining_to_zero()
     {
         $template = ServicePackageTemplate::factory()->create();

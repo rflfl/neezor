@@ -230,11 +230,11 @@ class AppointmentController extends Controller
         ]);
 
         $sessions->loadSessionNumbers();
+        $sessions->load(['customer', 'professional', 'service']);
 
         foreach ($sessions as $index => $session) {
             $conflict = $conflicts[$index] ?? null;
             $session->setAttribute('has_conflict', (bool) ($conflict['has_conflict'] ?? false));
-            $session->load(['customer', 'professional', 'service']);
             event(new AppointmentCreated($session));
         }
 
