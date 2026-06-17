@@ -429,9 +429,9 @@ const seriesRescheduleWarning = computed<string | null>(() => {
       const label = a.session_number && a.sessions_total
         ? `${a.session_number}/${a.sessions_total}`
         : a.sessions_total
-          ? `proxima/${a.sessions_total}`
-          : 'proxima';
-      return `Reagendamentos nao cascateiam: a sessao ${label} do pacote esta em ${a.appointment_date} (${Math.round(diffDays)} dia(s) de diferenca).`;
+          ? `próxima/${a.sessions_total}`
+          : 'próxima';
+      return `Reagendamentos não cascateiam: a sessão ${label} do pacote está em ${a.appointment_date} (${Math.round(diffDays)} dia(s) de diferença).`;
     }
   }
   return null;
@@ -439,7 +439,7 @@ const seriesRescheduleWarning = computed<string | null>(() => {
 
 const seriesCascadeNote = computed<string | null>(() => {
   if (!props.appointment?.package_purchase_id) return null;
-  return 'Reagendamentos de uma sessao nao movem as demais. O intervalo de 7 dias pode ser quebrado.';
+  return 'Reagendamentos de uma sessão não movem as demais. O intervalo de 7 dias pode ser quebrado.';
 });
 </script>
 
@@ -482,10 +482,10 @@ const seriesCascadeNote = computed<string | null>(() => {
                 @change="usePackageSession ? enablePackageSession() : disablePackageSession()"
                 class="w-4 h-4 rounded border-border/60 text-teal-600 focus:ring-teal-600/30"
               />
-              <span>Usar sessao de pacote</span>
+              <span>Usar sessão de pacote</span>
               <span
                 class="relative inline-flex items-center"
-                :title="'O sistema cria as N sessoes restantes com intervalo de 7 dias. Conflitos sao sinalizados em vermelho; voce podera reagendar.'"
+                :title="'O sistema cria as N sessões restantes com intervalo de 7 dias. Conflitos são sinalizados em vermelho; você poderá reagendar.'"
               >
                 <PhInfo class="w-4 h-4 text-muted cursor-help" />
               </span>
@@ -506,7 +506,7 @@ const seriesCascadeNote = computed<string | null>(() => {
               </select>
             </div>
             <p class="text-xs text-muted" v-if="selectedPackage">
-              Pacote: <span class="font-medium text-text dark:text-white">{{ selectedPackage.template?.name || ('Pacote #' + selectedPackage.id) }}</span> · {{ selectedPackage.sessions_remaining }} de {{ selectedPackage.sessions_total }} sessoes restantes
+              Pacote: <span class="font-medium text-text dark:text-white">{{ selectedPackage.template?.name || ('Pacote #' + selectedPackage.id) }}</span> · {{ selectedPackage.sessions_remaining }} de {{ selectedPackage.sessions_total }} sessões restantes
             </p>
           </div>
         </div>
@@ -525,8 +525,8 @@ const seriesCascadeNote = computed<string | null>(() => {
               <input
                 v-model="serviceSearch"
                 type="search"
-                placeholder="Buscar servico..."
-                aria-label="Buscar servico"
+                placeholder="Buscar serviço..."
+                aria-label="Buscar serviço"
                 class="w-full pl-9 pr-3 py-2 bg-transparent text-sm text-text dark:text-white placeholder:text-muted outline-none"
               />
             </div>
@@ -535,7 +535,7 @@ const seriesCascadeNote = computed<string | null>(() => {
                 v-if="groupedServices.length === 0"
                 class="px-3 py-2 text-sm text-muted"
               >
-                Nenhum servico encontrado.
+                Nenhum serviço encontrado.
               </p>
               <details
                 v-for="group in groupedServices"
@@ -591,7 +591,7 @@ const seriesCascadeNote = computed<string | null>(() => {
         <div v-if="usePackageSession" class="space-y-2" data-testid="autoschedule-preview">
           <div class="flex items-center justify-between">
             <h4 class="text-sm font-medium text-text dark:text-white">Preview do auto-agendamento</h4>
-            <span class="text-xs text-muted">{{ previewSessions.length }} sessoes a cada 7 dias</span>
+            <span class="text-xs text-muted">{{ previewSessions.length }} sessões a cada 7 dias</span>
           </div>
           <ol class="space-y-1 max-h-40 overflow-y-auto p-1 rounded-xl border border-border/50 bg-secondary/20 dark:bg-zinc-800/50">
             <li
@@ -621,7 +621,7 @@ const seriesCascadeNote = computed<string | null>(() => {
               </span>
             </li>
             <li v-if="previewSessions.length === 0" class="p-2 text-xs text-muted">
-              Selecione um pacote e uma data para visualizar as sessoes.
+              Selecione um pacote e uma data para visualizar as sessões.
             </li>
           </ol>
         </div>
