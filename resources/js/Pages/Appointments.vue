@@ -300,13 +300,13 @@ function declinePackageUse() {
         <!-- Calendar -->
         <div class="lg:col-span-1 bg-white dark:bg-zinc-900 rounded-2xl p-6 border border-border/50">
           <div class="flex items-center justify-between mb-4">
-            <button @click="changeMonth(-1)" class="p-1 text-muted hover:text-teal-600 transition-colors">
+            <button @click="changeMonth(-1)" class="p-1 text-muted hover:text-teal-600 transition-colors" aria-label="Mês anterior" title="Mês anterior">
               <PhCaretLeft class="w-5 h-5" />
             </button>
             <h3 class="font-semibold text-text dark:text-white">
               {{ monthNames[currentMonth.getMonth()] }} {{ currentMonth.getFullYear() }}
             </h3>
-            <button @click="changeMonth(1)" class="p-1 text-muted hover:text-teal-600 transition-colors">
+            <button @click="changeMonth(1)" class="p-1 text-muted hover:text-teal-600 transition-colors" aria-label="Próximo mês" title="Próximo mês">
               <PhCaretRight class="w-5 h-5" />
             </button>
           </div>
@@ -357,14 +357,14 @@ function declinePackageUse() {
         <!-- Day Appointments -->
         <div class="lg:col-span-2 grid grid-cols-1 xl:grid-cols-2 gap-3">
           <div class="bg-white dark:bg-zinc-900 rounded-2xl p-4 border border-border/50 flex items-center justify-between xl:col-span-2">
-            <button @click="changeDate(-1)" class="p-2 text-muted hover:text-teal-600 transition-colors">
+            <button @click="changeDate(-1)" class="p-2 text-muted hover:text-teal-600 transition-colors" aria-label="Dia anterior" title="Dia anterior">
               <PhCaretLeft class="w-5 h-5" />
             </button>
             <div class="text-center">
               <h3 class="text-lg font-semibold text-text dark:text-white">{{ formatDate(selectedDate) }}</h3>
               <p v-if="appointments.length > 0" class="text-xs text-muted">{{ appointments.length }} agendamento(s)</p>
             </div>
-            <button @click="changeDate(1)" class="p-2 text-muted hover:text-teal-600 transition-colors">
+            <button @click="changeDate(1)" class="p-2 text-muted hover:text-teal-600 transition-colors" aria-label="Próximo dia" title="Próximo dia">
               <PhCaretRight class="w-5 h-5" />
             </button>
           </div>
