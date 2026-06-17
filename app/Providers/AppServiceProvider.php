@@ -135,6 +135,7 @@ class AppServiceProvider extends ServiceProvider
                 ->whereExists(function ($query) {
                     $query->select(DB::raw(1))
                         ->from('appointments as o')
+                        ->whereColumn('o.organization_id', 'appointments.organization_id')
                         ->whereColumn('o.professional_id', 'appointments.professional_id')
                         ->whereColumn('o.appointment_date', 'appointments.appointment_date')
                         ->whereColumn('o.starts_at', 'appointments.starts_at')
