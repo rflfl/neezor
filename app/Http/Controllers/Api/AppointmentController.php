@@ -201,7 +201,6 @@ class AppointmentController extends Controller
         }
 
         $sessions->loadSessionNumbers();
-        $sessions->loadHasConflict();
 
         foreach ($sessions as $index => $session) {
             $conflict = $conflicts[$index] ?? null;

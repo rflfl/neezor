@@ -566,6 +566,52 @@ class AppointmentSeriesTest extends TestCase
     }
 
     #[Test]
+    public function test_store_series_does_not_issue_load_has_conflict_macro_query()
+    {
+        $template = ServicePackageTemplate::factory()->create();
+        $purchase = ServicePackagePurchase::factory()->create([
+            'customer_id' => $this->customer->id,
+            'package_template_id' => $template->id,
+            'sessions_total' => 4,
+            'sessions_remaining' => 4,
+        ]);
+
+        $session1Date = now()->addDay()->format('Y-m-d');
+
+        DB::enableQueryLog();
+        DB::flushQueryLog();
+
+        $response = $this->actingAs($this->user)
+            ->postJson('/api/appointments', [
+                'customer_id' => $this->customer->id,
+                'professional_id' => $this->professional->id,
+                'service_id' => $this->service->id,
+                'appointment_date' => $session1Date,
+                'starts_at' => '10:00',
+                'package_purchase_id' => $purchase->id,
+                'auto_schedule' => true,
+            ]);
+
+        $response->assertCreated();
+
+        $queries = DB::getQueryLog();
+        $conflictMacroQueries = array_filter($queries, function (array $query) {
+            $sql = strtolower($query['query']);
+
+            return str_contains($sql, 'from "appointments" as "o"')
+                && str_contains($sql, 'whereexists');
+        });
+
+        $this->assertCount(
+            0,
+            $conflictMacroQueries,
+            'storeSeries must not issue the loadHasConflict Collection macro query because the in-transaction value is the source of truth.'
+        );
+
+        DB::disableQueryLog();
+    }
+
+    #[Test]
     public function test_returns_422_when_use_session_race_depletes_sessions_remaining_to_zero()
     {
         $template = ServicePackageTemplate::factory()->create();
