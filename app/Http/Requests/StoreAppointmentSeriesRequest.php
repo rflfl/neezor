@@ -16,13 +16,15 @@ class StoreAppointmentSeriesRequest extends FormRequest
 
     public function rules(): array
     {
+        $tenantId = TenantManager::getTenantId();
+
         return [
-            'customer_id' => ['required', 'integer', 'exists:customers,id'],
-            'professional_id' => ['required', 'integer', 'exists:professionals,id'],
-            'service_id' => ['required', 'integer', 'exists:services,id'],
+            'customer_id' => ['required', 'integer', 'exists:customers,id,organization_id,'.$tenantId],
+            'professional_id' => ['required', 'integer', 'exists:professionals,id,organization_id,'.$tenantId],
+            'service_id' => ['required', 'integer', 'exists:services,id,organization_id,'.$tenantId],
             'appointment_date' => ['required', 'date'],
             'starts_at' => ['required', 'date_format:H:i'],
-            'package_purchase_id' => ['required', 'integer', 'exists:service_package_purchases,id'],
+            'package_purchase_id' => ['required', 'integer', 'exists:service_package_purchases,id,organization_id,'.$tenantId],
             'auto_schedule' => ['required', 'boolean', 'accepted'],
         ];
     }

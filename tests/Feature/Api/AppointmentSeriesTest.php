@@ -538,6 +538,149 @@ class AppointmentSeriesTest extends TestCase
     }
 
     #[Test]
+    public function test_returns_422_when_service_id_belongs_to_another_org()
+    {
+        $otherOrganization = Organization::factory()->create();
+        TenantManager::setCurrentTenant($otherOrganization);
+
+        $otherService = Service::factory()->create([
+            'price' => 200,
+            'professional_percentage' => 50,
+            'salon_percentage' => 50,
+            'duration_minutes' => 60,
+        ]);
+
+        $template = ServicePackageTemplate::factory()->create();
+        $purchase = ServicePackagePurchase::factory()->create([
+            'customer_id' => $this->customer->id,
+            'package_template_id' => $template->id,
+            'sessions_total' => 4,
+            'sessions_remaining' => 4,
+        ]);
+
+        TenantManager::setCurrentTenant($this->organization);
+
+        $response = $this->actingAs($this->user)
+            ->postJson('/api/appointments', [
+                'customer_id' => $this->customer->id,
+                'professional_id' => $this->professional->id,
+                'service_id' => $otherService->id,
+                'appointment_date' => now()->addDay()->format('Y-m-d'),
+                'starts_at' => '10:00',
+                'package_purchase_id' => $purchase->id,
+                'auto_schedule' => true,
+            ]);
+
+        $response->assertStatus(422)
+            ->assertJsonValidationErrors(['service_id']);
+
+        $this->assertDatabaseCount('appointments', 0);
+    }
+
+    #[Test]
+    public function test_returns_422_when_professional_id_belongs_to_another_org()
+    {
+        $otherOrganization = Organization::factory()->create();
+        TenantManager::setCurrentTenant($otherOrganization);
+
+        $otherProfessional = Professional::factory()->create();
+
+        $template = ServicePackageTemplate::factory()->create();
+        $purchase = ServicePackagePurchase::factory()->create([
+            'customer_id' => $this->customer->id,
+            'package_template_id' => $template->id,
+            'sessions_total' => 4,
+            'sessions_remaining' => 4,
+        ]);
+
+        TenantManager::setCurrentTenant($this->organization);
+
+        $response = $this->actingAs($this->user)
+            ->postJson('/api/appointments', [
+                'customer_id' => $this->customer->id,
+                'professional_id' => $otherProfessional->id,
+                'service_id' => $this->service->id,
+                'appointment_date' => now()->addDay()->format('Y-m-d'),
+                'starts_at' => '10:00',
+                'package_purchase_id' => $purchase->id,
+                'auto_schedule' => true,
+            ]);
+
+        $response->assertStatus(422)
+            ->assertJsonValidationErrors(['professional_id']);
+
+        $this->assertDatabaseCount('appointments', 0);
+    }
+
+    #[Test]
+    public function test_returns_422_when_customer_id_belongs_to_another_org()
+    {
+        $otherOrganization = Organization::factory()->create();
+        TenantManager::setCurrentTenant($otherOrganization);
+
+        $otherCustomer = Customer::factory()->create();
+
+        $template = ServicePackageTemplate::factory()->create();
+        $purchase = ServicePackagePurchase::factory()->create([
+            'customer_id' => $otherCustomer->id,
+            'package_template_id' => $template->id,
+            'sessions_total' => 4,
+            'sessions_remaining' => 4,
+        ]);
+
+        TenantManager::setCurrentTenant($this->organization);
+
+        $response = $this->actingAs($this->user)
+            ->postJson('/api/appointments', [
+                'customer_id' => $otherCustomer->id,
+                'professional_id' => $this->professional->id,
+                'service_id' => $this->service->id,
+                'appointment_date' => now()->addDay()->format('Y-m-d'),
+                'starts_at' => '10:00',
+                'package_purchase_id' => $purchase->id,
+                'auto_schedule' => true,
+            ]);
+
+        $response->assertStatus(422)
+            ->assertJsonValidationErrors(['customer_id']);
+
+        $this->assertDatabaseCount('appointments', 0);
+    }
+
+    #[Test]
+    public function test_returns_422_when_package_purchase_id_belongs_to_another_org_via_exists_rule()
+    {
+        $otherOrganization = Organization::factory()->create();
+        TenantManager::setCurrentTenant($otherOrganization);
+
+        $otherTemplate = ServicePackageTemplate::factory()->create();
+        $otherPurchase = ServicePackagePurchase::factory()->create([
+            'customer_id' => $this->customer->id,
+            'package_template_id' => $otherTemplate->id,
+            'sessions_total' => 4,
+            'sessions_remaining' => 4,
+        ]);
+
+        TenantManager::setCurrentTenant($this->organization);
+
+        $response = $this->actingAs($this->user)
+            ->postJson('/api/appointments', [
+                'customer_id' => $this->customer->id,
+                'professional_id' => $this->professional->id,
+                'service_id' => $this->service->id,
+                'appointment_date' => now()->addDay()->format('Y-m-d'),
+                'starts_at' => '10:00',
+                'package_purchase_id' => $otherPurchase->id,
+                'auto_schedule' => true,
+            ]);
+
+        $response->assertStatus(422)
+            ->assertJsonValidationErrors(['package_purchase_id']);
+
+        $this->assertDatabaseCount('appointments', 0);
+    }
+
+    #[Test]
     public function test_appointment_created_event_fires_once_per_session()
     {
         Event::fake([AppointmentCreated::class]);
