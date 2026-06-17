@@ -24,6 +24,18 @@ class AppointmentController extends Controller
     {
         $query = Appointment::with(['customer', 'professional', 'service', 'dailyServiceEntry']);
 
+        $hasSingleDay = $request->date || $request->today;
+        $hasRange = $request->date_from || $request->date_to;
+
+        if ($hasSingleDay && $hasRange) {
+            return response()->json([
+                'message' => 'Use either date/today or date_from/date_to, not both.',
+                'errors' => [
+                    'date' => ['Single-day filter and date range are mutually exclusive.'],
+                ],
+            ], 422);
+        }
+
         if ($request->date) {
             $query->whereDate('appointment_date', $request->date);
         } elseif ($request->today) {

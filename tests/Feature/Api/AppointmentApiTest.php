@@ -705,4 +705,22 @@ class AppointmentApiTest extends TestCase
         $response->assertOk();
         $this->assertCount(0, $response->json('data'));
     }
+
+    public function test_index_rejects_contradictory_date_and_date_from_filters(): void
+    {
+        $response = $this->actingAs($this->user)
+            ->getJson('/api/appointments?date=2026-06-15&date_from=2026-06-16');
+
+        $response->assertStatus(422)
+            ->assertJsonValidationErrors(['date']);
+    }
+
+    public function test_index_rejects_contradictory_today_and_date_to_filters(): void
+    {
+        $response = $this->actingAs($this->user)
+            ->getJson('/api/appointments?today=1&date_to=2099-12-31');
+
+        $response->assertStatus(422)
+            ->assertJsonValidationErrors(['date']);
+    }
 }
