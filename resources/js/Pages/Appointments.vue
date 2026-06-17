@@ -7,7 +7,7 @@ import { useCashRegisterStatus, refresh as refreshCashRegister, isInitialized as
 import FinalizeAndChargeModal from '@/Components/Checkout/FinalizeAndChargeModal.vue';
 import AppointmentCard from '@/Components/Agenda/AppointmentCard.vue';
 import NewAppointmentModal from '@/Components/Agenda/NewAppointmentModal.vue';
-import type { Appointment, AppointmentStatus, PackageSuggestion } from '@/types/appointment';
+import type { Appointment, AppointmentStatus, PackageSuggestion, SaveResponse } from '@/types/appointment';
 
 const api = useApi();
 const { state: cashRegisterState } = useCashRegisterStatus();
@@ -166,7 +166,7 @@ function closeModal() {
   editingAppointment.value = null;
 }
 
-function onAppointmentSaved(response: any) {
+function onAppointmentSaved(response: SaveResponse) {
   if (response && response.package_suggestion && response.id) {
     pendingAppointmentId.value = response.id;
     pendingCustomerId.value = response.customer_id;

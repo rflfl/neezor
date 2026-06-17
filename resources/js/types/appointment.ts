@@ -38,3 +38,18 @@ export interface PackageSuggestion {
   template_name: string;
   sessions_remaining: number;
 }
+
+export interface SeriesConflict {
+  session_index: number;
+  appointment_id?: number;
+  has_conflict: boolean;
+  reason?: string | null;
+}
+
+export interface SaveResponse {
+  id?: number;
+  customer_id?: number;
+  data?: unknown;
+  conflicts?: SeriesConflict[];
+  package_suggestion?: PackageSuggestion | null;
+}

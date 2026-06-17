@@ -2,6 +2,7 @@
 import { ref, reactive, computed, watch, nextTick, onBeforeUnmount } from 'vue';
 import { PhX, PhMagnifyingGlass, PhCaretDown, PhInfo, PhWarning, PhCheckCircle } from '@phosphor-icons/vue';
 import { useApi, localDateStr } from '@/composables/useApi';
+import type { SaveResponse, SeriesConflict } from '@/types/appointment';
 
 interface ServiceCategory {
   id: number;
@@ -49,21 +50,6 @@ interface Appointment {
   appointment_date: string;
   session_number?: number | null;
   sessions_total?: number | string | null;
-}
-
-interface SeriesConflict {
-  session_index: number;
-  appointment_id?: number;
-  has_conflict: boolean;
-  reason?: string | null;
-}
-
-interface SaveResponse {
-  id?: number;
-  customer_id?: number;
-  data?: unknown;
-  conflicts?: SeriesConflict[];
-  package_suggestion?: unknown;
 }
 
 const props = defineProps<{
