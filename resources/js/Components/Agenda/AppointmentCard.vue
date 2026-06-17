@@ -30,6 +30,7 @@
  *     [ ] No status action buttons visible in the chip
  *
  *   Full variant (isCompact = false) — verify on a 1024px viewport:
+ *     [ ] Tab to the full card body — focus ring is visible and Enter/Space opens the detail modal
  *     [ ] w-16 time column with HH:MM in teal-600 and HH:MM (ends_at) in muted
  *     [ ] Customer name as h3, service name as muted paragraph
  *     [ ] Professional name with PhUser icon, formatted price with PhCurrencyCircleDollar icon
@@ -246,7 +247,13 @@ function onFinalize(event: Event, apt: Appointment): void {
   <!-- Full variant: tablet/desktop, inline actions -->
   <div
     v-else
-    class="bg-white dark:bg-zinc-900 rounded-2xl p-6 border border-border/50"
+    tabindex="0"
+    role="button"
+    :aria-label="`Abrir detalhes de ${appointment.customer?.name}`"
+    class="bg-white dark:bg-zinc-900 rounded-2xl p-6 border border-border/50 focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600/30 cursor-pointer"
+    @click="onCardClick(appointment)"
+    @keydown.enter.prevent="onCardClick(appointment)"
+    @keydown.space.prevent="onCardClick(appointment)"
   >
     <div class="flex items-start justify-between">
       <div class="flex items-start gap-4">
