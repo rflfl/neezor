@@ -324,6 +324,39 @@ class AppointmentHasConflictTest extends TestCase
     }
 
     #[Test]
+    public function test_load_has_conflict_does_not_leak_across_organizations_for_package_appointment(): void
+    {
+        $package = $this->makePackage();
+
+        $packageAppointment = $this->makeAppointment([
+            'package_purchase_id' => $package->id,
+            'appointment_date' => '2026-06-01',
+            'starts_at' => '10:00',
+            'status' => 'scheduled',
+        ]);
+
+        $otherOrganization = Organization::factory()->create();
+        TenantManager::setCurrentTenant($otherOrganization);
+
+        $this->makeAppointment([
+            'appointment_date' => '2026-06-01',
+            'starts_at' => '10:00',
+            'status' => 'scheduled',
+        ]);
+
+        TenantManager::setCurrentTenant($this->organization);
+
+        $result = Appointment::all();
+        $result->loadHasConflict();
+
+        $byId = $result->keyBy('id');
+        $this->assertFalse(
+            $byId[$packageAppointment->id]->getAttributes()['has_conflict'],
+            'A package appointment must not be flagged as conflicting with another tenant\'s appointment.',
+        );
+    }
+
+    #[Test]
     public function test_index_endpoint_includes_has_conflict_per_appointment(): void
     {
         $package = $this->makePackage();
