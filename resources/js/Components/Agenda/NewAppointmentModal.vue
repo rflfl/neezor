@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { ref, reactive, computed, watch, nextTick } from 'vue';
-import { PhX, PhMagnifyingGlass, PhCaretDown, PhInfo, PhWarning } from '@phosphor-icons/vue';
+import { ref, reactive, computed, watch, nextTick, onBeforeUnmount } from 'vue';
+import { PhX, PhMagnifyingGlass, PhCaretDown, PhInfo, PhWarning, PhCheckCircle } from '@phosphor-icons/vue';
 import { useApi, localDateStr } from '@/composables/useApi';
 
 interface ServiceCategory {
@@ -90,6 +90,9 @@ const selectedPackageId = ref<number | ''>('');
 const packageSeriesSessions = ref<Appointment[]>([]);
 const seriesConflicts = ref<SeriesConflict[]>([]);
 const appointmentDateInput = ref<HTMLInputElement | null>(null);
+const saveSummary = ref<{ created: number; conflictIndexes: number[] } | null>(null);
+const pendingSavedResponse = ref<SaveResponse | null>(null);
+let summaryDismissTimer: ReturnType<typeof setTimeout> | null = null;
 
 const initialState = {
   customer_id: '' as number | '',
@@ -126,6 +129,12 @@ function resetForm() {
   availablePackages.value = [];
   packageSeriesSessions.value = [];
   seriesConflicts.value = [];
+  saveSummary.value = null;
+  pendingSavedResponse.value = null;
+  if (summaryDismissTimer) {
+    clearTimeout(summaryDismissTimer);
+    summaryDismissTimer = null;
+  }
 }
 
 let resetting = false;
@@ -253,7 +262,14 @@ async function saveAppointment() {
 
     if (usePackageSession.value && response && Array.isArray(response.data)) {
       seriesConflicts.value = Array.isArray(response.conflicts) ? response.conflicts : [];
-      emit('saved', response);
+      const created = (response.data as unknown[]).length;
+      const conflictIndexes = seriesConflicts.value
+        .filter((c) => c.has_conflict)
+        .map((c) => Number(c.session_index))
+        .filter((n) => Number.isFinite(n) && n > 0)
+        .sort((a, b) => a - b);
+      showSaveSummary(created, conflictIndexes);
+      pendingSavedResponse.value = response;
       return;
     }
 
@@ -271,7 +287,63 @@ async function saveAppointment() {
   }
 }
 
+const SUMMARY_AUTO_DISMISS_MS = 3500;
+
+function showSaveSummary(created: number, conflictIndexes: number[]) {
+  saveSummary.value = { created, conflictIndexes };
+  if (summaryDismissTimer) clearTimeout(summaryDismissTimer);
+  summaryDismissTimer = setTimeout(() => {
+    dismissSaveSummary();
+  }, SUMMARY_AUTO_DISMISS_MS);
+}
+
+function dismissSaveSummary() {
+  close();
+}
+
+onBeforeUnmount(() => {
+  if (summaryDismissTimer) {
+    clearTimeout(summaryDismissTimer);
+    summaryDismissTimer = null;
+  }
+});
+
+const summaryTitle = computed<string | null>(() => {
+  const s = saveSummary.value;
+  if (!s) return null;
+  if (s.conflictIndexes.length === 0) {
+    return `${s.created} ${s.created === 1 ? 'sessão criada' : 'sessões criadas'} com sucesso.`;
+  }
+  return `${s.created} ${s.created === 1 ? 'sessão criada' : 'sessões criadas'}, ${s.conflictIndexes.length} com conflito.`;
+});
+
+const summaryDescription = computed<string | null>(() => {
+  const s = saveSummary.value;
+  if (!s || s.conflictIndexes.length === 0) return null;
+  return formatConflictList(s.conflictIndexes);
+});
+
+function formatConflictList(indexes: number[]): string {
+  if (indexes.length === 0) return '';
+  if (indexes.length === 1) return `Sessão ${indexes[0]} com conflito — reagende na agenda.`;
+  if (indexes.length === 2) return `Sessões ${indexes[0]} e ${indexes[1]} com conflito — re-agende na agenda.`;
+  const head = indexes.slice(0, -1).join(', ');
+  const tail = indexes[indexes.length - 1];
+  return `Sessões ${head} e ${tail} com conflito — re-agende na agenda.`;
+}
+
 function close() {
+  if (summaryDismissTimer) {
+    clearTimeout(summaryDismissTimer);
+    summaryDismissTimer = null;
+  }
+  const pending = pendingSavedResponse.value;
+  saveSummary.value = null;
+  pendingSavedResponse.value = null;
+  if (pending) {
+    emit('saved', pending);
+    return;
+  }
   emit('close');
 }
 
@@ -462,7 +534,60 @@ const seriesCascadeNote = computed<string | null>(() => {
         </button>
       </div>
 
-      <form @submit.prevent="saveAppointment" class="space-y-4">
+      <div
+        v-if="saveSummary"
+        :data-testid="saveSummary.conflictIndexes.length > 0 ? 'save-summary-with-conflicts' : 'save-summary-success'"
+        class="mb-4 p-4 rounded-xl border"
+        :class="saveSummary.conflictIndexes.length > 0
+          ? 'border-amber-300/60 bg-amber-50 text-amber-900 dark:bg-amber-900/20 dark:text-amber-100'
+          : 'border-emerald-300/60 bg-emerald-50 text-emerald-900 dark:bg-emerald-900/20 dark:text-emerald-100'"
+        role="status"
+        aria-live="polite"
+      >
+        <div class="flex items-start gap-3">
+          <component
+            :is="saveSummary.conflictIndexes.length > 0 ? PhWarning : PhCheckCircle"
+            class="w-5 h-5 mt-0.5 shrink-0"
+            :class="saveSummary.conflictIndexes.length > 0 ? 'text-amber-600 dark:text-amber-300' : 'text-emerald-600 dark:text-emerald-300'"
+          />
+          <div class="flex-1 min-w-0 space-y-1">
+            <p class="text-sm font-semibold" data-testid="save-summary-title">{{ summaryTitle }}</p>
+            <p
+              v-if="summaryDescription"
+              class="text-xs leading-snug"
+              data-testid="save-summary-description"
+            >{{ summaryDescription }}</p>
+            <ul
+              v-if="saveSummary.conflictIndexes.length > 0"
+              class="mt-2 flex flex-wrap gap-1.5"
+              data-testid="save-summary-conflict-list"
+            >
+              <li
+                v-for="idx in saveSummary.conflictIndexes"
+                :key="idx"
+                class="inline-flex items-center justify-center min-w-[1.75rem] h-7 px-2 rounded-full text-xs font-semibold bg-amber-200/70 text-amber-900 dark:bg-amber-800/60 dark:text-amber-100"
+              >
+                {{ idx }}
+              </li>
+            </ul>
+          </div>
+        </div>
+        <div class="mt-3 flex justify-end">
+          <button
+            type="button"
+            @click="dismissSaveSummary"
+            class="text-xs font-medium px-3 py-1.5 rounded-lg transition-colors"
+            :class="saveSummary.conflictIndexes.length > 0
+              ? 'bg-amber-600 text-white hover:bg-amber-700'
+              : 'bg-emerald-600 text-white hover:bg-emerald-700'"
+            data-testid="save-summary-close"
+          >
+            Fechar
+          </button>
+        </div>
+      </div>
+
+      <form v-if="!saveSummary" @submit.prevent="saveAppointment" class="space-y-4">
         <div v-if="seriesCascadeNote" class="flex items-start gap-2 p-3 rounded-xl border border-amber-300/60 bg-amber-50 text-amber-800 dark:bg-amber-900/20 dark:text-amber-200" data-testid="series-cascade-note">
           <PhWarning class="w-4 h-4 mt-0.5 shrink-0" />
           <p class="text-xs leading-snug">{{ seriesCascadeNote }}</p>
