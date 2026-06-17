@@ -29,6 +29,7 @@ const pendingCustomerId = ref<number | null>(null);
 const showFinalizeModal = ref(false);
 const finalizeTargetAppointment = ref<any>(null);
 const windowWidth = ref(typeof window !== 'undefined' ? window.innerWidth : COMPACT_BREAKPOINT);
+const loading = ref(false);
 
 const weekDays = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
 const monthNames = [
@@ -204,8 +205,6 @@ async function onEntrySaved() {
 function openLaunch() {
   window.open('/lancamentos', '_blank');
 }
-
-const loading = ref(false);
 
 const filteredAppointments = computed(() => {
   return [...appointments.value].sort((a, b) => a.starts_at.localeCompare(b.starts_at));
