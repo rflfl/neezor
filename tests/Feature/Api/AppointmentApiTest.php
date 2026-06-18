@@ -384,6 +384,93 @@ class AppointmentApiTest extends TestCase
             'PATCH that requests a new status alongside a service change must persist the requested status.');
     }
 
+    public function test_update_with_service_change_issues_single_update_statement(): void
+    {
+        $newService = Service::factory()->create([
+            'price' => 200,
+            'professional_percentage' => 50,
+            'salon_percentage' => 50,
+            'duration_minutes' => 60,
+        ]);
+
+        $appointment = Appointment::factory()->create([
+            'customer_id' => $this->customer->id,
+            'professional_id' => $this->professional->id,
+            'service_id' => $this->service->id,
+            'status' => 'confirmed',
+        ]);
+
+        $this->actingAs($this->user);
+
+        DB::enableQueryLog();
+        DB::flushQueryLog();
+
+        $this->putJson("/api/appointments/{$appointment->id}", [
+            'service_id' => $newService->id,
+        ])->assertOk();
+
+        $updateCount = collect(DB::getQueryLog())
+            ->filter(fn ($q) => preg_match('/^update\s+"?appointments"?/i', $q['query']) === 1)
+            ->count();
+
+        $this->assertSame(1, $updateCount,
+            'PATCH that changes service_id must issue exactly one UPDATE on appointments, got '.$updateCount);
+    }
+
+    public function test_update_with_starts_at_change_issues_single_update_statement(): void
+    {
+        $appointment = Appointment::factory()->create([
+            'customer_id' => $this->customer->id,
+            'professional_id' => $this->professional->id,
+            'service_id' => $this->service->id,
+            'starts_at' => '10:00',
+            'ends_at' => '11:00',
+            'status' => 'confirmed',
+        ]);
+
+        $this->actingAs($this->user);
+
+        DB::enableQueryLog();
+        DB::flushQueryLog();
+
+        $this->putJson("/api/appointments/{$appointment->id}", [
+            'starts_at' => '14:00',
+        ])->assertOk();
+
+        $updateCount = collect(DB::getQueryLog())
+            ->filter(fn ($q) => preg_match('/^update\s+"?appointments"?/i', $q['query']) === 1)
+            ->count();
+
+        $this->assertSame(1, $updateCount,
+            'PATCH that changes starts_at must issue exactly one UPDATE on appointments, got '.$updateCount);
+    }
+
+    public function test_update_with_status_only_change_issues_single_update_statement(): void
+    {
+        $appointment = Appointment::factory()->create([
+            'customer_id' => $this->customer->id,
+            'professional_id' => $this->professional->id,
+            'service_id' => $this->service->id,
+            'status' => 'scheduled',
+        ]);
+
+        $this->actingAs($this->user);
+
+        DB::enableQueryLog();
+        DB::flushQueryLog();
+
+        $this->putJson("/api/appointments/{$appointment->id}", [
+            'status' => 'completed',
+        ])->assertOk();
+
+        $updateCount = collect(DB::getQueryLog())
+            ->filter(fn ($q) => preg_match('/^update\s+"?appointments"?/i', $q['query']) === 1)
+            ->count();
+
+        $this->assertSame(1, $updateCount,
+            'PATCH that only changes status must issue exactly one UPDATE on appointments, got '.$updateCount);
+    }
+
     // test
     public function test_deletes_an_appointment()
     {

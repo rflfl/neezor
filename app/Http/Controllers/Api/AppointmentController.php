@@ -98,7 +98,8 @@ class AppointmentController extends Controller
         $service = Service::findOrFail($validated['service_id']);
 
         $appointment = new Appointment($validated);
-        $this->snapshotServicePrice($appointment, $service, setStatus: true);
+        $appointment->fill($this->buildServiceSnapshot($appointment, $service, setStatus: true));
+        $appointment->save();
 
         $customer = $appointment->customer;
         $purchase = PackageService::getActivePurchaseForCustomer($customer);
@@ -147,12 +148,16 @@ class AppointmentController extends Controller
 
         $oldStatus = $appointment->status;
 
-        $appointment->fill($validated)->save();
+        DB::transaction(function () use ($appointment, $validated) {
+            $appointment->fill($validated);
 
-        if (isset($validated['service_id']) || isset($validated['starts_at'])) {
-            $service = Service::findOrFail($validated['service_id'] ?? $appointment->service_id);
-            $this->snapshotServicePrice($appointment, $service);
-        }
+            if (array_key_exists('service_id', $validated) || array_key_exists('starts_at', $validated)) {
+                $service = Service::findOrFail($validated['service_id'] ?? $appointment->service_id);
+                $appointment->fill($this->buildServiceSnapshot($appointment, $service));
+            }
+
+            $appointment->save();
+        });
 
         if (isset($validated['status']) && $validated['status'] !== $oldStatus) {
             event(new AppointmentStatusUpdated($appointment, $oldStatus, $validated['status']));
@@ -206,7 +211,8 @@ class AppointmentController extends Controller
                         'package_session_used' => true,
                     ]);
 
-                    $this->snapshotServicePrice($session, $service, setStatus: true);
+                    $session->fill($this->buildServiceSnapshot($session, $service, setStatus: true));
+                    $session->save();
 
                     $created->push($session);
                 }
@@ -264,7 +270,7 @@ class AppointmentController extends Controller
         ], 201);
     }
 
-    private function snapshotServicePrice(Appointment $appointment, Service $service, bool $setStatus = false): void
+    private function buildServiceSnapshot(Appointment $appointment, Service $service, bool $setStatus = false): array
     {
         $startsAt = $appointment->starts_at instanceof \DateTimeInterface
             ? Carbon::instance($appointment->starts_at)
@@ -286,6 +292,6 @@ class AppointmentController extends Controller
             $payload['status'] = 'scheduled';
         }
 
-        $appointment->fill($payload)->save();
+        return $payload;
     }
 }
