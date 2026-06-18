@@ -306,6 +306,83 @@ class AppointmentApiTest extends TestCase
     }
 
     // test
+    public function test_update_preserves_status_when_service_changes()
+    {
+        $newService = Service::factory()->create([
+            'price' => 200,
+            'professional_percentage' => 50,
+            'salon_percentage' => 50,
+            'duration_minutes' => 60,
+        ]);
+
+        $appointment = Appointment::factory()->create([
+            'customer_id' => $this->customer->id,
+            'professional_id' => $this->professional->id,
+            'service_id' => $this->service->id,
+            'status' => 'confirmed',
+        ]);
+
+        $this->actingAs($this->user)
+            ->putJson("/api/appointments/{$appointment->id}", [
+                'service_id' => $newService->id,
+            ])
+            ->assertOk();
+
+        $this->assertSame('confirmed', $appointment->fresh()->status,
+            'PATCH that does not mention status must not overwrite the persisted status.');
+    }
+
+    // test
+    public function test_update_preserves_status_when_starts_at_changes()
+    {
+        $appointment = Appointment::factory()->create([
+            'customer_id' => $this->customer->id,
+            'professional_id' => $this->professional->id,
+            'service_id' => $this->service->id,
+            'starts_at' => '10:00',
+            'ends_at' => '11:00',
+            'status' => 'in_progress',
+        ]);
+
+        $this->actingAs($this->user)
+            ->putJson("/api/appointments/{$appointment->id}", [
+                'starts_at' => '14:00',
+            ])
+            ->assertOk();
+
+        $this->assertSame('in_progress', $appointment->fresh()->status,
+            'PATCH that changes starts_at must not overwrite the persisted status.');
+    }
+
+    // test
+    public function test_update_persists_requested_status_alongside_service_change()
+    {
+        $newService = Service::factory()->create([
+            'price' => 200,
+            'professional_percentage' => 50,
+            'salon_percentage' => 50,
+            'duration_minutes' => 60,
+        ]);
+
+        $appointment = Appointment::factory()->create([
+            'customer_id' => $this->customer->id,
+            'professional_id' => $this->professional->id,
+            'service_id' => $this->service->id,
+            'status' => 'scheduled',
+        ]);
+
+        $this->actingAs($this->user)
+            ->putJson("/api/appointments/{$appointment->id}", [
+                'service_id' => $newService->id,
+                'status' => 'in_progress',
+            ])
+            ->assertOk();
+
+        $this->assertSame('in_progress', $appointment->fresh()->status,
+            'PATCH that requests a new status alongside a service change must persist the requested status.');
+    }
+
+    // test
     public function test_deletes_an_appointment()
     {
         $appointment = Appointment::factory()->create([

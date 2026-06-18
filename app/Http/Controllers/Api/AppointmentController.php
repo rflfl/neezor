@@ -96,7 +96,7 @@ class AppointmentController extends Controller
         $service = Service::findOrFail($validated['service_id']);
 
         $appointment = new Appointment($validated);
-        $this->snapshotServicePrice($appointment, $service);
+        $this->snapshotServicePrice($appointment, $service, setStatus: true);
 
         $customer = $appointment->customer;
         $purchase = PackageService::getActivePurchaseForCustomer($customer);
@@ -196,7 +196,7 @@ class AppointmentController extends Controller
                         'package_session_used' => true,
                     ]);
 
-                    $this->snapshotServicePrice($session, $service);
+                    $this->snapshotServicePrice($session, $service, setStatus: true);
 
                     $created->push($session);
                 }
@@ -254,7 +254,7 @@ class AppointmentController extends Controller
         ], 201);
     }
 
-    private function snapshotServicePrice(Appointment $appointment, Service $service): void
+    private function snapshotServicePrice(Appointment $appointment, Service $service, bool $setStatus = false): void
     {
         $startsAt = $appointment->starts_at instanceof \DateTimeInterface
             ? Carbon::instance($appointment->starts_at)
@@ -264,13 +264,18 @@ class AppointmentController extends Controller
         $professionalAmount = round($service->price * $service->professional_percentage / 100, 2);
         $salonAmount = $service->price - $professionalAmount;
 
-        $appointment->fill([
+        $payload = [
             'ends_at' => $endsAt->format('H:i'),
             'service_price' => $service->price,
             'professional_percentage' => $service->professional_percentage,
             'professional_amount' => $professionalAmount,
             'salon_amount' => $salonAmount,
-            'status' => 'scheduled',
-        ])->save();
+        ];
+
+        if ($setStatus) {
+            $payload['status'] = 'scheduled';
+        }
+
+        $appointment->fill($payload)->save();
     }
 }
