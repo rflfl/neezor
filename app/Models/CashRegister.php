@@ -14,6 +14,8 @@ class CashRegister extends Model
 
     public const STATE_OPEN = 'open';
 
+    public const STATE_STALE = 'stale';
+
     public const STATE_CLOSED = 'closed';
 
     protected $fillable = [

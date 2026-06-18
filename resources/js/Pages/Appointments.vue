@@ -1,52 +1,37 @@
 <script setup lang="ts">
-import { ref, reactive, computed, onMounted, watch } from 'vue';
-import { PhCalendar, PhPlus, PhX, PhPencil, PhTrash, PhClock, PhUser, PhScissors, PhCurrencyCircleDollar, PhCaretLeft, PhCaretRight, PhPackage } from '@phosphor-icons/vue';
+import { ref, computed, onMounted, onUnmounted, watch } from 'vue';
+import { PhCalendar, PhPlus, PhCaretLeft, PhCaretRight, PhPackage } from '@phosphor-icons/vue';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import { useApi, localDateStr } from '@/composables/useApi';
+import { useCashRegisterStatus, refresh as refreshCashRegister, isInitialized as isCashRegisterInitialized } from '@/composables/useCashRegisterStatus';
+import FinalizeAndChargeModal from '@/Components/Checkout/FinalizeAndChargeModal.vue';
+import AppointmentCard from '@/Components/Agenda/AppointmentCard.vue';
+import NewAppointmentModal from '@/Components/Agenda/NewAppointmentModal.vue';
+import type { Appointment, AppointmentStatus, PackageSuggestion, SaveResponse } from '@/types/appointment';
 
 const api = useApi();
+const { state: cashRegisterState } = useCashRegisterStatus();
 
-const appointments = ref([]);
-const monthAppointments = ref([]);
-const customers = ref([]);
-const professionals = ref([]);
-const services = ref([]);
+const COMPACT_BREAKPOINT = 768;
+
+const appointments = ref<Appointment[]>([]);
+const monthAppointments = ref<Appointment[]>([]);
+const customers = ref<Array<{ id: number; name: string }>>([]);
+const professionals = ref<Array<{ id: number; name: string }>>([]);
+const services = ref<any[]>([]);
+const serviceCategories = ref<Array<{ id: number; name: string }>>([]);
 const selectedDate = ref(localDateStr());
 const currentMonth = ref(new Date());
 const showModal = ref(false);
-const editingAppointment = ref(null);
-const packageSuggestion = ref<any>(null);
-const pendingAppointmentId = ref<any>(null);
-const pendingCustomerId = ref<any>(null);
-
-const initialState = {
-  customer_id: '',
-  professional_id: '',
-  service_id: '',
-  appointment_date: selectedDate.value,
-  starts_at: '09:00',
-};
-const form = reactive({ ...initialState });
-const errors = ref<Record<string, string[]>>({});
+const editingAppointment = ref<Appointment | null>(null);
+const packageSuggestion = ref<PackageSuggestion | null>(null);
+const pendingAppointmentId = ref<number | null>(null);
+const pendingCustomerId = ref<number | null>(null);
+const packageUseError = ref<string | null>(null);
+const showFinalizeModal = ref(false);
+const finalizeTargetAppointment = ref<Appointment | null>(null);
+const windowWidth = ref(typeof window !== 'undefined' ? window.innerWidth : COMPACT_BREAKPOINT);
 const loading = ref(false);
-
-const statusColors: Record<string, string> = {
-  scheduled: 'bg-blue-600/10 text-blue-600',
-  confirmed: 'bg-teal-600/10 text-teal-600',
-  in_progress: 'bg-yellow-600/10 text-yellow-600',
-  completed: 'bg-green-600/10 text-green-600',
-  cancelled: 'bg-red-600/10 text-red-600',
-  no_show: 'bg-gray-600/10 text-gray-600',
-};
-
-const statusLabels: Record<string, string> = {
-  scheduled: 'Agendado',
-  confirmed: 'Confirmado',
-  in_progress: 'Em Andamento',
-  completed: 'Finalizado',
-  cancelled: 'Cancelado',
-  no_show: 'Faltou',
-};
 
 const weekDays = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
 const monthNames = [
@@ -54,10 +39,32 @@ const monthNames = [
   'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro',
 ];
 
+const isCompact = computed(() => windowWidth.value < COMPACT_BREAKPOINT);
+
+let resizeTimer: ReturnType<typeof setTimeout> | undefined;
+
+function handleResize() {
+  if (resizeTimer) clearTimeout(resizeTimer);
+  resizeTimer = setTimeout(() => {
+    windowWidth.value = window.innerWidth;
+  }, 120);
+}
+
 onMounted(() => {
+  window.addEventListener('resize', handleResize);
+  handleResize();
   fetchAppointments();
   fetchMonthAppointments();
   fetchRelatedData();
+  fetchServiceCategories();
+  if (!isCashRegisterInitialized()) {
+    refreshCashRegister().catch((e) => console.error('Erro ao buscar estado do caixa:', e));
+  }
+});
+
+onUnmounted(() => {
+  window.removeEventListener('resize', handleResize);
+  if (resizeTimer) clearTimeout(resizeTimer);
 });
 
 watch(currentMonth, () => {
@@ -102,6 +109,15 @@ async function fetchRelatedData() {
   }
 }
 
+async function fetchServiceCategories() {
+  try {
+    const data = await api.get('/service-categories/list/all');
+    serviceCategories.value = Array.isArray(data) ? data : data.data || [];
+  } catch (e) {
+    console.error('Erro ao carregar categorias de servico:', e);
+  }
+}
+
 function changeDate(days: number) {
   const date = new Date(selectedDate.value);
   date.setDate(date.getDate() + days);
@@ -130,15 +146,7 @@ function formatDate(dateStr: string) {
   return new Date(dateStr + 'T00:00:00').toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' });
 }
 
-function getStatusClass(status: string) {
-  return statusColors[status] || 'bg-gray-600/10 text-gray-600';
-}
-
-function getStatusLabel(status: string) {
-  return statusLabels[status] || status;
-}
-
-async function updateStatus(appointment: any, newStatus: string) {
+async function updateStatus(appointment: Appointment, newStatus: AppointmentStatus) {
   try {
     await api.patch(`/appointments/${appointment.id}`, { status: newStatus });
     fetchAppointments();
@@ -148,62 +156,30 @@ async function updateStatus(appointment: any, newStatus: string) {
   }
 }
 
-function openModal(appointment = null) {
-  if (appointment) {
-    editingAppointment.value = appointment;
-    form.customer_id = appointment.customer_id;
-    form.professional_id = appointment.professional_id;
-    form.service_id = appointment.service_id;
-    form.appointment_date = appointment.appointment_date;
-    form.starts_at = appointment.starts_at ? appointment.starts_at.substring(0, 5) : '09:00';
-  } else {
-    editingAppointment.value = null;
-    Object.assign(form, initialState);
-    errors.value = {};
-    form.appointment_date = selectedDate.value;
-    form.starts_at = '09:00';
-  }
+function openModal(appointment: Appointment | null = null) {
+  editingAppointment.value = appointment;
   showModal.value = true;
 }
 
 function closeModal() {
   showModal.value = false;
   editingAppointment.value = null;
-  Object.assign(form, initialState);
-  errors.value = {};
 }
 
-async function saveAppointment() {
-  loading.value = true;
-  errors.value = {};
-  try {
-    let response: any;
-    if (editingAppointment.value) {
-      response = await api.put(`/appointments/${editingAppointment.value.id}`, { ...form });
-    } else {
-      response = await api.post('/appointments', { ...form });
-    }
-    closeModal();
-
-    if (response.package_suggestion) {
-      pendingAppointmentId.value = response.id;
-      pendingCustomerId.value = response.customer_id;
-      packageSuggestion.value = response.package_suggestion;
-    } else {
-      fetchAppointments();
-      fetchMonthAppointments();
-    }
-  } catch (e: any) {
-    if (e.response?.data?.errors) {
-      errors.value = e.response.data.errors;
-    }
-    console.error('Erro ao salvar agendamento:', e);
-  } finally {
-    loading.value = false;
+function onAppointmentSaved(response: SaveResponse) {
+  if (response && response.package_suggestion && response.id) {
+    pendingAppointmentId.value = response.id;
+    pendingCustomerId.value = response.customer_id;
+    packageSuggestion.value = response.package_suggestion;
+  } else {
+    packageSuggestion.value = null;
   }
+  closeModal();
+  fetchAppointments();
+  fetchMonthAppointments();
 }
 
-async function deleteAppointment(appointment: any) {
+async function deleteAppointment(appointment: Appointment) {
   if (confirm(`Tem certeza que deseja excluir o agendamento de ${appointment.customer?.name}?`)) {
     loading.value = true;
     try {
@@ -216,6 +192,26 @@ async function deleteAppointment(appointment: any) {
       loading.value = false;
     }
   }
+}
+
+function openFinalizeModal(appointment: Appointment) {
+  finalizeTargetAppointment.value = appointment;
+  showFinalizeModal.value = true;
+}
+
+function closeFinalizeModal() {
+  showFinalizeModal.value = false;
+  finalizeTargetAppointment.value = null;
+}
+
+async function onEntrySaved() {
+  await fetchAppointments();
+  await fetchMonthAppointments();
+  closeFinalizeModal();
+}
+
+function openLaunch() {
+  window.open('/lancamentos', '_blank');
 }
 
 const filteredAppointments = computed(() => {
@@ -231,7 +227,7 @@ const calendarDays = computed(() => {
   const startDay = firstDayOfMonth.getDay();
   const daysInMonth = lastDayOfMonth.getDate();
 
-  const days = [];
+  const days: Array<{ date: string | null; dayNumber: number | null }> = [];
   for (let i = 0; i < startDay; i++) {
     days.push({ date: null, dayNumber: null });
   }
@@ -243,11 +239,7 @@ const calendarDays = computed(() => {
 });
 
 function hasAppointments(dateStr: string) {
-  return monthAppointments.value.some((a: any) => a.appointment_date === dateStr);
-}
-
-function appointmentCount(dateStr: string) {
-  return monthAppointments.value.filter((a: any) => a.appointment_date === dateStr).length;
+  return monthAppointments.value.some((a: Appointment) => a.appointment_date === dateStr);
 }
 
 function isSelected(dateStr: string) {
@@ -261,6 +253,7 @@ function isToday(dateStr: string) {
 
 async function confirmPackageUse() {
   if (!packageSuggestion.value || !pendingAppointmentId.value || !pendingCustomerId.value) return;
+  packageUseError.value = null;
   try {
     await api.post(`/customers/${pendingCustomerId.value}/use-package`, {
       purchase_id: packageSuggestion.value.purchase_id,
@@ -269,10 +262,12 @@ async function confirmPackageUse() {
     packageSuggestion.value = null;
     pendingAppointmentId.value = null;
     pendingCustomerId.value = null;
+    packageUseError.value = null;
     fetchAppointments();
     fetchMonthAppointments();
-  } catch (e) {
+  } catch (e: any) {
     console.error('Erro ao usar pacote:', e);
+    packageUseError.value = e?.response?.data?.message || 'Nao foi possivel registrar o uso do pacote. Tente novamente.';
   }
 }
 
@@ -280,6 +275,7 @@ function declinePackageUse() {
   packageSuggestion.value = null;
   pendingAppointmentId.value = null;
   pendingCustomerId.value = null;
+  packageUseError.value = null;
   fetchAppointments();
   fetchMonthAppointments();
 }
@@ -310,13 +306,13 @@ function declinePackageUse() {
         <!-- Calendar -->
         <div class="lg:col-span-1 bg-white dark:bg-zinc-900 rounded-2xl p-6 border border-border/50">
           <div class="flex items-center justify-between mb-4">
-            <button @click="changeMonth(-1)" class="p-1 text-muted hover:text-teal-600 transition-colors">
+            <button @click="changeMonth(-1)" class="p-1 text-muted hover:text-teal-600 transition-colors" aria-label="Mês anterior" title="Mês anterior">
               <PhCaretLeft class="w-5 h-5" />
             </button>
             <h3 class="font-semibold text-text dark:text-white">
               {{ monthNames[currentMonth.getMonth()] }} {{ currentMonth.getFullYear() }}
             </h3>
-            <button @click="changeMonth(1)" class="p-1 text-muted hover:text-teal-600 transition-colors">
+            <button @click="changeMonth(1)" class="p-1 text-muted hover:text-teal-600 transition-colors" aria-label="Próximo mês" title="Próximo mês">
               <PhCaretRight class="w-5 h-5" />
             </button>
           </div>
@@ -365,80 +361,35 @@ function declinePackageUse() {
         </div>
 
         <!-- Day Appointments -->
-        <div class="lg:col-span-2 space-y-3">
-          <div class="bg-white dark:bg-zinc-900 rounded-2xl p-4 border border-border/50 flex items-center justify-between">
-            <button @click="changeDate(-1)" class="p-2 text-muted hover:text-teal-600 transition-colors">
+        <div class="lg:col-span-2 grid grid-cols-1 xl:grid-cols-2 gap-3">
+          <div class="bg-white dark:bg-zinc-900 rounded-2xl p-4 border border-border/50 flex items-center justify-between xl:col-span-2">
+            <button @click="changeDate(-1)" class="p-2 text-muted hover:text-teal-600 transition-colors" aria-label="Dia anterior" title="Dia anterior">
               <PhCaretLeft class="w-5 h-5" />
             </button>
             <div class="text-center">
               <h3 class="text-lg font-semibold text-text dark:text-white">{{ formatDate(selectedDate) }}</h3>
               <p v-if="appointments.length > 0" class="text-xs text-muted">{{ appointments.length }} agendamento(s)</p>
             </div>
-            <button @click="changeDate(1)" class="p-2 text-muted hover:text-teal-600 transition-colors">
+            <button @click="changeDate(1)" class="p-2 text-muted hover:text-teal-600 transition-colors" aria-label="Próximo dia" title="Próximo dia">
               <PhCaretRight class="w-5 h-5" />
             </button>
           </div>
 
-          <div
+          <AppointmentCard
             v-for="appointment in filteredAppointments"
             :key="appointment.id"
-            class="bg-white dark:bg-zinc-900 rounded-2xl p-6 border border-border/50"
-          >
-            <div class="flex items-start justify-between">
-              <div class="flex items-start gap-4">
-                <div class="w-16 text-center">
-                  <div class="text-2xl font-bold text-teal-600">{{ appointment.starts_at.substring(0, 5) }}</div>
-                  <div class="text-xs text-muted">{{ appointment.ends_at ? appointment.ends_at.substring(0, 5) : '' }}</div>
-                </div>
-                <div>
-                  <h3 class="font-semibold text-text dark:text-white">{{ appointment.customer?.name }}</h3>
-                  <p class="text-sm text-muted">{{ appointment.service?.name }}</p>
-                  <div class="flex items-center gap-2 mt-1 text-xs text-muted">
-                    <span class="flex items-center gap-1">
-                      <PhUser class="w-3 h-3" />
-                      {{ appointment.professional?.name }}
-                    </span>
-                    <span class="flex items-center gap-1">
-                      <PhCurrencyCircleDollar class="w-3 h-3" />
-                      {{ new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(appointment.service_price) }}
-                    </span>
-                  </div>
-                </div>
-              </div>
-              <div class="flex items-center gap-2">
-                <span :class="getStatusClass(appointment.status)" class="px-2 py-1 rounded-full text-xs font-medium">
-                  {{ getStatusLabel(appointment.status) }}
-                </span>
-                <button @click="openModal(appointment)" class="p-2 text-muted hover:text-teal-600 transition-colors">
-                  <PhPencil class="w-4 h-4" />
-                </button>
-                <button @click="deleteAppointment(appointment)" :disabled="loading" class="p-2 text-muted hover:text-red-600 transition-colors disabled:opacity-50 disabled:cursor-not-allowed">
-                  <PhTrash class="w-4 h-4" />
-                </button>
-              </div>
-            </div>
+            :appointment="appointment"
+            :is-compact="isCompact"
+            :loading="loading"
+            @status-change="(newStatus: string) => updateStatus(appointment, newStatus)"
+            @edit="openModal(appointment)"
+            @delete="deleteAppointment(appointment)"
+            @click="openModal(appointment)"
+            @launch="openLaunch"
+            @finalize="openFinalizeModal(appointment)"
+          />
 
-            <!-- Status Actions -->
-            <div class="flex flex-wrap gap-2 mt-4 pt-4 border-t border-border/50">
-              <button v-if="appointment.status === 'scheduled'" @click="updateStatus(appointment, 'confirmed')" class="px-3 py-1 text-xs bg-teal-600/10 text-teal-600 rounded-lg hover:bg-teal-600/20">
-                Confirmar
-              </button>
-              <button v-if="appointment.status === 'confirmed'" @click="updateStatus(appointment, 'in_progress')" class="px-3 py-1 text-xs bg-yellow-600/10 text-yellow-600 rounded-lg hover:bg-yellow-600/20">
-                Iniciar
-              </button>
-              <button v-if="appointment.status === 'in_progress'" @click="updateStatus(appointment, 'completed')" class="px-3 py-1 text-xs bg-green-600/10 text-green-600 rounded-lg hover:bg-green-600/20">
-                Finalizar
-              </button>
-              <button v-if="!['completed', 'cancelled'].includes(appointment.status)" @click="updateStatus(appointment, 'no_show')" class="px-3 py-1 text-xs bg-gray-600/10 text-gray-600 rounded-lg hover:bg-gray-600/20">
-                Faltou
-              </button>
-              <button v-if="!['completed', 'cancelled'].includes(appointment.status)" @click="updateStatus(appointment, 'cancelled')" class="px-3 py-1 text-xs bg-red-600/10 text-red-600 rounded-lg hover:bg-red-600/20">
-                Cancelar
-              </button>
-            </div>
-          </div>
-
-          <div v-if="appointments.length === 0" class="text-center py-12 text-muted bg-white dark:bg-zinc-900 rounded-2xl border border-border/50">
+          <div v-if="appointments.length === 0" class="text-center py-12 text-muted bg-white dark:bg-zinc-900 rounded-2xl border border-border/50 xl:col-span-2">
             <PhCalendar class="w-12 h-12 mx-auto mb-4 opacity-50" />
             <p>Nenhum agendamento para esta data</p>
             <button @click="openModal()" class="mt-4 text-teal-600 hover:underline text-sm">
@@ -448,66 +399,18 @@ function declinePackageUse() {
         </div>
       </div>
 
-      <!-- Modal -->
-      <div v-if="showModal" class="fixed inset-0 z-50 flex items-center justify-center p-4">
-        <div class="absolute inset-0 bg-black/50" @click="closeModal"></div>
-        <div class="relative w-full max-w-md bg-white dark:bg-zinc-900 rounded-2xl p-6 shadow-xl animate-scale-in max-h-[90vh] overflow-y-auto">
-          <div class="flex items-center justify-between mb-6">
-            <h3 class="text-xl font-semibold text-text dark:text-white">
-              {{ editingAppointment ? 'Editar Agendamento' : 'Novo Agendamento' }}
-            </h3>
-            <button @click="closeModal" class="p-2 text-muted hover:text-text">
-              <PhX class="w-5 h-5" />
-            </button>
-          </div>
-
-          <form @submit.prevent="saveAppointment" class="space-y-4">
-            <div>
-              <label class="block text-sm font-medium text-text dark:text-white mb-2">Cliente *</label>
-              <select v-model="form.customer_id" required class="w-full px-4 py-2 bg-secondary/30 dark:bg-zinc-800 border border-border/50 rounded-xl focus:border-teal-600 focus:ring-2 focus:ring-teal-600/20 outline-none">
-                <option value="">Selecione...</option>
-                <option v-for="c in customers" :key="c.id" :value="c.id">{{ c.name }}</option>
-              </select>
-            </div>
-            <div>
-              <label class="block text-sm font-medium text-text dark:text-white mb-2">Profissional *</label>
-              <select v-model="form.professional_id" required class="w-full px-4 py-2 bg-secondary/30 dark:bg-zinc-800 border border-border/50 rounded-xl focus:border-teal-600 focus:ring-2 focus:ring-teal-600/20 outline-none">
-                <option value="">Selecione...</option>
-                <option v-for="p in professionals" :key="p.id" :value="p.id">{{ p.name }}</option>
-              </select>
-            </div>
-            <div>
-              <label class="block text-sm font-medium text-text dark:text-white mb-2">Serviço *</label>
-              <select v-model="form.service_id" required class="w-full px-4 py-2 bg-secondary/30 dark:bg-zinc-800 border border-border/50 rounded-xl focus:border-teal-600 focus:ring-2 focus:ring-teal-600/20 outline-none">
-                <option value="">Selecione...</option>
-                <option v-for="s in services" :key="s.id" :value="s.id">{{ s.name }} - {{ new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(s.price) }}</option>
-              </select>
-            </div>
-            <div class="grid grid-cols-2 gap-4">
-              <div>
-                <label class="block text-sm font-medium text-text dark:text-white mb-2">Data *</label>
-                <input v-model="form.appointment_date" type="date" required class="w-full px-4 py-2 bg-secondary/30 dark:bg-zinc-800 border border-border/50 rounded-xl focus:border-teal-600 focus:ring-2 focus:ring-teal-600/20 outline-none" />
-              </div>
-              <div>
-                <label class="block text-sm font-medium text-text dark:text-white mb-2">Horário *</label>
-                <input v-model="form.starts_at" type="time" required class="w-full px-4 py-2 bg-secondary/30 dark:bg-zinc-800 border border-border/50 rounded-xl focus:border-teal-600 focus:ring-2 focus:ring-teal-600/20 outline-none" />
-              </div>
-            </div>
-            <div v-if="Object.keys(errors).length" class="text-sm text-red-600 space-y-1">
-              <p v-for="(error, key) in errors" :key="key">{{ Array.isArray(error) ? error[0] : error }}</p>
-            </div>
-
-            <div class="flex justify-end gap-3 pt-4">
-              <button type="button" @click="closeModal" class="px-4 py-2 text-muted hover:text-text transition-colors">
-                Cancelar
-              </button>
-              <button type="submit" :disabled="loading" class="px-4 py-2 bg-teal-600 text-white rounded-xl hover:bg-teal-700 transition-colors">
-                {{ editingAppointment ? 'Salvar' : 'Criar' }}
-              </button>
-            </div>
-          </form>
-        </div>
-      </div>
+      <NewAppointmentModal
+        v-if="showModal"
+        :appointment="editingAppointment"
+        :customers="customers"
+        :professionals="professionals"
+        :services="services"
+        :service-categories="serviceCategories"
+        :default-date="selectedDate"
+        :default-start-time="'09:00'"
+        @close="closeModal"
+        @saved="onAppointmentSaved"
+      />
 
       <div v-if="packageSuggestion" class="fixed inset-0 z-50 flex items-center justify-center p-4">
         <div class="absolute inset-0 bg-black/50"></div>
@@ -521,6 +424,15 @@ function declinePackageUse() {
               Cliente possui <strong class="text-teal-600">{{ packageSuggestion.sessions_remaining }} sessões</strong>
               restantes do pacote <strong>{{ packageSuggestion.template_name }}</strong>
             </p>
+          </div>
+          <div
+            v-if="packageUseError"
+            class="mb-4 p-3 rounded-xl bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 text-sm text-red-700 dark:text-red-300"
+            role="alert"
+            aria-live="polite"
+            data-testid="package-use-error"
+          >
+            {{ packageUseError }}
           </div>
           <div class="flex justify-center gap-3">
             <button
@@ -538,6 +450,17 @@ function declinePackageUse() {
           </div>
         </div>
       </div>
+
+      <FinalizeAndChargeModal
+        v-if="showFinalizeModal && finalizeTargetAppointment"
+        :appointment="finalizeTargetAppointment"
+        :services="services"
+        :professionals="professionals"
+        :customers="customers"
+        :cashRegisterState="cashRegisterState"
+        @saved="onEntrySaved"
+        @close="closeFinalizeModal"
+      />
     </div>
   </AppLayout>
 </template>

@@ -5,6 +5,7 @@ use App\Providers\BillingServiceProvider;
 use App\Providers\EventServiceProvider;
 use App\Providers\FortifyServiceProvider;
 use App\Providers\JetstreamServiceProvider;
+use App\Providers\TenantServiceProvider;
 
 return [
     AppServiceProvider::class,
@@ -12,4 +13,5 @@ return [
     EventServiceProvider::class,
     FortifyServiceProvider::class,
     JetstreamServiceProvider::class,
+    TenantServiceProvider::class,
 ];

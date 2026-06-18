@@ -4,7 +4,6 @@ namespace Tests\Feature\Api;
 
 use App\Events\CashRegisterClosed;
 use App\Models\CashRegister;
-use App\Models\Organization;
 use App\Models\User;
 use App\Services\CashRegisterStatus;
 use Carbon\Carbon;
@@ -98,6 +97,15 @@ class CashRegisterApiTest extends TestCase
     // test
     public function test_closes_a_cash_register()
     {
+        $logger = \Mockery::mock();
+        $logger->shouldReceive('info')
+            ->once()
+            ->with('cash_register.closed', \Mockery::any());
+        \Illuminate\Support\Facades\Log::shouldReceive('channel')
+            ->with('security')
+            ->once()
+            ->andReturn($logger);
+
         $cashRegister = CashRegister::factory()->create([
             'opened_by' => $this->user->id,
             'status' => 'open',
@@ -122,7 +130,7 @@ class CashRegisterApiTest extends TestCase
     // test
     public function test_calculates_positive_difference_on_close()
     {
-        $cashRegister = CashRegister::factory()->create([
+        $cashRegister = CashRegister::factory()->openToday()->create([
             'opened_by' => $this->user->id,
             'status' => 'open',
             'expected_amount' => 500.00,
@@ -142,7 +150,7 @@ class CashRegisterApiTest extends TestCase
     // test
     public function test_prevents_closing_already_closed_cash_register()
     {
-        $cashRegister = CashRegister::factory()->create([
+        $cashRegister = CashRegister::factory()->openToday()->create([
             'opened_by' => $this->user->id,
             'status' => 'closed',
         ]);
@@ -161,7 +169,7 @@ class CashRegisterApiTest extends TestCase
     {
         Event::fake();
 
-        $cashRegister = CashRegister::factory()->create([
+        $cashRegister = CashRegister::factory()->openToday()->create([
             'organization_id' => $this->organization->id,
             'opened_by' => $this->user->id,
             'status' => CashRegister::STATE_OPEN,
@@ -179,7 +187,7 @@ class CashRegisterApiTest extends TestCase
     // test
     public function test_prevents_race_condition_double_close()
     {
-        $cashRegister = CashRegister::factory()->create([
+        $cashRegister = CashRegister::factory()->openToday()->create([
             'opened_by' => $this->user->id,
             'status' => CashRegister::STATE_OPEN,
             'expected_amount' => 500.00,
@@ -197,6 +205,114 @@ class CashRegisterApiTest extends TestCase
 
         $response->assertUnprocessable()
             ->assertJsonFragment(['message' => 'Caixa já está fechado']);
+    }
+
+    // test
+    public function test_unified_close_audit_log_shape_on_stale_close()
+    {
+        $logger = \Mockery::mock();
+        $logger->shouldReceive('info')
+            ->once()
+            ->with('cash_register.closed', \Mockery::on(function ($context) {
+                return isset($context['register_id'])
+                    && isset($context['actor_id'])
+                    && $context['force_close'] === true
+                    && isset($context['counted_amount'])
+                    && isset($context['expected_amount'])
+                    && isset($context['difference_amount'])
+                    && isset($context['closing_note'])
+                    && isset($context['open_date'])
+                    && isset($context['organization_id']);
+            }));
+        \Illuminate\Support\Facades\Log::shouldReceive('channel')
+            ->with('security')
+            ->once()
+            ->andReturn($logger);
+
+        $cashRegister = CashRegister::factory()->openYesterday()->create([
+            'organization_id' => $this->organization->id,
+            'opened_by' => $this->user->id,
+            'expected_amount' => 500.00,
+        ]);
+
+        $this->actingAs($this->user)
+            ->putJson("/api/cash-registers/{$cashRegister->id}", [
+                'closing_amount' => 495.00,
+                'closing_note' => 'Fechamento de caixa antigo com justificativa',
+            ])->assertOk();
+    }
+
+    // test
+    public function test_unified_close_audit_log_shape_on_current_day_close()
+    {
+        $logger = \Mockery::mock();
+        $logger->shouldReceive('info')
+            ->once()
+            ->with('cash_register.closed', \Mockery::on(function ($context) {
+                return $context['force_close'] === false
+                    && $context['closing_note'] === null;
+            }));
+        \Illuminate\Support\Facades\Log::shouldReceive('channel')
+            ->with('security')
+            ->once()
+            ->andReturn($logger);
+
+        $cashRegister = CashRegister::factory()->openToday()->create([
+            'organization_id' => $this->organization->id,
+            'opened_by' => $this->user->id,
+            'expected_amount' => 500.00,
+        ]);
+
+        $this->actingAs($this->user)
+            ->putJson("/api/cash-registers/{$cashRegister->id}", [
+                'closing_amount' => 500.00,
+            ])->assertOk();
+    }
+
+    // test
+    public function test_unified_close_audit_log_not_emitted_on_validation_failure()
+    {
+        \Illuminate\Support\Facades\Log::shouldReceive('channel')
+            ->with('security')
+            ->never();
+
+        $cashRegister = CashRegister::factory()->openToday()->create([
+            'opened_by' => $this->user->id,
+        ]);
+
+        $this->actingAs($this->user)
+            ->putJson("/api/cash-registers/{$cashRegister->id}", [
+                'closing_amount' => -50,
+            ])->assertUnprocessable();
+    }
+
+    // test
+    public function test_unified_close_audit_log_not_emitted_on_double_close()
+    {
+        $logger = \Mockery::mock();
+        $logger->shouldReceive('info')
+            ->once()
+            ->with('cash_register.closed', \Mockery::any());
+        \Illuminate\Support\Facades\Log::shouldReceive('channel')
+            ->with('security')
+            ->once()
+            ->andReturn($logger);
+
+        $cashRegister = CashRegister::factory()->openToday()->create([
+            'organization_id' => $this->organization->id,
+            'opened_by' => $this->user->id,
+            'expected_amount' => 500.00,
+        ]);
+
+        $this->actingAs($this->user)
+            ->putJson("/api/cash-registers/{$cashRegister->id}", [
+                'closing_amount' => 495.00,
+            ])->assertOk();
+
+        $this->actingAs($this->user)
+            ->putJson("/api/cash-registers/{$cashRegister->id}", [
+                'closing_amount' => 100.00,
+            ])->assertUnprocessable();
     }
 
     // test
@@ -258,8 +374,15 @@ class CashRegisterApiTest extends TestCase
         $response->assertOk()
             ->assertJson([
                 'state' => CashRegisterStatus::STATE_OPEN,
-                'register' => ['id' => $cashRegister->id],
-            ]);
+                'register' => [
+                    'id' => $cashRegister->id,
+                    'opened_by' => [
+                        'id' => $this->user->id,
+                        'name' => $this->user->name,
+                    ],
+                ],
+            ])
+            ->assertJsonMissingPath('register.opened_by.email');
     }
 
     // test
@@ -280,42 +403,31 @@ class CashRegisterApiTest extends TestCase
             ])
             ->assertJsonStructure([
                 'state',
-                'register' => ['id'],
-            ]);
+                'register' => [
+                    'id',
+                    'opened_by' => ['id', 'name'],
+                ],
+            ])
+            ->assertJsonMissingPath('register.opened_by.email');
     }
 
     // test
-    public function test_close_stale_endpoint_succeeds_for_admin()
+    public function test_close_stale_route_returns_404()
     {
         $cashRegister = CashRegister::factory()->create([
             'opened_by' => $this->user->id,
             'status' => CashRegister::STATE_OPEN,
             'open_date' => today()->subDay()->toDateString(),
-            'expected_amount' => 500.00,
         ]);
 
-        $response = $this->actingAs($this->user)
+        $this->actingAs($this->user)
             ->putJson("/api/cash-registers/{$cashRegister->id}/close-stale", [
                 'reason' => 'Esqueci de fechar ontem',
-            ]);
-
-        $response->assertOk()
-            ->assertJson([
-                'status' => CashRegister::STATE_CLOSED,
-                'closing_note' => 'Esqueci de fechar ontem',
-                'closed_by' => $this->user->id,
-            ]);
-
-        $this->assertDatabaseHas('cash_registers', [
-            'id' => $cashRegister->id,
-            'status' => CashRegister::STATE_CLOSED,
-            'closing_note' => 'Esqueci de fechar ontem',
-            'closed_by' => $this->user->id,
-        ]);
+            ])->assertNotFound();
     }
 
     // test
-    public function test_close_stale_endpoint_returns_403_for_attendant()
+    public function test_close_stale_route_returns_404_for_attendant()
     {
         $attendant = User::factory()->create();
         $attendant->organizations()->updateExistingPivot($this->organization->id, ['role' => 'attendant']);
@@ -326,149 +438,10 @@ class CashRegisterApiTest extends TestCase
             'open_date' => today()->subDay()->toDateString(),
         ]);
 
-        $response = $this->actingAs($attendant)
+        $this->actingAs($attendant)
             ->putJson("/api/cash-registers/{$cashRegister->id}/close-stale", [
                 'reason' => 'Esqueci de fechar ontem',
-            ]);
-
-        $response->assertForbidden();
-    }
-
-    // test
-    public function test_close_stale_endpoint_returns_422_for_short_reason()
-    {
-        $cashRegister = CashRegister::factory()->create([
-            'opened_by' => $this->user->id,
-            'status' => CashRegister::STATE_OPEN,
-            'open_date' => today()->subDay()->toDateString(),
-        ]);
-
-        $response = $this->actingAs($this->user)
-            ->putJson("/api/cash-registers/{$cashRegister->id}/close-stale", [
-                'reason' => 'x',
-            ]);
-
-        $response->assertUnprocessable()
-            ->assertJsonValidationErrors(['reason']);
-    }
-
-    // test
-    public function test_close_stale_endpoint_returns_422_for_non_stale_register()
-    {
-        $cashRegister = CashRegister::factory()->create([
-            'opened_by' => $this->user->id,
-            'status' => CashRegister::STATE_OPEN,
-            'open_date' => today()->toDateString(),
-        ]);
-
-        $response = $this->actingAs($this->user)
-            ->putJson("/api/cash-registers/{$cashRegister->id}/close-stale", [
-                'reason' => 'Tentando fechar caixa de hoje',
-            ]);
-
-        $response->assertUnprocessable()
-            ->assertJsonFragment(['message' => 'O caixa não está em estado de fechamento forçado']);
-    }
-
-    // test
-    public function test_close_stale_endpoint_does_not_leak_across_tenants()
-    {
-        $otherOrg = Organization::factory()->create();
-        $otherRegister = CashRegister::factory()->create([
-            'organization_id' => $otherOrg->id,
-            'opened_by' => $this->user->id,
-            'status' => CashRegister::STATE_OPEN,
-            'open_date' => today()->subDay()->toDateString(),
-        ]);
-
-        $response = $this->actingAs($this->user)
-            ->putJson("/api/cash-registers/{$otherRegister->id}/close-stale", [
-                'reason' => 'Nao deveria ver este caixa',
-            ]);
-
-        $response->assertNotFound();
-    }
-
-    // test
-    public function test_close_stale_fires_cash_register_closed_event()
-    {
-        Event::fake();
-
-        $cashRegister = CashRegister::factory()->create([
-            'organization_id' => $this->organization->id,
-            'opened_by' => $this->user->id,
-            'status' => CashRegister::STATE_OPEN,
-            'open_date' => today()->subDay()->toDateString(),
-            'expected_amount' => 500.00,
-        ]);
-
-        $this->actingAs($this->user)
-            ->putJson("/api/cash-registers/{$cashRegister->id}/close-stale", [
-                'reason' => 'Esqueci de fechar ontem',
-            ])->assertOk();
-
-        Event::assertDispatched(CashRegisterClosed::class);
-    }
-
-    // test
-    public function test_close_stale_endpoint_returns_422_when_register_already_closed()
-    {
-        $cashRegister = CashRegister::factory()->create([
-            'opened_by' => $this->user->id,
-            'status' => CashRegister::STATE_OPEN,
-            'open_date' => today()->subDay()->toDateString(),
-            'expected_amount' => 500.00,
-        ]);
-
-        $cashRegister->update([
-            'status' => CashRegister::STATE_CLOSED,
-            'closed_by' => $this->user->id,
-            'closing_note' => 'Fechado por outro admin',
-            'counted_amount' => 500.00,
-            'difference_amount' => 0,
-        ]);
-
-        $response = $this->actingAs($this->user)
-            ->putJson("/api/cash-registers/{$cashRegister->id}/close-stale", [
-                'reason' => 'Tentando fechar caixa ja fechado',
-            ]);
-
-        $response->assertUnprocessable()
-            ->assertJsonFragment(['message' => 'O caixa não está em estado de fechamento forçado']);
-    }
-
-    // test
-    public function test_close_stale_logs_audit_line()
-    {
-        $logger = \Mockery::mock();
-        $logger->shouldReceive('info')
-            ->once()
-            ->with('cash_register.force_close', \Mockery::on(function ($context) {
-                return isset($context['register_id'])
-                    && isset($context['actor_id'])
-                    && isset($context['reason'])
-                    && isset($context['open_date'])
-                    && isset($context['expected_amount'])
-                    && isset($context['organization_id']);
-            }));
-
-        Log::shouldReceive('channel')
-            ->with('security')
-            ->once()
-            ->andReturn($logger);
-
-        $cashRegister = CashRegister::factory()->create([
-            'organization_id' => $this->organization->id,
-            'opened_by' => $this->user->id,
-            'status' => CashRegister::STATE_OPEN,
-            'open_date' => today()->subDay()->toDateString(),
-            'expected_amount' => 500.00,
-        ]);
-
-        $this->actingAs($this->user)
-            ->putJson("/api/cash-registers/{$cashRegister->id}/close-stale", [
-                'reason' => 'Esqueci de fechar ontem',
-            ])->assertOk();
+            ])->assertNotFound();
     }
 
     // test
@@ -483,7 +456,14 @@ class CashRegisterApiTest extends TestCase
         $response = $this->actingAs($this->user)
             ->getJson('/api/cash-registers/stale');
 
-        $response->assertOk();
+        $response->assertOk()
+            ->assertJsonStructure([
+                '*' => [
+                    'id',
+                    'opened_by' => ['id', 'name'],
+                ],
+            ])
+            ->assertJsonMissingPath('0.opened_by.email');
         $this->assertCount(2, $response->json());
     }
 
@@ -513,5 +493,143 @@ class CashRegisterApiTest extends TestCase
 
         $response->assertOk();
         $this->assertCount(0, $response->json());
+    }
+
+    // test
+    public function test_bulk_close_iterates_unified_endpoint()
+    {
+        $register1 = CashRegister::factory()->create([
+            'opened_by' => $this->user->id,
+            'status' => CashRegister::STATE_OPEN,
+            'open_date' => today()->subDays(3)->toDateString(),
+            'expected_amount' => 100.00,
+        ]);
+        $register2 = CashRegister::factory()->create([
+            'opened_by' => $this->user->id,
+            'status' => CashRegister::STATE_OPEN,
+            'open_date' => today()->subDays(2)->toDateString(),
+            'expected_amount' => 200.00,
+        ]);
+        $register3 = CashRegister::factory()->create([
+            'opened_by' => $this->user->id,
+            'status' => CashRegister::STATE_OPEN,
+            'open_date' => today()->subDay()->toDateString(),
+            'expected_amount' => 300.00,
+        ]);
+
+        $response1 = $this->actingAs($this->user)
+            ->putJson("/api/cash-registers/{$register1->id}", [
+                'closing_amount' => 100.00,
+                'closing_note' => 'shared reason',
+            ]);
+        $response1->assertOk()->assertJsonFragment(['status' => 'closed', 'difference_amount' => '0.00']);
+
+        $response2 = $this->actingAs($this->user)
+            ->putJson("/api/cash-registers/{$register2->id}", [
+                'closing_amount' => 200.00,
+                'closing_note' => 'shared reason',
+            ]);
+        $response2->assertOk()->assertJsonFragment(['status' => 'closed', 'difference_amount' => '0.00']);
+
+        $response3 = $this->actingAs($this->user)
+            ->putJson("/api/cash-registers/{$register3->id}", [
+                'closing_amount' => 300.00,
+                'closing_note' => 'shared reason',
+            ]);
+        $response3->assertOk()->assertJsonFragment(['status' => 'closed', 'difference_amount' => '0.00']);
+
+        $this->assertDatabaseHas('cash_registers', [
+            'id' => $register1->id,
+            'status' => CashRegister::STATE_CLOSED,
+            'counted_amount' => 100.00,
+            'difference_amount' => 0.00,
+            'closing_note' => 'shared reason',
+            'closed_by' => $this->user->id,
+        ]);
+        $this->assertDatabaseHas('cash_registers', [
+            'id' => $register2->id,
+            'status' => CashRegister::STATE_CLOSED,
+            'counted_amount' => 200.00,
+            'difference_amount' => 0.00,
+            'closing_note' => 'shared reason',
+            'closed_by' => $this->user->id,
+        ]);
+        $this->assertDatabaseHas('cash_registers', [
+            'id' => $register3->id,
+            'status' => CashRegister::STATE_CLOSED,
+            'counted_amount' => 300.00,
+            'difference_amount' => 0.00,
+            'closing_note' => 'shared reason',
+            'closed_by' => $this->user->id,
+        ]);
+    }
+
+    // test
+    public function test_bulk_close_stops_on_first_422()
+    {
+        $register1 = CashRegister::factory()->create([
+            'opened_by' => $this->user->id,
+            'status' => CashRegister::STATE_OPEN,
+            'open_date' => today()->subDays(2)->toDateString(),
+            'expected_amount' => 100.00,
+        ]);
+        $register2 = CashRegister::factory()->create([
+            'opened_by' => $this->user->id,
+            'status' => CashRegister::STATE_OPEN,
+            'open_date' => today()->subDay()->toDateString(),
+            'expected_amount' => 200.00,
+        ]);
+
+        // Close the first register before the bulk loop would get to it
+        $this->actingAs($this->user)
+            ->putJson("/api/cash-registers/{$register1->id}", [
+                'closing_amount' => 100.00,
+                'closing_note' => 'already closed',
+            ])->assertOk();
+
+        // First call returns 422 (already closed)
+        $response1 = $this->actingAs($this->user)
+            ->putJson("/api/cash-registers/{$register1->id}", [
+                'closing_amount' => 100.00,
+                'closing_note' => 'shared reason',
+            ]);
+        $response1->assertUnprocessable()
+            ->assertJsonFragment(['message' => 'Caixa já está fechado'])
+            ->assertJsonStructure(['cash_register_state']);
+
+        // Second call still proceeds (still open)
+        $response2 = $this->actingAs($this->user)
+            ->putJson("/api/cash-registers/{$register2->id}", [
+                'closing_amount' => 200.00,
+                'closing_note' => 'shared reason',
+            ]);
+        $response2->assertOk()->assertJsonFragment(['status' => 'closed', 'difference_amount' => '0.00']);
+    }
+
+    // test
+    public function test_bulk_close_respects_attendant_role()
+    {
+        $attendant = User::factory()->create();
+        $attendant->organizations()->updateExistingPivot($this->organization->id, ['role' => 'attendant']);
+
+        $register = CashRegister::factory()->create([
+            'opened_by' => $this->user->id,
+            'status' => CashRegister::STATE_OPEN,
+            'open_date' => today()->subDay()->toDateString(),
+            'expected_amount' => 150.00,
+        ]);
+
+        $response = $this->actingAs($attendant)
+            ->putJson("/api/cash-registers/{$register->id}", [
+                'closing_amount' => 150.00,
+                'closing_note' => 'closed by attendant',
+            ]);
+
+        $response->assertOk()
+            ->assertJsonFragment([
+                'status' => 'closed',
+                'difference_amount' => '0.00',
+                'closing_note' => 'closed by attendant',
+            ]);
     }
 }

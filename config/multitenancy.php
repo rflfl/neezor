@@ -40,10 +40,10 @@ return [
     | Subdomains Reservados
     |--------------------------------------------------------------------------
     |
-    | Subdomains que não devem ser tratados como tenants.
+    | Subdomains que não devem ser tratados como tenants. Sincronizado
+    | com OrganizationSlugService::RESERVED_SLUGS para que o cadastro
+    | de uma organização e a resolução de tenant usem a mesma lista.
     |
     */
-    'reserved_subdomains' => [
-        'www', 'app', 'api', 'admin', 'mail', 'ftp', 'smtp', 'pop', 'imap',
-    ],
+    'reserved_subdomains' => \App\Multitenancy\OrganizationSlugService::RESERVED_SLUGS,
 ];

@@ -15,6 +15,10 @@ class TenantMiddleware
         $finder = new SubdomainTenantFinder;
         $tenant = $finder->find($request);
 
+        if ($tenant && $request->user() && ! $request->user()->belongsToOrganization($tenant->id)) {
+            $tenant = null;
+        }
+
         if (! $tenant) {
             $finder = new UserCurrentOrganizationFinder;
             $tenant = $finder->find($request);

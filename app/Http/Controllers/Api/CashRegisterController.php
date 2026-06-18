@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Events\CashRegisterClosed;
 use App\Events\CashRegisterOpened;
 use App\Http\Controllers\Controller;
+use App\Http\Requests\CloseCashRegisterRequest;
 use App\Models\CashRegister;
 use App\Services\CashRegisterStatus;
 use Carbon\Carbon;
@@ -64,15 +65,12 @@ class CashRegisterController extends Controller
         return $cashRegister->load(['dailyServiceEntries', 'cashTransactions']);
     }
 
-    public function update(Request $request, CashRegister $cashRegister)
+    public function update(CloseCashRegisterRequest $request, CashRegister $cashRegister)
     {
         $this->authorize('update', $cashRegister);
 
         if ($request->has('closing_amount')) {
-            $validated = $request->validate([
-                'closing_amount' => 'required|numeric|min:0',
-                'closing_note' => 'nullable|string',
-            ]);
+            $validated = $request->validated();
 
             [$closed, $fresh] = DB::transaction(function () use ($cashRegister, $validated, $request) {
                 $fresh = CashRegister::whereKey($cashRegister->id)
@@ -100,12 +98,26 @@ class CashRegisterController extends Controller
             if (! $closed) {
                 return response()->json([
                     'message' => 'Caixa já está fechado',
-                    'errors' => ['status' => ['Caixa já está fechado']],
+                    'errors' => ['cash_register' => ['Caixa já está fechado']],
                     'cash_register_state' => CashRegisterStatus::current(),
                 ], 422);
             }
 
             event(new CashRegisterClosed($fresh));
+
+            $forceClose = $fresh->open_date->lt(CashRegisterStatus::currentBusinessDay());
+
+            Log::channel('security')->info('cash_register.closed', [
+                'register_id' => $fresh->id,
+                'actor_id' => $request->user()->id,
+                'force_close' => $forceClose,
+                'counted_amount' => $fresh->counted_amount,
+                'expected_amount' => $fresh->expected_amount,
+                'difference_amount' => $fresh->difference_amount,
+                'closing_note' => $fresh->closing_note,
+                'open_date' => $fresh->open_date,
+                'organization_id' => $fresh->organization_id,
+            ]);
 
             return response()->json($fresh);
         }
@@ -125,67 +137,6 @@ class CashRegisterController extends Controller
     public function open(Request $request)
     {
         return response()->json(CashRegisterStatus::current());
-    }
-
-    public function closeStale(Request $request, CashRegister $cashRegister)
-    {
-        $this->authorize('closeStale', $cashRegister);
-
-        $validated = $request->validate([
-            'reason' => 'required|string|min:5|max:500',
-        ]);
-
-        $state = CashRegisterStatus::current();
-
-        if ($state['state'] !== CashRegisterStatus::STATE_STALE || $state['register']->id !== $cashRegister->id) {
-            return response()->json([
-                'message' => 'O caixa não está em estado de fechamento forçado',
-                'errors' => ['cash_register' => ['O caixa não está em estado de fechamento forçado']],
-                'cash_register_state' => $state,
-            ], 422);
-        }
-
-        [$closed, $fresh] = DB::transaction(function () use ($cashRegister, $request, $validated) {
-            $fresh = CashRegister::whereKey($cashRegister->id)
-                ->where('status', CashRegister::STATE_OPEN)
-                ->lockForUpdate()
-                ->first();
-
-            if (! $fresh) {
-                return [false, null];
-            }
-
-            $fresh->update([
-                'status' => CashRegister::STATE_CLOSED,
-                'closed_by' => $request->user()->id,
-                'closing_note' => $validated['reason'],
-                'counted_amount' => $fresh->expected_amount,
-                'difference_amount' => 0,
-            ]);
-
-            return [true, $fresh];
-        });
-
-        if (! $closed) {
-            return response()->json([
-                'message' => 'O caixa não está em estado de fechamento forçado',
-                'errors' => ['cash_register' => ['O caixa já foi fechado por outro administrador']],
-                'cash_register_state' => CashRegisterStatus::current(),
-            ], 422);
-        }
-
-        Log::channel('security')->info('cash_register.force_close', [
-            'register_id' => $fresh->id,
-            'actor_id' => $request->user()->id,
-            'reason' => $validated['reason'],
-            'open_date' => $fresh->open_date,
-            'expected_amount' => $fresh->expected_amount,
-            'organization_id' => $fresh->organization_id,
-        ]);
-
-        event(new CashRegisterClosed($fresh));
-
-        return response()->json($fresh);
     }
 
     public function stale(Request $request)

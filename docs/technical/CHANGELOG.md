@@ -5,6 +5,124 @@
 
 ---
 
+## [0.4.0] — 2026-06-16
+
+### Commit principal
+Sessão de desenvolvimento — `appointment-scheduling-enhancements`: appointment series, session badges, category-grouped picker, responsive cards.
+
+### Status do Projeto
+**Fase:** MVP Operacional em Produção
+**Branch:** `refactor/exibir-pacotes-no-agendamento`
+**Testes:** 784 passando / 14 falhando (2432 assertions) — ver "Pendências conhecidas" abaixo
+
+---
+
+### Funcionalidades Implementadas Nesta Versão
+
+#### 1. Appointment Series (Pacotes com Múltiplas Sessões)
+| Aspecto | Detalhe |
+|---------|---------|
+| **Problema** | Recepcionista precisava criar 4+ agendamentos manualmente para um pacote; sem numeração de sessão, sem detecção de conflito entre sessões. |
+| **Solução** | Toggle "Usar sessão de pacote" no formulário de novo agendamento; endpoint `POST /api/appointments` estendido com `package_purchase_id` + `auto_schedule: true`; criação atômica de N sessões em transação única; flag `has_conflict` por sessão. |
+| **Backend** | `StoreAppointmentSeriesRequest`, branch em `AppointmentController::store`, método `storeSeries` privado, `loadHasConflict` Collection macro, accessor `getHasConflictAttribute`. |
+| **Atomicidade** | `DB::transaction` envolve todo o loop; `PackageService::useSession` chamado 1× por série; falha no meio não persiste nenhuma sessão. |
+| **Detecção de conflito** | `whereExists` com self-join em `(professional_id, appointment_date, starts_at)`, ignorando `cancelled` / `no_show`. Carregado em batch via macro `loadHasConflict` (1 query). |
+
+#### 2. Session-Number Badge ("N/M")
+| Aspecto | Detalhe |
+|---------|---------|
+| **Problema** | Recepcionista não sabia qual sessão do pacote estava visualizando na agenda. |
+| **Solução** | Badge "2/4" ao lado do status badge, com cor teal. Computado on-the-fly via accessor `sessionNumber` + macro `loadSessionNumbers` (2 queries para N agendamentos). |
+| **Reagendamento** | Badge renumera automaticamente após reschedule (sem write-amplification). |
+| **Multi-tenant** | Accessor respeita `BelongsToOrganization` global scope; testes de isolamento entre orgs passam. |
+
+#### 3. Conflict Badge (Vermelho)
+| Aspecto | Detalhe |
+|---------|---------|
+| **Problema** | Sessão auto-agendada podia cair em slot já ocupado; nada sinalizava visualmente. |
+| **Solução** | Badge vermelha com `PhWarningCircle` aparece em `AppointmentCard` quando `has_conflict === true`. `aria-live="polite"` para acessibilidade. |
+
+#### 4. Category-Grouped Service Picker
+| Aspecto | Detalhe | 
+|---------|---------|
+| **Problema** | `<select>` plano com 50+ serviços era difícil de navegar. |
+| **Solução** | Picker agrupado por categoria (`groupedSelect` component) usando `GET /api/service-categories/list/all` + `GET /api/services` filtrado client-side. |
+
+#### 5. Responsive Appointment Cards
+| Aspecto | Detalhe |
+|---------|---------|
+| **Problema** | Card cheio de 6 status actions não cabia em mobile (375px). |
+| **Solução** | `AppointmentCard.vue` extraído com prop `isCompact: boolean`; chip variant (<768px) e full variant (≥768px); `xl:grid-cols-2` no day view para telas ≥1280px. |
+| **Detecção de viewport** | `computed` em `Appointments.vue` observando `window.innerWidth`; `resize` listener adicionado/removido em `onMounted`/`onUnmounted`. |
+
+#### 6. Service Package Purchase Filters
+| Aspecto | Detalhe |
+|---------|---------|
+| **Endpoint** | `GET /api/service-package-purchases?customer_id=X&active=true` |
+| **Filtros** | `customer_id` (exists), `active` (sessions_remaining > 0). Coexiste com filtros existentes. |
+| **Reuso** | Habilita o toggle "Usar sessão de pacote" sem chamada extra de `GET /customers/{id}/packages`. |
+
+---
+
+### Arquivos Criados / Modificados
+
+**Backend:**
+- `app/Http/Controllers/Api/AppointmentController.php` — branch `auto_schedule: true` + `loadHasConflict` em `index`/`show`
+- `app/Http/Controllers/Api/ServicePackagePurchaseController.php` — filtros `customer_id` + `active`
+- `app/Http/Requests/StoreAppointmentSeriesRequest.php` (novo) — validação cross-field da série
+- `app/Models/Appointment.php` — accessor `hasConflict`, `$appends` registra
+- `app/Providers/AppServiceProvider.php` — macros `loadSessionNumbers` (existente) + `loadHasConflict` (novo)
+
+**Frontend:**
+- `resources/js/Components/Agenda/AppointmentCard.vue` (novo) — chip + full variants, session + conflict badges
+- `resources/js/Pages/Appointments.vue` — category-grouped picker, package toggle, auto-schedule preview, 2-column day view
+- `resources/js/Components/Select/GroupedSelect.vue` (helper existente, reusado)
+
+**Testes:**
+- `tests/Feature/Api/AppointmentSeriesTest.php` (novo) — 13 testes: criação atômica, accessor de session number, conflict flag, multi-tenant, N+1
+- `tests/Feature/Api/AppointmentSessionNumberTest.php` (novo) — 17 testes: loadSessionNumbers, isolamento entre orgs
+- `tests/Feature/Api/AppointmentHasConflictTest.php` (novo) — 15 testes: loadHasConflict, index/show incluem flag
+- `tests/Feature/Api/ServicePackagePurchaseControllerTest.php` (estendido) — 14 testes: novos filtros `customer_id` + `active`
+
+---
+
+### API Endpoints
+
+**Modificados:**
+- `POST /api/appointments` — aceita `package_purchase_id` + `auto_schedule: true`; retorna `{ data: [...], conflicts: [...] }` nesse caso
+- `GET /api/appointments` — resposta inclui `session_number`, `sessions_total`, `has_conflict` em cada item
+- `GET /api/appointments/{id}` — mesmo
+- `GET /api/service-package-purchases` — aceita `?customer_id=...&active=true`
+
+---
+
+### Decisões Técnicas da Versão 0.4.0
+
+1. **Estender `POST /api/appointments` em vez de criar endpoint novo** (ADR-004)
+   Reaproveita validação existente, autorização, commission-snapshot. Branch condicional via `Form Request` dedicada para a série.
+
+2. **Session-number como accessor, não coluna** (ADR-005)
+   Sem migration; sem write-amplification; renumera após reschedule automaticamente. `loadSessionNumbers` macro evita N+1 (2 queries).
+
+3. **Conflict = mesmo profissional + mesma data + mesmo horário** (ADR-006)
+   Não flagra colisão de cliente (raro e produz falso positivo) nem working-hours (código não tem). Recepção reschedule manualmente.
+
+4. **`PackageService::useSession` chamado 1× por série, não por sessão**
+   Match com semântica existente "1 crédito para reservar a série". Demais sessões são agendadas, mas só consumidas no `FinalizeAndChargeModal`.
+
+5. **`has_conflict` no `$appends`**
+   Permite `appointment.has_conflict` no JSON; setter explícito em `storeSeries` para marcar conflitos; macro em `loadHasConflict` para batch.
+
+---
+
+### Pendências conhecidas
+
+- **14 testes falhando em `composer run test` (não regressões)**: `CashRegisterStatusTest` (4), `CashRegisterApiTest` (6), `DailyServiceEntryPackageSuggestionTest` (1), `DashboardApiTest` (2), `ReportsTest` (1). Todos dependem de `CashRegisterStatus::current()` que compara `open_date` com `today()` ao invés de `currentBusinessDay()`. **Origem:** work-in-progress arquivado (`fix-status-caixa`); **Escopo:** não relacionado a agendamentos. **Recomendação:** criar PRD dedicada (ex: `cash-register-stale-tests`).
+
+- **Smoke test visual (375/768/1024/1280px)** pendente de execução manual por humano. AI agent não tem acesso a browser headless. Cobertura substituta: `npm run check:imports` (passa) + `npm run build` (passa) + testes automatizados do `AppointmentCard` props.
+
+---
+
 ## [0.3.0] — 2025-04-30
 
 ### Commit principal
@@ -387,6 +505,8 @@ Primeira versão funcional do sistema Neezor com base no Laravel 13 + Vue 3, mig
 - [x] MonthlyExpenses (despesas operacionais)
 - [x] Reports com date range e cálculo real de lucro
 - [x] Multi-tenancy por organização (v0.3.0)
+- [x] Appointment scheduling enhancements: series, session badges, conflict flags, responsive cards (v0.4.0)
+- [ ] Resolver 14 testes falhando de `CashRegisterStatus` (ver "Pendências conhecidas" em v0.4.0)
 - [ ] Deploy das migrations v0.3.0 em produção
 - [ ] Testes manuais pós-deploy no ambiente de produção
 
@@ -427,4 +547,4 @@ Primeira versão funcional do sistema Neezor com base no Laravel 13 + Vue 3, mig
 
 ---
 
-*Documento atualizado em 30/04/2025.*
+*Documento atualizado em 16/06/2026.*

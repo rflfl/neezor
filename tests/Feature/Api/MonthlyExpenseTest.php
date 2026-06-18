@@ -580,6 +580,56 @@ class MonthlyExpenseTest extends TestCase
     }
 
     // test
+    public function test_summary_rejects_invalid_start_date_format(): void
+    {
+        $response = $this->actingAs($this->user)
+            ->getJson('/api/monthly-expenses/summary/totals?start_date=not-a-date&end_date=2026-01-31');
+
+        $response->assertStatus(422);
+        $response->assertJsonValidationErrors(['start_date']);
+    }
+
+    // test
+    public function test_summary_rejects_array_valued_date_params(): void
+    {
+        $response = $this->actingAs($this->user)
+            ->getJson('/api/monthly-expenses/summary/totals?start_date[]=2026-01-01&end_date[]=2026-01-31');
+
+        $response->assertStatus(422);
+        $response->assertJsonValidationErrors(['start_date']);
+    }
+
+    // test
+    public function test_index_rejects_invalid_date_format(): void
+    {
+        $response = $this->actingAs($this->user)
+            ->getJson('/api/monthly-expenses?start_date=not-a-date&end_date=2026-01-31');
+
+        $response->assertStatus(422);
+        $response->assertJsonValidationErrors(['start_date']);
+    }
+
+    // test
+    public function test_index_rejects_array_valued_date_params(): void
+    {
+        $response = $this->actingAs($this->user)
+            ->getJson('/api/monthly-expenses?start_date[]=2026-01-01&end_date[]=2026-01-31');
+
+        $response->assertStatus(422);
+        $response->assertJsonValidationErrors(['start_date']);
+    }
+
+    // test
+    public function test_index_rejects_missing_end_date(): void
+    {
+        $response = $this->actingAs($this->user)
+            ->getJson('/api/monthly-expenses?start_date=2026-01-01');
+
+        $response->assertStatus(422);
+        $response->assertJsonValidationErrors(['start_date']);
+    }
+
+    // test
     public function test_summary_excludes_other_tenant_categories(): void
     {
         $myCategory = ExpenseCategory::factory()->create(['name' => 'Mine']);

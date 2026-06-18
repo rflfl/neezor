@@ -11,6 +11,8 @@ use App\Models\Organization;
 use App\Models\Professional;
 use App\Models\Service;
 use App\Models\ServiceCategory;
+use App\Models\ServicePackagePurchase;
+use App\Models\ServicePackageTemplate;
 use App\Models\User;
 use App\Services\TenantManager;
 use Carbon\Carbon;
@@ -96,8 +98,35 @@ class DatabaseSeeder extends Seeder
         }
         $this->command->info("{$services->count()} servicos criados");
 
-        // Criar agendamentos
+        // Criar templates de pacote
         $today = Carbon::today();
+        $packageTemplates = collect();
+        $sessionsPerPackage = 4;
+        foreach ($services->take(6) as $service) {
+            $packageTemplates->push(ServicePackageTemplate::factory()->create([
+                'name' => "Pacote {$service->name}",
+                'sessions_quantity' => $sessionsPerPackage,
+                'price' => round($service->price * $sessionsPerPackage * 0.875, 2),
+                'is_active' => true,
+            ]));
+        }
+        $this->command->info("{$packageTemplates->count()} templates de pacote criados");
+
+        // Criar compras de pacote ativas para alguns clientes
+        $packagePurchases = collect();
+        foreach ($customers->take(5) as $customer) {
+            $template = $packageTemplates->random();
+            $packagePurchases->push(ServicePackagePurchase::factory()->create([
+                'customer_id' => $customer->id,
+                'package_template_id' => $template->id,
+                'sessions_total' => $template->sessions_quantity,
+                'sessions_remaining' => $template->sessions_quantity,
+                'purchase_date' => $today->copy()->subDays(rand(0, 30))->format('Y-m-d'),
+            ]));
+        }
+        $this->command->info("{$packagePurchases->count()} compras de pacote criadas");
+
+        // Criar agendamentos
         $appointments = collect();
 
         for ($i = -20; $i <= 20; $i++) {
@@ -111,7 +140,9 @@ class DatabaseSeeder extends Seeder
                 $hour = rand(8, 18);
                 $minute = rand(0, 1) * 30;
                 $startsAt = sprintf('%02d:%02d', $hour, $minute);
-                $endsAt = sprintf('%02d:%02d', $hour + intdiv($service->duration_minutes, 60), $minute);
+                $endsAt = Carbon::createFromFormat('H:i', $startsAt)
+                    ->addMinutes((int) $service->duration_minutes)
+                    ->format('H:i');
 
                 $status = $date->isFuture() || $date->isToday()
                     ? fake()->randomElement(['scheduled', 'confirmed', 'in_progress'])

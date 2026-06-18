@@ -170,7 +170,7 @@ class ServicePackageFormRequestTest extends TestCase
         $validator = $this->validateRequest(StoreServicePackagePurchaseRequest::class, [
             'customer_id' => $this->customer->id,
             'package_template_id' => $this->activeTemplate->id,
-            'payment_method' => 'card',
+            'payment_method' => 'credit',
         ]);
 
         $this->assertFalse($validator->fails());

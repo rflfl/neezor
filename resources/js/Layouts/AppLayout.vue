@@ -1,15 +1,24 @@
 <script setup lang="ts">
-import { ref, watch } from 'vue';
+import { ref, watch, onMounted } from 'vue';
 import { Head, Link, router, usePage } from '@inertiajs/vue3';
-import { PhSignOut, PhList, PhX, PhBell, PhCaretDown, PhShield } from '@phosphor-icons/vue';
+import { PhSignOut, PhList, PhX, PhBell, PhCaretDown, PhShield, PhCopy, PhCheck, PhGlobe } from '@phosphor-icons/vue';
 import AppReconsentBanner from '@/Components/AppReconsentBanner.vue';
+import CashRegisterStatusBanner from '@/Components/CashRegisterStatusBanner.vue';
 import CashRegisterStaleCleanupBanner from '@/Components/CashRegisterStaleCleanupBanner.vue';
 import ImpersonationBanner from '@/Components/Admin/ImpersonationBanner.vue';
 import { useNavigation, type NavGroup, type NavItem } from '@/composables/useNavigation';
+import { refresh } from '@/composables/useCashRegisterStatus';
 
 defineProps({
   title: String,
 });
+
+type OrganizationShared = {
+  id: number;
+  name: string;
+  slug: string;
+  subdomain_url: string | null;
+} | null;
 
 const page = usePage<{
   auth: {
@@ -23,6 +32,7 @@ const page = usePage<{
       organization_id: number;
       is_super_admin: boolean;
     } | null;
+    organization: OrganizationShared;
   };
   impersonation: null | {
     actor_id: number;
@@ -38,7 +48,34 @@ const page = usePage<{
 }>();
 
 const showingSidebar = ref(false);
+const copied = ref(false);
 const { groups } = useNavigation();
+
+const organization = page.props.auth.organization;
+const subdomainUrl = organization?.subdomain_url ?? null;
+
+const copySubdomain = async () => {
+  if (!subdomainUrl) return;
+
+  try {
+    await navigator.clipboard.writeText(subdomainUrl);
+    copied.value = true;
+    setTimeout(() => {
+      copied.value = false;
+    }, 2000);
+  } catch {
+    const input = document.createElement('input');
+    input.value = subdomainUrl;
+    document.body.appendChild(input);
+    input.select();
+    document.execCommand('copy');
+    document.body.removeChild(input);
+    copied.value = true;
+    setTimeout(() => {
+      copied.value = false;
+    }, 2000);
+  }
+};
 
 const groupKey = (label: string | null) => label ?? '__root__';
 
@@ -100,6 +137,10 @@ syncActiveExpansion();
 
 watch(() => page.url, syncActiveExpansion);
 
+onMounted(() => {
+  refresh();
+});
+
 const logout = () => {
   router.post(route('logout'));
 };
@@ -114,8 +155,6 @@ const logout = () => {
       :needs_reconsent="page.props.auth.user.needs_reconsent"
       :reconsent_deadline="page.props.auth.user.reconsent_deadline"
     />
-
-    <CashRegisterStaleCleanupBanner v-if="page.props.auth.user?.role === 'admin'" />
 
     <ImpersonationBanner />
 
@@ -224,10 +263,48 @@ const logout = () => {
           </div>
         </div>
       </nav>
+
+      <!-- Tenant subdomain footer (multi-tenant mode only) -->
+      <div
+        v-if="subdomainUrl"
+        class="shrink-0 border-t border-border/50 p-4 bg-surface dark:bg-zinc-900/50"
+      >
+        <div class="flex items-center gap-2 mb-1.5">
+          <PhGlobe class="w-3.5 h-3.5 text-muted" />
+          <span class="text-xs font-semibold uppercase tracking-wider text-muted">
+            Seu endereço
+          </span>
+        </div>
+        <div class="flex items-center gap-1.5 bg-white dark:bg-zinc-800 border border-border/50 rounded-lg px-2.5 py-1.5">
+          <a
+            :href="subdomainUrl"
+            target="_blank"
+            rel="noopener"
+            class="flex-1 text-xs text-text dark:text-white font-mono truncate hover:text-primary transition-colors"
+            :title="subdomainUrl"
+          >
+            {{ subdomainUrl.replace(/^https?:\/\//, '') }}
+          </a>
+          <button
+            type="button"
+            @click="copySubdomain"
+            class="shrink-0 p-1 text-muted hover:text-primary transition-colors"
+            :title="copied ? 'Copiado!' : 'Copiar URL'"
+            :aria-label="copied ? 'Copiado!' : 'Copiar URL'"
+          >
+            <PhCheck v-if="copied" class="w-3.5 h-3.5 text-success" />
+            <PhCopy v-else class="w-3.5 h-3.5" />
+          </button>
+        </div>
+      </div>
     </aside>
 
     <!-- Main content -->
     <div class="lg:pl-64">
+      <CashRegisterStatusBanner v-if="page.props.auth.user" />
+
+      <CashRegisterStaleCleanupBanner v-if="page.props.auth.user?.role === 'admin'" />
+
       <!-- Top bar -->
       <header class="h-16 bg-white dark:bg-zinc-900 border-b border-border/50 flex items-center justify-between px-4 sticky top-0 z-30">
         <div class="flex items-center gap-4">
@@ -261,9 +338,14 @@ const logout = () => {
           <div class="flex items-center gap-3 pl-3 border-l border-border/50">
             <div class="text-right hidden sm:block">
               <p class="text-sm font-medium text-text dark:text-white">{{ $page.props.auth.user?.name }}</p>
-              <p class="text-xs text-muted">Admin</p>
+              <p class="text-xs text-muted">
+                <span v-if="organization">{{ organization.name }}</span>
+                <span v-if="organization && $page.props.auth.user" class="mx-1">·</span>
+                <span v-if="$page.props.auth.user?.role === 'admin'">Admin</span>
+                <span v-else>Atendente</span>
+              </p>
             </div>
-            <button @click="logout" class="p-2 text-muted hover:text-danger transition-colors">
+            <button @click="logout" class="p-2 text-muted hover:text-danger transition-colors" title="Sair">
               <PhSignOut class="w-5 h-5" />
             </button>
           </div>

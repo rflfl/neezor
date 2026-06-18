@@ -3,6 +3,7 @@ import { ref, reactive, computed, onMounted } from 'vue';
 import { PhPackage, PhPlus, PhX, PhPencil, PhTrash, PhMagnifyingGlass, PhCurrencyCircleDollar } from '@phosphor-icons/vue';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import { useApi, localDateStr } from '@/composables/useApi';
+import { PAYMENT_METHODS, PAYMENT_METHOD_LABELS } from '@/lib/paymentMethod';
 
 const api = useApi();
 
@@ -491,9 +492,7 @@ const hasOpenCashRegister = computed(() => cashRegister.value !== null);
                 required
                 class="w-full px-4 py-2 bg-secondary/30 dark:bg-zinc-800 border border-border/50 rounded-xl focus:border-teal-600 focus:ring-2 focus:ring-teal-600/20 outline-none"
               >
-                <option value="pix">PIX</option>
-                <option value="cash">Dinheiro</option>
-                <option value="card">Cartão</option>
+                <option v-for="m in PAYMENT_METHODS" :key="m" :value="m">{{ PAYMENT_METHOD_LABELS[m] }}</option>
               </select>
             </div>
 

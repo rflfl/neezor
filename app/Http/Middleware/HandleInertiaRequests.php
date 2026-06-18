@@ -4,6 +4,7 @@ namespace App\Http\Middleware;
 
 use App\Models\Organization;
 use App\Models\User;
+use App\Multitenancy\SubdomainUrlBuilder;
 use App\Services\LegalService;
 use App\Services\TenantManager;
 use Illuminate\Http\Request;
@@ -35,6 +36,8 @@ class HandleInertiaRequests extends Middleware
         }
 
         $tenant = TenantManager::getCurrentTenant();
+        $subdomainUrl = app(SubdomainUrlBuilder::class)
+            ->buildFor($tenant, $request, '/');
 
         $impersonation = null;
         $sessionData = session('impersonation');
@@ -69,6 +72,12 @@ class HandleInertiaRequests extends Middleware
                     'role' => $user->getRoleForOrganization($tenant),
                     'organization_id' => $tenant?->id,
                     'is_super_admin' => $user->isSuperAdmin(),
+                ] : null,
+                'organization' => $tenant ? [
+                    'id' => $tenant->id,
+                    'name' => $tenant->name,
+                    'slug' => $tenant->slug,
+                    'subdomain_url' => $subdomainUrl,
                 ] : null,
             ],
             'impersonation' => $impersonation,

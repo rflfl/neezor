@@ -16,8 +16,7 @@ class SubdomainTenantFinder implements TenantFinder
         if (count($parts) >= 3) {
             $subdomain = $parts[0];
 
-            // Ignora 'www' e subdomínios reservados
-            if (! in_array($subdomain, ['www', 'app', 'api', 'admin'])) {
+            if (! in_array($subdomain, OrganizationSlugService::RESERVED_SLUGS, true)) {
                 return Organization::where('slug', $subdomain)
                     ->where('status', 'active')
                     ->first();

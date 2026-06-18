@@ -11,7 +11,7 @@ export interface CashRegister {
   close_date: string | null;
   close_time: string | null;
   closing_note: string | null;
-  opened_by: number;
+  opened_by: number | { id: number; name: string };
   closed_by: number | null;
   created_at: string;
   updated_at: string;

@@ -7,6 +7,7 @@ use App\Models\Customer;
 use App\Models\DailyServiceEntry;
 use App\Models\Professional;
 use App\Models\Service;
+use App\Support\PaymentMethod;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
 class DailyServiceEntryFactory extends Factory
@@ -29,12 +30,39 @@ class DailyServiceEntryFactory extends Factory
             'appointment_id' => null,
             'service_date' => fake()->dateTimeBetween('-30 days', 'now')->format('Y-m-d'),
             'gross_amount' => $grossAmount,
+            'original_appointment_price' => fake()->randomFloat(2, 30, 300),
             'professional_percentage' => $professionalPercentage,
             'professional_amount' => $professionalAmount,
             'salon_amount' => $salonAmount,
             'payment_status' => $paymentStatus,
-            'payment_method' => $paymentStatus === 'paid' ? fake()->randomElement(['cash', 'pix', 'card', 'mixed']) : null,
+            'payment_method' => $paymentStatus === 'paid' ? fake()->randomElement(PaymentMethod::ALL) : null,
             'notes' => fake()->optional(0.2)->sentence(),
         ];
+    }
+
+    public function paid(): static
+    {
+        return $this->state(fn () => [
+            'payment_status' => 'paid',
+            'payment_method' => 'pix',
+            'cash_register_id' => CashRegister::factory(),
+        ]);
+    }
+
+    public function pending(): static
+    {
+        return $this->state(fn () => [
+            'payment_status' => 'pending',
+            'payment_method' => null,
+            'cash_register_id' => null,
+        ]);
+    }
+
+    public function forCashRegister(CashRegister $cashRegister): static
+    {
+        return $this->state(fn () => [
+            'cash_register_id' => $cashRegister->id,
+            'payment_status' => 'paid',
+        ]);
     }
 }

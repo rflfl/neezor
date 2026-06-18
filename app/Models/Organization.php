@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Multitenancy\OrganizationSlugService;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
@@ -23,6 +24,17 @@ class Organization extends Model
         'status' => 'string',
         'plan' => 'string',
     ];
+
+    /**
+     * Normalize the slug on assignment so every code path
+     * (registration, seeders, factories, future admin controllers)
+     * writes a DNS-safe subdomain identifier, regardless of how
+     * the value was supplied.
+     */
+    public function setSlugAttribute(?string $value): void
+    {
+        $this->attributes['slug'] = app(OrganizationSlugService::class)->normalize($value);
+    }
 
     public function users(): BelongsToMany
     {
