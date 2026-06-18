@@ -163,6 +163,9 @@ class AppointmentController extends Controller
             event(new AppointmentStatusUpdated($appointment, $oldStatus, $validated['status']));
         }
 
+        (new Collection([$appointment]))->loadSessionNumbers();
+        (new Collection([$appointment]))->loadHasConflict();
+
         return response()->json($appointment->load(['customer', 'professional', 'service']));
     }
 

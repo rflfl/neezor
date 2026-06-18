@@ -471,6 +471,78 @@ class AppointmentApiTest extends TestCase
             'PATCH that only changes status must issue exactly one UPDATE on appointments, got '.$updateCount);
     }
 
+    public function test_update_on_package_appointment_does_not_trigger_per_response_session_or_conflict_queries(): void
+    {
+        $template = ServicePackageTemplate::factory()->create();
+        $package = ServicePackagePurchase::factory()->create([
+            'customer_id' => $this->customer->id,
+            'package_template_id' => $template->id,
+            'sessions_total' => 3,
+        ]);
+
+        Appointment::factory()->create([
+            'customer_id' => $this->customer->id,
+            'professional_id' => $this->professional->id,
+            'service_id' => $this->service->id,
+            'package_purchase_id' => $package->id,
+            'appointment_date' => '2026-06-01',
+            'starts_at' => '10:00',
+        ]);
+
+        $target = Appointment::factory()->create([
+            'customer_id' => $this->customer->id,
+            'professional_id' => $this->professional->id,
+            'service_id' => $this->service->id,
+            'package_purchase_id' => $package->id,
+            'appointment_date' => '2026-06-08',
+            'starts_at' => '10:00',
+            'status' => 'scheduled',
+        ]);
+
+        $this->actingAs($this->user);
+
+        DB::enableQueryLog();
+        DB::flushQueryLog();
+
+        $this->putJson("/api/appointments/{$target->id}", [
+            'status' => 'confirmed',
+        ])->assertOk()
+            ->assertJsonFragment([
+                'session_number' => 2,
+                'sessions_total' => 3,
+                'has_conflict' => false,
+            ]);
+
+        $queries = DB::getQueryLog();
+
+        $sessionNumberQueries = collect($queries)
+            ->filter(fn ($q) => str_contains($q['query'], 'select "id" from "appointments"')
+                && str_contains($q['query'], 'order by "appointment_date" asc, "starts_at" asc, "id" asc'))
+            ->count();
+
+        $hasConflictQueries = collect($queries)
+            ->filter(fn ($q) => str_contains($q['query'], 'from "appointments"')
+                && str_contains($q['query'], 'where "professional_id" = ?')
+                && str_contains($q['query'], 'where "id" != ?'))
+            ->count();
+
+        $lazyPackagePurchaseQueries = collect($queries)
+            ->filter(fn ($q) => str_contains($q['query'], 'select * from "service_package_purchases" where "id" = ?')
+                && str_contains($q['query'], 'limit 1'))
+            ->count();
+
+        $this->assertSame(0, $sessionNumberQueries,
+            'PATCH response on a package appointment must not run the session_number accessor query, got '
+                .$sessionNumberQueries.' ('.json_encode(array_map(fn ($q) => $q['query'], $queries)).')');
+
+        $this->assertSame(0, $hasConflictQueries,
+            'PATCH response on a package appointment must not run computeHasConflict, got '.$hasConflictQueries);
+
+        $this->assertSame(0, $lazyPackagePurchaseQueries,
+            'PATCH response on a package appointment must not lazy-load service_package_purchases, got '
+                .$lazyPackagePurchaseQueries);
+    }
+
     // test
     public function test_deletes_an_appointment()
     {
