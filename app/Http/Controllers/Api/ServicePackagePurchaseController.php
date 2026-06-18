@@ -17,6 +17,8 @@ class ServicePackagePurchaseController extends Controller
     public function index(Request $request)
     {
         $query = ServicePackagePurchase::with(['customer', 'template'])
+            ->when($request->customer_id, fn ($q, $customerId) => $q->where('customer_id', $customerId))
+            ->when($request->boolean('active'), fn ($q) => $q->where('sessions_remaining', '>', 0))
             ->orderBy('purchase_date', 'desc');
 
         return $query->paginate(30);
