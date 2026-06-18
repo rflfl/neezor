@@ -488,6 +488,35 @@ class AppointmentSeriesTest extends TestCase
     }
 
     #[Test]
+    public function test_returns_422_when_package_purchase_has_zero_sessions_total()
+    {
+        $template = ServicePackageTemplate::factory()->create();
+        $purchase = ServicePackagePurchase::factory()->create([
+            'customer_id' => $this->customer->id,
+            'package_template_id' => $template->id,
+            'sessions_total' => 0,
+            'sessions_remaining' => 1,
+        ]);
+
+        $response = $this->actingAs($this->user)
+            ->postJson('/api/appointments', [
+                'customer_id' => $this->customer->id,
+                'professional_id' => $this->professional->id,
+                'service_id' => $this->service->id,
+                'appointment_date' => now()->addDay()->format('Y-m-d'),
+                'starts_at' => '10:00',
+                'package_purchase_id' => $purchase->id,
+                'auto_schedule' => true,
+            ]);
+
+        $response->assertStatus(422)
+            ->assertJsonValidationErrors(['package_purchase_id']);
+
+        $this->assertDatabaseCount('appointments', 0);
+        $this->assertDatabaseCount('service_package_usages', 0);
+    }
+
+    #[Test]
     public function test_returns_422_when_package_purchase_belongs_to_another_org()
     {
         $otherOrganization = Organization::factory()->create();

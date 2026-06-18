@@ -85,6 +85,13 @@ class StoreAppointmentSeriesRequest extends FormRequest
                     'A compra de pacote não possui sessões restantes.'
                 );
             }
+
+            if ((int) $purchase->sessions_total <= 0) {
+                $validator->errors()->add(
+                    'package_purchase_id',
+                    'A compra de pacote não possui sessões totais configuradas.'
+                );
+            }
         });
     }
 }

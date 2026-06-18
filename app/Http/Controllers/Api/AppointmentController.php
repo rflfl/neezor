@@ -183,6 +183,12 @@ class AppointmentController extends Controller
         $startsAt = $validated['starts_at'];
         $sessionCount = (int) $purchase->sessions_total;
 
+        if ($sessionCount <= 0) {
+            throw ValidationException::withMessages([
+                'package_purchase_id' => 'A compra de pacote não possui sessões totais configuradas.',
+            ]);
+        }
+
         try {
             [$sessions, $conflicts] = DB::transaction(function () use ($validated, $service, $purchase, $session1Date, $startsAt, $sessionCount) {
                 $created = new Collection;
@@ -222,7 +228,7 @@ class AppointmentController extends Controller
 
                 return [$created, $conflicts];
             });
-        } catch (\RuntimeException $e) {
+        } catch (\Throwable $e) {
             Log::warning('appointment.series_creation_blocked', [
                 'organization_id' => TenantManager::getTenantId(),
                 'package_purchase_id' => $validated['package_purchase_id'],
