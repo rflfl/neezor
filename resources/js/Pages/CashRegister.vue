@@ -216,9 +216,7 @@ const transactionTypeLabels: Record<string, { label: string; color: string; icon
             aria-live="assertive"
             class="bg-white dark:bg-zinc-900 rounded-2xl p-6 border border-border/50 text-center"
           >
-            <p class="text-sm text-muted">
-              Não foi possível carregar os dados do caixa. Tente recarregar a página.
-            </p>
+            <p class="text-sm text-muted">{{ loadError }}</p>
           </div>
         </template>
         <template v-else-if="isRegisterLoading">
