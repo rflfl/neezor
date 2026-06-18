@@ -56,7 +56,7 @@ class InertiaAdminPageTest extends TestCase
 
         $response = $this->withoutVite()
             ->actingAs($superAdmin)
-            ->get('/dashboard');
+            ->get('/admin');
 
         $response->assertOk();
         $props = $response->inertiaProps('auth');
@@ -84,7 +84,7 @@ class InertiaAdminPageTest extends TestCase
 
         $response = $this->withoutVite()
             ->actingAs($superAdmin)
-            ->get('/dashboard');
+            ->get('/admin');
 
         $response->assertOk();
         $impersonation = $response->inertiaProps('impersonation');
@@ -99,7 +99,7 @@ class InertiaAdminPageTest extends TestCase
 
         $response = $this->withoutVite()
             ->actingAs($superAdmin)
-            ->get('/dashboard');
+            ->get('/admin');
 
         $response->assertOk();
         $props = $response->inertiaProps('auth');
@@ -127,7 +127,7 @@ class InertiaAdminPageTest extends TestCase
 
         $response = $this->withoutVite()
             ->actingAs($superAdmin)
-            ->get('/dashboard');
+            ->get('/admin');
 
         $response->assertOk();
         $response->assertInertia(fn ($page) => $page
