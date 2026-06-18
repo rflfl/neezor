@@ -2,9 +2,8 @@
 
 namespace Database\Factories;
 
-use App\Models\CashTransaction;
 use App\Models\CashRegister;
-use App\Models\Organization;
+use App\Models\CashTransaction;
 use App\Models\User;
 use App\Support\PaymentMethod;
 use Illuminate\Database\Eloquent\Factories\Factory;

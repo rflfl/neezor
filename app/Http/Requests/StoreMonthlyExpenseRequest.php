@@ -19,7 +19,7 @@ class StoreMonthlyExpenseRequest extends FormRequest
             'description' => ['required', 'string', 'max:500'],
             'amount' => ['required', 'numeric', 'min:0.01'],
             'category_ids' => ['array'],
-            'category_ids.*' => ['integer', 'exists:expense_categories,id,organization_id,' . TenantManager::getTenantId()],
+            'category_ids.*' => ['integer', 'exists:expense_categories,id,organization_id,'.TenantManager::getTenantId()],
         ];
     }
 

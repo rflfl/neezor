@@ -4,6 +4,13 @@ namespace Tests\Feature;
 
 use App\Models\Config;
 use App\Models\ConsentLog;
+use App\Models\ExpenseCategory;
+use App\Models\Organization;
+use App\Models\Plan;
+use App\Models\Subscription;
+use App\Models\User;
+use Database\Seeders\PlanSeeder;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Log;
 use Laravel\Fortify\Features;
@@ -17,6 +24,7 @@ class RegistrationTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+        $this->seed(PlanSeeder::class);
         Config::create(['key' => 'terms_version', 'value' => '1.0.0']);
         Config::create(['key' => 'policy_version', 'value' => '1.0.0']);
     }
@@ -80,7 +88,7 @@ class RegistrationTest extends TestCase
         $this->assertAuthenticated();
         $response->assertRedirect(route('dashboard', absolute: false));
 
-        $user = \App\Models\User::where('email', 'test@example.com')->first();
+        $user = User::where('email', 'test@example.com')->first();
         $this->assertNotNull($user);
 
         $this->assertDatabaseCount('consent_logs', 2);
@@ -143,17 +151,17 @@ class RegistrationTest extends TestCase
             'terms' => Jetstream::hasTermsAndPrivacyPolicyFeature(),
         ]);
 
-        $user = \App\Models\User::where('email', 'dono@example.com')->first();
+        $user = User::where('email', 'dono@example.com')->first();
         $this->assertNotNull($user);
 
         $this->assertNotNull($user->current_organization_id, 'User must have a current_organization_id after registration');
 
-        $org = \App\Models\Organization::find($user->current_organization_id);
+        $org = Organization::find($user->current_organization_id);
         $this->assertNotNull($org, 'Organization must exist');
         $this->assertEquals('Salão da Esquina', $org->name);
         $this->assertEquals('salao-da-esquina', $org->slug);
-        $this->assertEquals('active', $org->status);
-        $this->assertEquals('trial', $org->plan);
+        $this->assertEquals('trial', $org->status);
+        $this->assertEquals('basic', $org->plan);
 
         $this->assertTrue($user->organizations()->where('organizations.id', $org->id)->exists());
         $this->assertEquals('admin', $user->organizations()->where('organizations.id', $org->id)->first()->pivot->role);
@@ -165,7 +173,7 @@ class RegistrationTest extends TestCase
             $this->markTestSkipped('Registration support is not enabled.');
         }
 
-        \App\Models\Organization::create([
+        Organization::create([
             'name' => 'Salão Repetido',
             'slug' => 'salao-repetido',
             'status' => 'active',
@@ -181,10 +189,10 @@ class RegistrationTest extends TestCase
             'terms' => Jetstream::hasTermsAndPrivacyPolicyFeature(),
         ]);
 
-        $user = \App\Models\User::where('email', 'outro@example.com')->first();
+        $user = User::where('email', 'outro@example.com')->first();
         $this->assertNotNull($user);
 
-        $org = \App\Models\Organization::find($user->current_organization_id);
+        $org = Organization::find($user->current_organization_id);
         $this->assertEquals('salao-repetido-1', $org->slug);
     }
 
@@ -222,19 +230,107 @@ class RegistrationTest extends TestCase
             'terms' => Jetstream::hasTermsAndPrivacyPolicyFeature(),
         ]);
 
-        $user = \App\Models\User::where('email', 'com-categorias@example.com')->first();
+        $user = User::where('email', 'com-categorias@example.com')->first();
         $this->assertNotNull($user);
 
-        $org = \App\Models\Organization::find($user->current_organization_id);
+        $org = Organization::find($user->current_organization_id);
         $this->assertNotNull($org);
 
-        foreach (\App\Models\ExpenseCategory::DEFAULTS as $name) {
+        foreach (ExpenseCategory::DEFAULTS as $name) {
             $this->assertDatabaseHas('expense_categories', [
                 'organization_id' => $org->id,
                 'name' => $name,
             ]);
         }
 
-        $this->assertEquals(count(\App\Models\ExpenseCategory::DEFAULTS), \App\Models\ExpenseCategory::where('organization_id', $org->id)->count());
+        $this->assertEquals(count(ExpenseCategory::DEFAULTS), ExpenseCategory::where('organization_id', $org->id)->count());
+    }
+
+    public function test_registration_creates_subscription_with_trialing_status(): void
+    {
+        if (! Features::enabled(Features::registration())) {
+            $this->markTestSkipped('Registration support is not enabled.');
+        }
+
+        $this->post('/register', [
+            'name' => 'Assinante Teste',
+            'salon_name' => 'Salão Assinante',
+            'email' => 'assinante@example.com',
+            'password' => 'password',
+            'password_confirmation' => 'password',
+            'terms' => Jetstream::hasTermsAndPrivacyPolicyFeature(),
+        ]);
+
+        $user = User::where('email', 'assinante@example.com')->first();
+        $this->assertNotNull($user);
+
+        $org = Organization::find($user->current_organization_id);
+        $this->assertNotNull($org);
+
+        $plan = Plan::where('slug', 'basic')->first();
+        $this->assertNotNull($plan);
+
+        $this->assertDatabaseHas('subscriptions', [
+            'organization_id' => $org->id,
+            'plan_id' => $plan->id,
+            'status' => 'trialing',
+            'provider' => 'manual',
+        ]);
+
+        $subscription = Subscription::where('organization_id', $org->id)->first();
+        $this->assertNotNull($subscription);
+        $this->assertNotNull($subscription->trial_ends_at);
+        $this->assertEqualsWithDelta(
+            now()->addDays(14)->timestamp,
+            $subscription->trial_ends_at->timestamp,
+            2,
+        );
+    }
+
+    public function test_registration_user_attached_as_admin_to_org(): void
+    {
+        if (! Features::enabled(Features::registration())) {
+            $this->markTestSkipped('Registration support is not enabled.');
+        }
+
+        $this->post('/register', [
+            'name' => 'Admin Teste',
+            'salon_name' => 'Salão Admin',
+            'email' => 'admin-teste@example.com',
+            'password' => 'password',
+            'password_confirmation' => 'password',
+            'terms' => Jetstream::hasTermsAndPrivacyPolicyFeature(),
+        ]);
+
+        $user = User::where('email', 'admin-teste@example.com')->first();
+        $this->assertNotNull($user);
+
+        $org = Organization::find($user->current_organization_id);
+        $this->assertNotNull($org);
+
+        $this->assertTrue($user->organizations()->where('organizations.id', $org->id)->exists());
+        $this->assertEquals('admin', $user->organizations()->where('organizations.id', $org->id)->first()->pivot->role);
+    }
+
+    public function test_registration_fails_when_basic_plan_is_missing(): void
+    {
+        if (! Features::enabled(Features::registration())) {
+            $this->markTestSkipped('Registration support is not enabled.');
+        }
+
+        Plan::where('slug', 'basic')->delete();
+
+        $this->withoutExceptionHandling();
+
+        $this->expectException(ModelNotFoundException::class);
+
+        $this->post('/register', [
+            'name' => 'Sem Plano',
+            'salon_name' => 'Salão Sem Plano',
+            'email' => 'sem-plano@example.com',
+            'password' => 'password',
+            'password_confirmation' => 'password',
+            'terms' => Jetstream::hasTermsAndPrivacyPolicyFeature(),
+        ]);
     }
 }

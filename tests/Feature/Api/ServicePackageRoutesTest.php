@@ -17,6 +17,7 @@ class ServicePackageRoutesTest extends TestCase
     use RefreshDatabase;
 
     protected Organization $testOrg;
+
     protected User $adminUser;
 
     protected function setUp(): void

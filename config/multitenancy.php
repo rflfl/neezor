@@ -1,5 +1,9 @@
 <?php
 
+use App\Models\Organization;
+use App\Multitenancy\SubdomainTenantFinder;
+use App\Multitenancy\UserCurrentOrganizationFinder;
+
 return [
     /*
     |--------------------------------------------------------------------------
@@ -9,7 +13,7 @@ return [
     | O model que representa o tenant (organização) no sistema.
     |
     */
-    'tenant_model' => \App\Models\Organization::class,
+    'tenant_model' => Organization::class,
 
     /*
     |--------------------------------------------------------------------------
@@ -19,7 +23,7 @@ return [
     | A classe responsável por identificar o tenant atual baseado na requisição.
     |
     */
-    'tenant_finder' => \App\Multitenancy\SubdomainTenantFinder::class,
+    'tenant_finder' => SubdomainTenantFinder::class,
 
     /*
     |--------------------------------------------------------------------------
@@ -29,7 +33,7 @@ return [
     | Se o primary finder não encontrar o tenant, este será usado.
     |
     */
-    'fallback_finder' => \App\Multitenancy\UserCurrentOrganizationFinder::class,
+    'fallback_finder' => UserCurrentOrganizationFinder::class,
 
     /*
     |--------------------------------------------------------------------------

@@ -14,7 +14,9 @@ class ServicePackageTemplateApiTest extends TestCase
     use RefreshDatabase;
 
     protected ?Organization $organization = null;
+
     protected User $adminUser;
+
     protected User $attendantUser;
 
     protected function setUp(): void

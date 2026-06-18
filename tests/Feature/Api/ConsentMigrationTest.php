@@ -44,7 +44,7 @@ class ConsentMigrationTest extends TestCase
 
     public function test_consent_logs_has_foreign_key_on_user_id()
     {
-        $fks = DB::select("PRAGMA foreign_key_list(consent_logs)");
+        $fks = DB::select('PRAGMA foreign_key_list(consent_logs)');
         $userFk = collect($fks)->firstWhere('from', 'user_id');
         $this->assertNotNull($userFk);
         $this->assertEquals('users', $userFk->table);
@@ -53,7 +53,7 @@ class ConsentMigrationTest extends TestCase
 
     public function test_consent_logs_has_nullable_foreign_key_on_organization_id()
     {
-        $fks = DB::select("PRAGMA foreign_key_list(consent_logs)");
+        $fks = DB::select('PRAGMA foreign_key_list(consent_logs)');
         $orgFk = collect($fks)->firstWhere('from', 'organization_id');
         $this->assertNotNull($orgFk);
         $this->assertEquals('organizations', $orgFk->table);
@@ -84,7 +84,7 @@ class ConsentMigrationTest extends TestCase
 
     public function test_config_value_is_string_column()
     {
-        $columns = DB::select("PRAGMA table_info(config)");
+        $columns = DB::select('PRAGMA table_info(config)');
         $valueCol = collect($columns)->firstWhere('name', 'value');
         $this->assertNotNull($valueCol);
         $this->assertMatchesRegularExpression('/(varchar|text|string)/i', $valueCol->type);

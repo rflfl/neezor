@@ -2,8 +2,9 @@
 
 namespace App\Policies;
 
-use App\Models\User;
 use App\Models\CashTransaction;
+use App\Models\User;
+use App\Services\TenantManager;
 use Illuminate\Auth\Access\HandlesAuthorization;
 
 class CashTransactionPolicy
@@ -12,7 +13,8 @@ class CashTransactionPolicy
 
     public function create(User $user): bool
     {
-        $tenantId = \App\Services\TenantManager::getTenantId();
+        $tenantId = TenantManager::getTenantId();
+
         return $tenantId && $user->belongsToOrganization($tenantId);
     }
 

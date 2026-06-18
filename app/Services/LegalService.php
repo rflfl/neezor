@@ -44,11 +44,10 @@ class LegalService
     public static function userNeedsReconsent(User $user): bool
     {
         $latestTerms = self::latestConsent($user, 'terms');
-        if (!$latestTerms) {
+        if (! $latestTerms) {
             return true;
         }
 
         return $latestTerms->version !== ConfigService::currentTermsVersion();
     }
-
-    }
+}

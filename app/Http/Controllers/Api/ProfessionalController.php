@@ -39,6 +39,7 @@ class ProfessionalController extends Controller
     public function show(Professional $professional)
     {
         $this->authorize('view', $professional);
+
         return $professional->load(['appointments', 'dailyServiceEntries']);
     }
 
@@ -63,6 +64,7 @@ class ProfessionalController extends Controller
     {
         $this->authorize('delete', $professional);
         $professional->delete();
+
         return response()->json(null, 204);
     }
 }

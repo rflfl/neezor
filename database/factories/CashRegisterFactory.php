@@ -3,7 +3,6 @@
 namespace Database\Factories;
 
 use App\Models\CashRegister;
-use App\Models\Organization;
 use App\Models\User;
 use App\Services\CashRegisterStatus;
 use Illuminate\Database\Eloquent\Factories\Factory;

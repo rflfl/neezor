@@ -23,7 +23,7 @@ class UsePackageSessionRequest extends FormRequest
     public function withValidator($validator): void
     {
         $validator->after(function ($validator) {
-            if (!$this->appointment_id && !$this->daily_entry_id) {
+            if (! $this->appointment_id && ! $this->daily_entry_id) {
                 $validator->errors()->add(
                     'appointment_id',
                     'É necessário informar um agendamento ou um lançamento diário.'

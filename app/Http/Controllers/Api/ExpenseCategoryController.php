@@ -15,7 +15,7 @@ class ExpenseCategoryController extends Controller
         $this->authorize('viewAny', ExpenseCategory::class);
 
         $query = ExpenseCategory::query()
-            ->when($request->search, fn($q) => $q->where('name', 'like', '%' . $request->search . '%'))
+            ->when($request->search, fn ($q) => $q->where('name', 'like', '%'.$request->search.'%'))
             ->withCount('monthlyExpenses')
             ->orderBy('name');
 

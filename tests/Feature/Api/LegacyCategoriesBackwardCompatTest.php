@@ -3,7 +3,6 @@
 namespace Tests\Feature\Api;
 
 use App\Models\ExpenseCategory;
-use App\Models\MonthlyExpense;
 use App\Models\ServiceCategory;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;

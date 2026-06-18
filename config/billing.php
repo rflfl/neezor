@@ -1,0 +1,27 @@
+<?php
+
+use App\Services\Billing\AsaasBillingProvider;
+use App\Services\Billing\ManualBillingProvider;
+use App\Services\Billing\StripeBillingProvider;
+
+return [
+    'default' => env('BILLING_DRIVER', 'manual'),
+
+    'drivers' => [
+        'manual' => ManualBillingProvider::class,
+        'asaas' => AsaasBillingProvider::class,
+        'stripe' => StripeBillingProvider::class,
+    ],
+
+    'mrr_change_threshold' => (float) env('BILLING_MRR_CHANGE_THRESHOLD', 0.10),
+
+    'asaas' => [
+        'api_key' => env('ASAAS_API_KEY'),
+        'sandbox' => env('ASAAS_SANDBOX', true),
+    ],
+
+    'stripe' => [
+        'secret' => env('STRIPE_SECRET'),
+        'webhook_secret' => env('STRIPE_WEBHOOK_SECRET'),
+    ],
+];

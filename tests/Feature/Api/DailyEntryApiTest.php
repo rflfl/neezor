@@ -19,8 +19,11 @@ class DailyEntryApiTest extends TestCase
     use RefreshDatabase;
 
     protected User $user;
+
     protected Customer $customer;
+
     protected Professional $professional;
+
     protected Service $service;
 
     protected function setUp(): void

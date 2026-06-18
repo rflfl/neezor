@@ -4,8 +4,10 @@ namespace Tests\Feature\Api;
 
 use App\Models\ExpenseCategory;
 use App\Models\MonthlyExpense;
+use App\Models\Organization;
 use App\Models\Service;
 use App\Models\ServiceCategory;
+use App\Services\TenantManager;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -47,7 +49,7 @@ class CategoryMigrationTest extends TestCase
 
     public function test_service_categories_has_foreign_key_on_organization_id()
     {
-        $fks = DB::select("PRAGMA foreign_key_list(service_categories)");
+        $fks = DB::select('PRAGMA foreign_key_list(service_categories)');
         $orgFk = collect($fks)->firstWhere('from', 'organization_id');
         $this->assertNotNull($orgFk);
         $this->assertEquals('organizations', $orgFk->table);
@@ -86,7 +88,7 @@ class CategoryMigrationTest extends TestCase
 
     public function test_expense_categories_has_foreign_key_on_organization_id()
     {
-        $fks = DB::select("PRAGMA foreign_key_list(expense_categories)");
+        $fks = DB::select('PRAGMA foreign_key_list(expense_categories)');
         $orgFk = collect($fks)->firstWhere('from', 'organization_id');
         $this->assertNotNull($orgFk);
         $this->assertEquals('organizations', $orgFk->table);
@@ -127,7 +129,7 @@ class CategoryMigrationTest extends TestCase
 
     public function test_service_category_service_pivot_has_cascade_foreign_keys()
     {
-        $fks = DB::select("PRAGMA foreign_key_list(service_category_service)");
+        $fks = DB::select('PRAGMA foreign_key_list(service_category_service)');
 
         $categoryFk = collect($fks)->firstWhere('from', 'service_category_id');
         $this->assertNotNull($categoryFk);
@@ -174,7 +176,7 @@ class CategoryMigrationTest extends TestCase
 
     public function test_expense_category_monthly_expense_pivot_has_cascade_foreign_keys()
     {
-        $fks = DB::select("PRAGMA foreign_key_list(expense_category_monthly_expense)");
+        $fks = DB::select('PRAGMA foreign_key_list(expense_category_monthly_expense)');
 
         $categoryFk = collect($fks)->firstWhere('from', 'expense_category_id');
         $this->assertNotNull($categoryFk);
@@ -334,9 +336,9 @@ class CategoryMigrationTest extends TestCase
     {
         $orgA = $this->organization;
 
-        $orgB = \App\Models\Organization::factory()->create();
+        $orgB = Organization::factory()->create();
 
-        \App\Services\TenantManager::setCurrentTenant($orgA);
+        TenantManager::setCurrentTenant($orgA);
         $expenseA = MonthlyExpense::factory()->withoutCategory()->create([
             'expense_date' => '2026-01-15',
             'description' => 'Org A water',
@@ -344,7 +346,7 @@ class CategoryMigrationTest extends TestCase
         ]);
         $expenseA->forceFill(['category' => 'Água'])->save();
 
-        \App\Services\TenantManager::setCurrentTenant($orgB);
+        TenantManager::setCurrentTenant($orgB);
         $expenseB = MonthlyExpense::factory()->withoutCategory()->create([
             'expense_date' => '2026-01-16',
             'description' => 'Org B water',
@@ -355,7 +357,7 @@ class CategoryMigrationTest extends TestCase
         $migration = require database_path('migrations/2026_06_08_022000_migrate_legacy_categories_to_pivots.php');
         $migration->up();
 
-        \App\Services\TenantManager::setCurrentTenant($orgA);
+        TenantManager::setCurrentTenant($orgA);
         $orgAExpense = MonthlyExpense::where('description', 'Org A water')->first();
         $this->assertNotNull($orgAExpense);
         $orgACategory = $orgAExpense->categories()->first();
@@ -363,7 +365,7 @@ class CategoryMigrationTest extends TestCase
         $this->assertEquals('Água', $orgACategory->name);
         $this->assertEquals($orgA->id, $orgACategory->organization_id);
 
-        \App\Services\TenantManager::setCurrentTenant($orgB);
+        TenantManager::setCurrentTenant($orgB);
         $orgBExpense = MonthlyExpense::where('description', 'Org B water')->first();
         $this->assertNotNull($orgBExpense);
         $orgBCategory = $orgBExpense->categories()->first();
@@ -377,6 +379,6 @@ class CategoryMigrationTest extends TestCase
             'Each organization must keep its own ExpenseCategory record'
         );
 
-        \App\Services\TenantManager::setCurrentTenant($orgA);
+        TenantManager::setCurrentTenant($orgA);
     }
 }

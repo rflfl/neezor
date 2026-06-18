@@ -3,7 +3,6 @@
 namespace Database\Factories;
 
 use App\Models\Professional;
-use App\Models\Organization;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
 class ProfessionalFactory extends Factory

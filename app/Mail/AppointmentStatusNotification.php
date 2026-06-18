@@ -37,10 +37,10 @@ class AppointmentStatusNotification extends Mailable implements ShouldQueue
     private function subjectLine(): string
     {
         return match ($this->newStatus) {
-            'confirmed' => 'Agendamento Confirmado - ' . config('app.name'),
-            'cancelled' => 'Agendamento Cancelado - ' . config('app.name'),
-            'no_show' => 'Agendamento Não Compareceu - ' . config('app.name'),
-            default => 'Atualização de Agendamento - ' . config('app.name'),
+            'confirmed' => 'Agendamento Confirmado - '.config('app.name'),
+            'cancelled' => 'Agendamento Cancelado - '.config('app.name'),
+            'no_show' => 'Agendamento Não Compareceu - '.config('app.name'),
+            default => 'Atualização de Agendamento - '.config('app.name'),
         };
     }
 }

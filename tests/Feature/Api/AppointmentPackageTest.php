@@ -2,16 +2,12 @@
 
 namespace Tests\Feature\Api;
 
-use App\Models\Appointment;
-use App\Models\CashRegister;
 use App\Models\Customer;
-use App\Models\DailyServiceEntry;
 use App\Models\Organization;
 use App\Models\Professional;
 use App\Models\Service;
 use App\Models\ServicePackagePurchase;
 use App\Models\ServicePackageTemplate;
-use App\Models\ServicePackageUsage;
 use App\Models\User;
 use App\Services\TenantManager;
 use Illuminate\Foundation\Testing\RefreshDatabase;

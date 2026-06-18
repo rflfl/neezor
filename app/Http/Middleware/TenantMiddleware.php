@@ -12,19 +12,19 @@ class TenantMiddleware
 {
     public function handle(Request $request, Closure $next)
     {
-        $finder = new SubdomainTenantFinder();
+        $finder = new SubdomainTenantFinder;
         $tenant = $finder->find($request);
 
-        if ($tenant && $request->user() && !$request->user()->belongsToOrganization($tenant->id)) {
+        if ($tenant && $request->user() && ! $request->user()->belongsToOrganization($tenant->id)) {
             $tenant = null;
         }
 
-        if (!$tenant) {
-            $finder = new UserCurrentOrganizationFinder();
+        if (! $tenant) {
+            $finder = new UserCurrentOrganizationFinder;
             $tenant = $finder->find($request);
         }
 
-        if (!$tenant) {
+        if (! $tenant) {
             abort(403, 'Access denied. No organization context.');
         }
 

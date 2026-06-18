@@ -5,7 +5,6 @@ namespace Database\Factories;
 use App\Models\CashRegister;
 use App\Models\Customer;
 use App\Models\DailyServiceEntry;
-use App\Models\Organization;
 use App\Models\Professional;
 use App\Models\Service;
 use App\Support\PaymentMethod;

@@ -8,7 +8,6 @@ use App\Models\CashRegister;
 use App\Models\CashTransaction;
 use App\Models\Organization;
 use App\Models\User;
-use App\Services\CashRegisterStatus;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Validator;
 use Tests\TestCase;
@@ -18,6 +17,7 @@ class CashTransactionTest extends TestCase
     use RefreshDatabase;
 
     protected User $user;
+
     protected CashRegister $cashRegister;
 
     protected function setUp(): void
@@ -347,7 +347,7 @@ class CashTransactionTest extends TestCase
                     'type' => 'income',
                     'payment_method' => 'cash',
                     'amount' => 100,
-                    'description' => "Concurrent transaction",
+                    'description' => 'Concurrent transaction',
                 ])
                 ->assertCreated();
         }
@@ -380,7 +380,7 @@ class CashTransactionTest extends TestCase
                     'type' => $op['type'],
                     'payment_method' => 'cash',
                     'amount' => $op['amount'],
-                    'description' => "Mixed transaction",
+                    'description' => 'Mixed transaction',
                 ])
                 ->assertCreated();
         }
