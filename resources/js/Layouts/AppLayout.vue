@@ -143,10 +143,6 @@ const logout = () => {
       :reconsent_deadline="page.props.auth.user.reconsent_deadline"
     />
 
-    <CashRegisterStatusBanner v-if="page.props.auth.user" />
-
-    <CashRegisterStaleCleanupBanner v-if="page.props.auth.user?.role === 'admin'" />
-
     <!-- Mobile sidebar backdrop -->
     <div
       v-if="showingSidebar"
@@ -290,6 +286,10 @@ const logout = () => {
 
     <!-- Main content -->
     <div class="lg:pl-64">
+      <CashRegisterStatusBanner v-if="page.props.auth.user" />
+
+      <CashRegisterStaleCleanupBanner v-if="page.props.auth.user?.role === 'admin'" />
+
       <!-- Top bar -->
       <header class="h-16 bg-white dark:bg-zinc-900 border-b border-border/50 flex items-center justify-between px-4 sticky top-0 z-30">
         <div class="flex items-center gap-4">
