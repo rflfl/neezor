@@ -85,10 +85,12 @@ class AppointmentController extends Controller
             return $this->storeSeries($request);
         }
 
+        $tenantId = TenantManager::getTenantId();
+
         $validated = $request->validate([
-            'customer_id' => 'required|exists:customers,id',
-            'professional_id' => 'required|exists:professionals,id',
-            'service_id' => 'required|exists:services,id',
+            'customer_id' => ['required', 'integer', 'exists:customers,id,organization_id,'.$tenantId],
+            'professional_id' => ['required', 'integer', 'exists:professionals,id,organization_id,'.$tenantId],
+            'service_id' => ['required', 'integer', 'exists:services,id,organization_id,'.$tenantId],
             'appointment_date' => 'required|date',
             'starts_at' => 'required|date_format:H:i',
         ]);
@@ -132,10 +134,12 @@ class AppointmentController extends Controller
     {
         $this->authorize('update', $appointment);
 
+        $tenantId = TenantManager::getTenantId();
+
         $validated = $request->validate([
-            'customer_id' => 'sometimes|exists:customers,id',
-            'professional_id' => 'sometimes|exists:professionals,id',
-            'service_id' => 'sometimes|exists:services,id',
+            'customer_id' => ['sometimes', 'integer', 'exists:customers,id,organization_id,'.$tenantId],
+            'professional_id' => ['sometimes', 'integer', 'exists:professionals,id,organization_id,'.$tenantId],
+            'service_id' => ['sometimes', 'integer', 'exists:services,id,organization_id,'.$tenantId],
             'appointment_date' => 'sometimes|date',
             'starts_at' => 'sometimes|date_format:H:i',
             'status' => 'sometimes|string|in:scheduled,confirmed,in_progress,completed,cancelled,no_show',

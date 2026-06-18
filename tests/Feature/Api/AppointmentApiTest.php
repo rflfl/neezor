@@ -5,11 +5,13 @@ namespace Tests\Feature\Api;
 use App\Models\Appointment;
 use App\Models\Customer;
 use App\Models\DailyServiceEntry;
+use App\Models\Organization;
 use App\Models\Professional;
 use App\Models\Service;
 use App\Models\ServicePackagePurchase;
 use App\Models\ServicePackageTemplate;
 use App\Models\User;
+use App\Services\TenantManager;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
@@ -860,5 +862,98 @@ class AppointmentApiTest extends TestCase
 
         $response->assertStatus(422)
             ->assertJsonValidationErrors(['date_from']);
+    }
+
+    public function test_store_rejects_customer_id_from_another_organization(): void
+    {
+        $otherOrganization = Organization::factory()->create();
+        TenantManager::setCurrentTenant($otherOrganization);
+        $otherCustomer = Customer::factory()->create();
+        TenantManager::setCurrentTenant($this->organization);
+
+        $response = $this->actingAs($this->user)
+            ->postJson('/api/appointments', [
+                'customer_id' => $otherCustomer->id,
+                'professional_id' => $this->professional->id,
+                'service_id' => $this->service->id,
+                'appointment_date' => today()->format('Y-m-d'),
+                'starts_at' => '10:00',
+            ]);
+
+        $response->assertStatus(422)
+            ->assertJsonValidationErrors(['customer_id']);
+        $this->assertDatabaseCount('appointments', 0);
+    }
+
+    public function test_update_rejects_customer_id_from_another_organization(): void
+    {
+        $otherOrganization = Organization::factory()->create();
+        TenantManager::setCurrentTenant($otherOrganization);
+        $otherCustomer = Customer::factory()->create();
+        TenantManager::setCurrentTenant($this->organization);
+
+        $appointment = Appointment::factory()->create([
+            'customer_id' => $this->customer->id,
+            'professional_id' => $this->professional->id,
+            'service_id' => $this->service->id,
+        ]);
+
+        $this->actingAs($this->user)
+            ->putJson("/api/appointments/{$appointment->id}", [
+                'customer_id' => $otherCustomer->id,
+            ])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['customer_id']);
+
+        $this->assertSame($this->customer->id, $appointment->fresh()->customer_id,
+            'Cross-tenant customer_id must not be persisted by an update.');
+    }
+
+    public function test_update_rejects_professional_id_from_another_organization(): void
+    {
+        $otherOrganization = Organization::factory()->create();
+        TenantManager::setCurrentTenant($otherOrganization);
+        $otherProfessional = Professional::factory()->create();
+        TenantManager::setCurrentTenant($this->organization);
+
+        $appointment = Appointment::factory()->create([
+            'customer_id' => $this->customer->id,
+            'professional_id' => $this->professional->id,
+            'service_id' => $this->service->id,
+        ]);
+
+        $this->actingAs($this->user)
+            ->putJson("/api/appointments/{$appointment->id}", [
+                'professional_id' => $otherProfessional->id,
+            ])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['professional_id']);
+
+        $this->assertSame($this->professional->id, $appointment->fresh()->professional_id,
+            'Cross-tenant professional_id must not be persisted by an update.');
+    }
+
+    public function test_update_rejects_service_id_from_another_organization(): void
+    {
+        $otherOrganization = Organization::factory()->create();
+        TenantManager::setCurrentTenant($otherOrganization);
+        $otherService = Service::factory()->create();
+        TenantManager::setCurrentTenant($this->organization);
+
+        $appointment = Appointment::factory()->create([
+            'customer_id' => $this->customer->id,
+            'professional_id' => $this->professional->id,
+            'service_id' => $this->service->id,
+        ]);
+
+        $this->actingAs($this->user)
+            ->putJson("/api/appointments/{$appointment->id}", [
+                'service_id' => $otherService->id,
+            ])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['service_id']);
+
+        $this->assertSame($this->service->id, $appointment->fresh()->service_id,
+            'Cross-tenant service_id must not be persisted by an update.');
     }
 }
