@@ -103,10 +103,7 @@ async function openCashRegister() {
 }
 
 function onStaleCloseClick() {
-  if (state.value.state === 'stale' && state.value.register) {
-    cashRegister.value = state.value.register;
-    showCloseModal.value = true;
-  }
+  showCloseModal.value = true;
 }
 
 function formatCurrency(value: number) {
@@ -115,6 +112,11 @@ function formatCurrency(value: number) {
 
 const expectedAmount = computed(() => parseFloat(cashRegister.value?.expected_amount || 0));
 const totalExpected = computed(() => parseFloat(cashRegister.value?.opening_amount || 0) + expectedAmount.value);
+const isRegisterLoading = computed(
+  () => state.value.state === 'open'
+    && cashRegister.value === null
+    && !loadError.value,
+);
 
 const entriesByMethod = computed(() => {
   const map: Record<string, number> = {};
@@ -208,83 +210,127 @@ const transactionTypeLabels: Record<string, { label: string; color: string; icon
 
       <!-- Open Cash Register Info -->
       <div v-else-if="state.state === 'open'" class="space-y-4">
-        <!-- Mobile Transaction Buttons -->
-        <div class="lg:hidden grid grid-cols-2 gap-2">
-          <a href="/caixa/transacoes/entrada" class="flex items-center justify-center gap-2 px-3 py-2 bg-green-600 text-white rounded-xl text-sm hover:bg-green-700 transition-colors">
-            <PhArrowUp class="w-4 h-4" />
-            + Entrada
-          </a>
-          <a href="/caixa/transacoes/saida" class="flex items-center justify-center gap-2 px-3 py-2 bg-red-600 text-white rounded-xl text-sm hover:bg-red-700 transition-colors">
-            <PhArrowDown class="w-4 h-4" />
-            + Saída
-          </a>
-          <a href="/caixa/transacoes/sangria" class="flex items-center justify-center gap-2 px-3 py-2 bg-orange-600 text-white rounded-xl text-sm hover:bg-orange-700 transition-colors">
-            <PhMinus class="w-4 h-4" />
-            + Sangria
-          </a>
-          <a href="/caixa/transacoes/suprimento" class="flex items-center justify-center gap-2 px-3 py-2 bg-blue-600 text-white rounded-xl text-sm hover:bg-blue-700 transition-colors">
-            <PhTrendUp class="w-4 h-4" />
-            + Suprimento
-          </a>
-        </div>
-
-        <!-- Totals Cards -->
-        <div class="grid md:grid-cols-3 gap-4">
-          <div class="bg-white dark:bg-zinc-900 rounded-2xl p-6 border border-border/50">
-            <p class="text-sm text-muted mb-1">Abertura</p>
-            <p class="text-2xl font-bold text-text dark:text-white">{{ formatCurrency(cashRegister.opening_amount) }}</p>
+        <template v-if="loadError">
+          <div
+            role="alert"
+            aria-live="assertive"
+            class="bg-white dark:bg-zinc-900 rounded-2xl p-6 border border-border/50 text-center"
+          >
+            <p class="text-sm text-muted">
+              Não foi possível carregar os dados do caixa. Tente recarregar a página.
+            </p>
           </div>
-          <div class="bg-white dark:bg-zinc-900 rounded-2xl p-6 border border-border/50">
-            <p class="text-sm text-muted mb-1">Recebido</p>
-            <p class="text-2xl font-bold text-green-600">{{ formatCurrency(cashRegister.expected_amount) }}</p>
-          </div>
-          <div class="bg-white dark:bg-zinc-900 rounded-2xl p-6 border border-border/50">
-            <p class="text-sm text-muted mb-1">Total Esperado</p>
-            <p class="text-2xl font-bold text-teal-600">{{ formatCurrency(totalExpected) }}</p>
-          </div>
-        </div>
-
-        <!-- Status Badge -->
-        <div class="flex items-center gap-2">
-          <span class="w-3 h-3 rounded-full bg-green-600 animate-pulse"></span>
-          <span class="text-sm text-muted">Caixa aberto desde {{ cashRegister.open_time }}</span>
-        </div>
-
-        <!-- Transactions Summary -->
-        <div v-if="transactions.length > 0" class="bg-white dark:bg-zinc-900 rounded-2xl p-6 border border-border/50">
-          <h3 class="text-lg font-semibold text-text dark:text-white mb-4">Transações do Caixa</h3>
-          <div class="grid grid-cols-2 md:grid-cols-4 gap-4">
-            <div v-for="(amount, type) in transactionsByType" :key="type" class="p-4 bg-secondary/30 rounded-xl text-center">
-              <p class="text-xs text-muted">{{ transactionTypeLabels[type]?.label || type }}</p>
-              <p class="font-semibold text-lg" :class="transactionTypeLabels[type]?.color || 'text-text'">{{ formatCurrency(amount) }}</p>
-            </div>
-          </div>
-        </div>
-
-        <!-- Entries -->
-        <div v-if="entries.length > 0" class="bg-white dark:bg-zinc-900 rounded-2xl p-6 border border-border/50">
-          <h3 class="text-lg font-semibold text-text dark:text-white mb-4">Lançamentos no Caixa</h3>
-          <div class="space-y-3">
-            <div v-for="entry in entries" :key="entry.id" class="flex items-center justify-between py-2 border-b border-border/30 last:border-0">
-              <div>
-                <p class="font-medium text-text dark:text-white">{{ entry.customer?.name }}</p>
-                <p class="text-xs text-muted">{{ entry.service?.name }} - {{ entry.professional?.name }}</p>
+        </template>
+        <template v-else-if="isRegisterLoading">
+          <div
+            role="status"
+            aria-live="polite"
+            aria-busy="true"
+            class="space-y-4"
+          >
+            <div class="sr-only">Carregando dados do caixa</div>
+            <!-- Skeleton Totals Cards -->
+            <div class="grid md:grid-cols-3 gap-4">
+              <div class="bg-white dark:bg-zinc-900 rounded-2xl p-6 border border-border/50">
+                <div class="h-4 w-20 rounded bg-zinc-200 dark:bg-zinc-800 animate-pulse mb-2"></div>
+                <div class="h-8 w-32 rounded bg-zinc-200 dark:bg-zinc-800 animate-pulse"></div>
               </div>
-              <span class="font-semibold text-teal-600">{{ formatCurrency(entry.gross_amount) }}</span>
+              <div class="bg-white dark:bg-zinc-900 rounded-2xl p-6 border border-border/50">
+                <div class="h-4 w-20 rounded bg-zinc-200 dark:bg-zinc-800 animate-pulse mb-2"></div>
+                <div class="h-8 w-32 rounded bg-zinc-200 dark:bg-zinc-800 animate-pulse"></div>
+              </div>
+              <div class="bg-white dark:bg-zinc-900 rounded-2xl p-6 border border-border/50">
+                <div class="h-4 w-28 rounded bg-zinc-200 dark:bg-zinc-800 animate-pulse mb-2"></div>
+                <div class="h-8 w-32 rounded bg-zinc-200 dark:bg-zinc-800 animate-pulse"></div>
+              </div>
             </div>
-          </div>
-        </div>
 
-        <!-- Summary by method -->
-        <div v-if="Object.keys(entriesByMethod).length > 0" class="bg-white dark:bg-zinc-900 rounded-2xl p-6 border border-border/50">
-          <h3 class="text-lg font-semibold text-text dark:text-white mb-4">Resumo por Forma de Pagamento</h3>
-          <div class="grid grid-cols-2 md:grid-cols-4 gap-4">
-            <div v-for="(amount, method) in entriesByMethod" :key="method" class="p-4 bg-secondary/30 rounded-xl text-center">
-              <p class="text-xs text-muted uppercase">{{ method }}</p>
-              <p class="font-semibold text-text dark:text-white">{{ formatCurrency(amount) }}</p>
+            <!-- Skeleton Status Badge -->
+            <div class="flex items-center gap-2">
+              <span class="w-3 h-3 rounded-full bg-zinc-300 dark:bg-zinc-700 animate-pulse"></span>
+              <span class="h-4 w-48 rounded bg-zinc-200 dark:bg-zinc-800 animate-pulse"></span>
             </div>
           </div>
-        </div>
+        </template>
+        <template v-else>
+          <!-- Mobile Transaction Buttons -->
+          <div class="lg:hidden grid grid-cols-2 gap-2">
+            <a href="/caixa/transacoes/entrada" class="flex items-center justify-center gap-2 px-3 py-2 bg-green-600 text-white rounded-xl text-sm hover:bg-green-700 transition-colors">
+              <PhArrowUp class="w-4 h-4" />
+              + Entrada
+            </a>
+            <a href="/caixa/transacoes/saida" class="flex items-center justify-center gap-2 px-3 py-2 bg-red-600 text-white rounded-xl text-sm hover:bg-red-700 transition-colors">
+              <PhArrowDown class="w-4 h-4" />
+              + Saída
+            </a>
+            <a href="/caixa/transacoes/sangria" class="flex items-center justify-center gap-2 px-3 py-2 bg-orange-600 text-white rounded-xl text-sm hover:bg-orange-700 transition-colors">
+              <PhMinus class="w-4 h-4" />
+              + Sangria
+            </a>
+            <a href="/caixa/transacoes/suprimento" class="flex items-center justify-center gap-2 px-3 py-2 bg-blue-600 text-white rounded-xl text-sm hover:bg-blue-700 transition-colors">
+              <PhTrendUp class="w-4 h-4" />
+              + Suprimento
+            </a>
+          </div>
+
+          <!-- Totals Cards -->
+          <div class="grid md:grid-cols-3 gap-4">
+            <div class="bg-white dark:bg-zinc-900 rounded-2xl p-6 border border-border/50">
+              <p class="text-sm text-muted mb-1">Abertura</p>
+              <p class="text-2xl font-bold text-text dark:text-white">{{ formatCurrency(cashRegister.opening_amount) }}</p>
+            </div>
+            <div class="bg-white dark:bg-zinc-900 rounded-2xl p-6 border border-border/50">
+              <p class="text-sm text-muted mb-1">Recebido</p>
+              <p class="text-2xl font-bold text-green-600">{{ formatCurrency(cashRegister.expected_amount) }}</p>
+            </div>
+            <div class="bg-white dark:bg-zinc-900 rounded-2xl p-6 border border-border/50">
+              <p class="text-sm text-muted mb-1">Total Esperado</p>
+              <p class="text-2xl font-bold text-teal-600">{{ formatCurrency(totalExpected) }}</p>
+            </div>
+          </div>
+
+          <!-- Status Badge -->
+          <div class="flex items-center gap-2">
+            <span class="w-3 h-3 rounded-full bg-green-600 animate-pulse"></span>
+            <span class="text-sm text-muted">Caixa aberto desde {{ cashRegister.open_time }}</span>
+          </div>
+
+          <!-- Transactions Summary -->
+          <div v-if="transactions.length > 0" class="bg-white dark:bg-zinc-900 rounded-2xl p-6 border border-border/50">
+            <h3 class="text-lg font-semibold text-text dark:text-white mb-4">Transações do Caixa</h3>
+            <div class="grid grid-cols-2 md:grid-cols-4 gap-4">
+              <div v-for="(amount, type) in transactionsByType" :key="type" class="p-4 bg-secondary/30 rounded-xl text-center">
+                <p class="text-xs text-muted">{{ transactionTypeLabels[type]?.label || type }}</p>
+                <p class="font-semibold text-lg" :class="transactionTypeLabels[type]?.color || 'text-text'">{{ formatCurrency(amount) }}</p>
+              </div>
+            </div>
+          </div>
+
+          <!-- Entries -->
+          <div v-if="entries.length > 0" class="bg-white dark:bg-zinc-900 rounded-2xl p-6 border border-border/50">
+            <h3 class="text-lg font-semibold text-text dark:text-white mb-4">Lançamentos no Caixa</h3>
+            <div class="space-y-3">
+              <div v-for="entry in entries" :key="entry.id" class="flex items-center justify-between py-2 border-b border-border/30 last:border-0">
+                <div>
+                  <p class="font-medium text-text dark:text-white">{{ entry.customer?.name }}</p>
+                  <p class="text-xs text-muted">{{ entry.service?.name }} - {{ entry.professional?.name }}</p>
+                </div>
+                <span class="font-semibold text-teal-600">{{ formatCurrency(entry.gross_amount) }}</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Summary by method -->
+          <div v-if="Object.keys(entriesByMethod).length > 0" class="bg-white dark:bg-zinc-900 rounded-2xl p-6 border border-border/50">
+            <h3 class="text-lg font-semibold text-text dark:text-white mb-4">Resumo por Forma de Pagamento</h3>
+            <div class="grid grid-cols-2 md:grid-cols-4 gap-4">
+              <div v-for="(amount, method) in entriesByMethod" :key="method" class="p-4 bg-secondary/30 rounded-xl text-center">
+                <p class="text-xs text-muted uppercase">{{ method }}</p>
+                <p class="font-semibold text-text dark:text-white">{{ formatCurrency(amount) }}</p>
+              </div>
+            </div>
+          </div>
+        </template>
       </div>
 
       <!-- Open Modal -->
@@ -309,8 +355,8 @@ const transactionTypeLabels: Record<string, { label: string; color: string; icon
     </div>
 
     <CloseCashRegisterModal
-      v-if="showCloseModal && cashRegister"
-      :register="cashRegister"
+      v-if="showCloseModal && state.register"
+      :register="state.register"
       :is-stale="state.state === 'stale'"
       @close="showCloseModal = false"
     />
