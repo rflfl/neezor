@@ -8,7 +8,6 @@ use App\Models\Organization;
 use App\Models\ServicePackagePurchase;
 use App\Models\ServicePackageTemplate;
 use App\Models\User;
-use App\Services\CashRegisterStatus;
 use App\Services\TenantManager;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use PHPUnit\Framework\Attributes\Test;
@@ -41,8 +40,196 @@ class ServicePackagePurchaseControllerTest extends TestCase
             ->assertJsonStructure(['data', 'current_page', 'per_page']);
         $this->assertCount(5, $response->json('data'));
         $response->assertJsonStructure([
-            'data' => ['*' => ['customer', 'template']]
+            'data' => ['*' => ['customer', 'template']],
         ]);
+    }
+
+    #[Test]
+    public function index_filters_by_customer_id()
+    {
+        $organization = Organization::factory()->create();
+        TenantManager::setCurrentTenant($organization);
+
+        $user = User::factory()->create();
+        $this->actingAs($user);
+
+        $template = ServicePackageTemplate::factory()->create();
+        $customerA = Customer::factory()->create();
+        $customerB = Customer::factory()->create();
+
+        ServicePackagePurchase::factory()->count(2)->create([
+            'organization_id' => $organization->id,
+            'customer_id' => $customerA->id,
+            'package_template_id' => $template->id,
+        ]);
+        ServicePackagePurchase::factory()->count(3)->create([
+            'organization_id' => $organization->id,
+            'customer_id' => $customerB->id,
+            'package_template_id' => $template->id,
+        ]);
+
+        $response = $this->getJson("/api/service-package-purchases?customer_id={$customerA->id}");
+
+        $response->assertOk();
+        $this->assertCount(2, $response->json('data'));
+        foreach ($response->json('data') as $row) {
+            $this->assertEquals($customerA->id, $row['customer_id']);
+        }
+    }
+
+    #[Test]
+    public function index_filters_by_active()
+    {
+        $organization = Organization::factory()->create();
+        TenantManager::setCurrentTenant($organization);
+
+        $user = User::factory()->create();
+        $this->actingAs($user);
+
+        $customer = Customer::factory()->create();
+        $template = ServicePackageTemplate::factory()->create();
+
+        ServicePackagePurchase::factory()->count(2)->create([
+            'organization_id' => $organization->id,
+            'customer_id' => $customer->id,
+            'package_template_id' => $template->id,
+            'sessions_total' => 4,
+            'sessions_remaining' => 4,
+        ]);
+        ServicePackagePurchase::factory()->count(3)->create([
+            'organization_id' => $organization->id,
+            'customer_id' => $customer->id,
+            'package_template_id' => $template->id,
+            'sessions_total' => 4,
+            'sessions_remaining' => 0,
+        ]);
+
+        $response = $this->getJson('/api/service-package-purchases?active=true');
+
+        $response->assertOk();
+        $this->assertCount(2, $response->json('data'));
+        foreach ($response->json('data') as $row) {
+            $this->assertGreaterThan(0, $row['sessions_remaining']);
+        }
+    }
+
+    #[Test]
+    public function index_filters_by_customer_id_and_active_combined()
+    {
+        $organization = Organization::factory()->create();
+        TenantManager::setCurrentTenant($organization);
+
+        $user = User::factory()->create();
+        $this->actingAs($user);
+
+        $template = ServicePackageTemplate::factory()->create();
+        $customerA = Customer::factory()->create();
+        $customerB = Customer::factory()->create();
+
+        ServicePackagePurchase::factory()->count(2)->create([
+            'organization_id' => $organization->id,
+            'customer_id' => $customerA->id,
+            'package_template_id' => $template->id,
+            'sessions_total' => 4,
+            'sessions_remaining' => 4,
+        ]);
+        ServicePackagePurchase::factory()->create([
+            'organization_id' => $organization->id,
+            'customer_id' => $customerA->id,
+            'package_template_id' => $template->id,
+            'sessions_total' => 4,
+            'sessions_remaining' => 0,
+        ]);
+        ServicePackagePurchase::factory()->count(2)->create([
+            'organization_id' => $organization->id,
+            'customer_id' => $customerB->id,
+            'package_template_id' => $template->id,
+            'sessions_total' => 4,
+            'sessions_remaining' => 4,
+        ]);
+
+        $response = $this->getJson("/api/service-package-purchases?customer_id={$customerA->id}&active=true");
+
+        $response->assertOk();
+        $this->assertCount(2, $response->json('data'));
+        foreach ($response->json('data') as $row) {
+            $this->assertEquals($customerA->id, $row['customer_id']);
+            $this->assertGreaterThan(0, $row['sessions_remaining']);
+        }
+    }
+
+    #[Test]
+    public function index_active_filter_excludes_zero_sessions_and_includes_one_session()
+    {
+        $organization = Organization::factory()->create();
+        TenantManager::setCurrentTenant($organization);
+
+        $user = User::factory()->create();
+        $this->actingAs($user);
+
+        $customer = Customer::factory()->create();
+        $template = ServicePackageTemplate::factory()->create();
+
+        ServicePackagePurchase::factory()->create([
+            'organization_id' => $organization->id,
+            'customer_id' => $customer->id,
+            'package_template_id' => $template->id,
+            'sessions_total' => 4,
+            'sessions_remaining' => 0,
+        ]);
+        ServicePackagePurchase::factory()->create([
+            'organization_id' => $organization->id,
+            'customer_id' => $customer->id,
+            'package_template_id' => $template->id,
+            'sessions_total' => 4,
+            'sessions_remaining' => 1,
+        ]);
+        ServicePackagePurchase::factory()->create([
+            'organization_id' => $organization->id,
+            'customer_id' => $customer->id,
+            'package_template_id' => $template->id,
+            'sessions_total' => 4,
+            'sessions_remaining' => 3,
+        ]);
+
+        $response = $this->getJson('/api/service-package-purchases?active=true');
+
+        $response->assertOk();
+        $this->assertCount(2, $response->json('data'));
+        foreach ($response->json('data') as $row) {
+            $this->assertGreaterThan(0, $row['sessions_remaining']);
+        }
+    }
+
+    #[Test]
+    public function index_customer_id_filter_respects_multi_tenant_isolation()
+    {
+        $organization = Organization::factory()->create();
+        TenantManager::setCurrentTenant($organization);
+
+        $user = User::factory()->create();
+        $this->actingAs($user);
+
+        $template = ServicePackageTemplate::factory()->create();
+        $localCustomer = Customer::factory()->create();
+        ServicePackagePurchase::factory()->count(2)->create([
+            'organization_id' => $organization->id,
+            'customer_id' => $localCustomer->id,
+            'package_template_id' => $template->id,
+        ]);
+
+        $otherOrganization = Organization::factory()->create();
+        $otherCustomer = Customer::factory()->create();
+        ServicePackagePurchase::factory()->create([
+            'organization_id' => $otherOrganization->id,
+            'customer_id' => $otherCustomer->id,
+            'package_template_id' => $template->id,
+        ]);
+
+        $response = $this->getJson("/api/service-package-purchases?customer_id={$otherCustomer->id}");
+
+        $response->assertOk();
+        $this->assertCount(0, $response->json('data'));
     }
 
     #[Test]
@@ -60,7 +247,7 @@ class ServicePackagePurchaseControllerTest extends TestCase
             'sessions_quantity' => 4,
             'price' => 120.00,
         ]);
-CashRegister::factory()->openToday()->create(['expected_amount' => 0]);
+        CashRegister::factory()->openToday()->create(['expected_amount' => 0]);
 
         $response = $this->postJson('/api/service-package-purchases', [
             'customer_id' => $customer->id,
