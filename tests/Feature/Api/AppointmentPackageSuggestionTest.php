@@ -4,6 +4,7 @@ namespace Tests\Feature\Api;
 
 use App\Models\Appointment;
 use App\Models\Customer;
+use App\Models\Organization;
 use App\Models\Professional;
 use App\Models\Service;
 use App\Models\ServicePackagePurchase;
@@ -17,8 +18,11 @@ class AppointmentPackageSuggestionTest extends TestCase
     use RefreshDatabase;
 
     protected User $user;
+
     protected Customer $customer;
+
     protected Professional $professional;
+
     protected Service $service;
 
     protected function setUp(): void
@@ -143,7 +147,7 @@ class AppointmentPackageSuggestionTest extends TestCase
 
     public function test_package_suggestion_only_considers_purchases_from_current_organization()
     {
-        $otherOrganization = \App\Models\Organization::factory()->create();
+        $otherOrganization = Organization::factory()->create();
         $template = ServicePackageTemplate::factory()->create(['organization_id' => $otherOrganization->id]);
         $purchase = ServicePackagePurchase::factory()->create([
             'customer_id' => $this->customer->id,
@@ -169,7 +173,7 @@ class AppointmentPackageSuggestionTest extends TestCase
 
     public function test_appointment_model_fillable_includes_package_fields()
     {
-        $fillable = (new Appointment())->getFillable();
+        $fillable = (new Appointment)->getFillable();
 
         $this->assertContains('package_purchase_id', $fillable);
         $this->assertContains('package_session_used', $fillable);

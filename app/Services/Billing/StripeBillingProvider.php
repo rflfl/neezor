@@ -1,0 +1,62 @@
+<?php
+
+namespace App\Services\Billing;
+
+use App\Models\Organization;
+use App\Models\Plan;
+use App\Models\Subscription;
+use BadMethodCallException;
+use Carbon\Carbon;
+
+class StripeBillingProvider implements BillingProvider
+{
+    public function listPlans(): array
+    {
+        throw new BadMethodCallException('Stripe integration is planned for Phase 2.');
+    }
+
+    public function getCurrentSubscription(Organization $organization): ?Subscription
+    {
+        throw new BadMethodCallException('Stripe integration is planned for Phase 2.');
+    }
+
+    public function startTrial(Organization $organization, Plan $plan, Carbon $trialEndsAt): Subscription
+    {
+        throw new BadMethodCallException('Stripe integration is planned for Phase 2.');
+    }
+
+    public function changePlan(Organization $organization, Plan $plan): Subscription
+    {
+        throw new BadMethodCallException('Stripe integration is planned for Phase 2.');
+    }
+
+    public function cancel(Organization $organization): Subscription
+    {
+        throw new BadMethodCallException('Stripe integration is planned for Phase 2.');
+    }
+
+    public function resume(Organization $organization): Subscription
+    {
+        throw new BadMethodCallException('Stripe integration is planned for Phase 2.');
+    }
+
+    public function extendTrial(Organization $organization, Carbon $newTrialEnd): Subscription
+    {
+        throw new BadMethodCallException('Stripe integration is planned for Phase 2.');
+    }
+
+    public function setStatus(Organization $organization, string $status): Subscription
+    {
+        throw new BadMethodCallException('Stripe integration is planned for Phase 2.');
+    }
+
+    public function recordManualEvent(Organization $organization, array $payload): void
+    {
+        throw new BadMethodCallException('Stripe integration is planned for Phase 2.');
+    }
+
+    public function driver(): string
+    {
+        return 'stripe';
+    }
+}

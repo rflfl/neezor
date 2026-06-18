@@ -26,10 +26,10 @@ return new class extends Migration
             DB::statement('ALTER TABLE service_categories DROP INDEX service_categories_organization_id_name_unique');
             DB::statement('ALTER TABLE expense_categories DROP INDEX expense_categories_organization_id_name_unique');
 
-            DB::statement("ALTER TABLE service_categories ADD COLUMN active_name VARCHAR(255) GENERATED ALWAYS AS (IF(deleted_at IS NULL, name, NULL)) STORED");
+            DB::statement('ALTER TABLE service_categories ADD COLUMN active_name VARCHAR(255) GENERATED ALWAYS AS (IF(deleted_at IS NULL, name, NULL)) STORED');
             DB::statement('CREATE UNIQUE INDEX service_categories_org_active_name_unique ON service_categories (organization_id, active_name)');
 
-            DB::statement("ALTER TABLE expense_categories ADD COLUMN active_name VARCHAR(255) GENERATED ALWAYS AS (IF(deleted_at IS NULL, name, NULL)) STORED");
+            DB::statement('ALTER TABLE expense_categories ADD COLUMN active_name VARCHAR(255) GENERATED ALWAYS AS (IF(deleted_at IS NULL, name, NULL)) STORED');
             DB::statement('CREATE UNIQUE INDEX expense_categories_org_active_name_unique ON expense_categories (organization_id, active_name)');
 
             return;

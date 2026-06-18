@@ -11,7 +11,7 @@ class UserCurrentOrganizationFinder implements TenantFinder
     {
         $user = $request->user();
 
-        if (!$user) {
+        if (! $user) {
             return null;
         }
 
@@ -23,7 +23,7 @@ class UserCurrentOrganizationFinder implements TenantFinder
                 ->first();
         }
 
-        if (!$org) {
+        if (! $org) {
             $org = $user->organizations()
                 ->select('organizations.*')
                 ->where('organizations.status', 'active')

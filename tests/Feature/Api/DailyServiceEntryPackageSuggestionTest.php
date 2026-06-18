@@ -3,15 +3,14 @@
 namespace Tests\Feature\Api;
 
 use App\Models\CashRegister;
-use App\Models\DailyServiceEntry;
 use App\Models\Customer;
+use App\Models\DailyServiceEntry;
+use App\Models\Organization;
 use App\Models\Professional;
 use App\Models\Service;
 use App\Models\ServicePackagePurchase;
 use App\Models\ServicePackageTemplate;
 use App\Models\User;
-use App\Services\CashRegisterStatus;
-use Carbon\Carbon;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -20,9 +19,13 @@ class DailyServiceEntryPackageSuggestionTest extends TestCase
     use RefreshDatabase;
 
     protected User $user;
+
     protected Customer $customer;
+
     protected Professional $professional;
+
     protected Service $service;
+
     protected CashRegister $cashRegister;
 
     protected function setUp(): void
@@ -120,7 +123,7 @@ class DailyServiceEntryPackageSuggestionTest extends TestCase
 
     public function test_package_suggestion_only_considers_purchases_from_current_organization()
     {
-        $otherOrganization = \App\Models\Organization::factory()->create();
+        $otherOrganization = Organization::factory()->create();
         $template = ServicePackageTemplate::factory()->create(['organization_id' => $otherOrganization->id]);
         ServicePackagePurchase::factory()->create([
             'customer_id' => $this->customer->id,
@@ -149,7 +152,7 @@ class DailyServiceEntryPackageSuggestionTest extends TestCase
 
     public function test_daily_service_entry_model_fillable_includes_package_fields()
     {
-        $fillable = (new DailyServiceEntry())->getFillable();
+        $fillable = (new DailyServiceEntry)->getFillable();
 
         $this->assertContains('package_purchase_id', $fillable);
         $this->assertContains('package_session_used', $fillable);

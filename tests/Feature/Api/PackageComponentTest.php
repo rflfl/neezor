@@ -4,6 +4,8 @@ namespace Tests\Feature\Api;
 
 use App\Models\CashRegister;
 use App\Models\Customer;
+use App\Models\Professional;
+use App\Models\Service;
 use App\Models\ServicePackagePurchase;
 use App\Models\ServicePackageTemplate;
 use App\Models\ServicePackageUsage;
@@ -17,8 +19,11 @@ class PackageComponentTest extends TestCase
     use RefreshDatabase;
 
     protected User $user;
+
     protected Customer $customer;
+
     protected ServicePackageTemplate $template;
+
     protected CashRegister $cashRegister;
 
     protected function setUp(): void
@@ -144,8 +149,8 @@ class PackageComponentTest extends TestCase
             'sessions_remaining' => 3,
         ]);
 
-        $professional = \App\Models\Professional::factory()->create();
-        $service = \App\Models\Service::factory()->create();
+        $professional = Professional::factory()->create();
+        $service = Service::factory()->create();
 
         $response = $this->postJson('/api/appointments', [
             'customer_id' => $this->customer->id,
@@ -170,8 +175,8 @@ class PackageComponentTest extends TestCase
             'sessions_remaining' => 2,
         ]);
 
-        $professional = \App\Models\Professional::factory()->create();
-        $service = \App\Models\Service::factory()->create();
+        $professional = Professional::factory()->create();
+        $service = Service::factory()->create();
 
         $response = $this->postJson('/api/daily-service-entries', [
             'customer_id' => $this->customer->id,
@@ -198,8 +203,8 @@ class PackageComponentTest extends TestCase
             'sessions_remaining' => 3,
         ]);
 
-        $professional = \App\Models\Professional::factory()->create();
-        $service = \App\Models\Service::factory()->create();
+        $professional = Professional::factory()->create();
+        $service = Service::factory()->create();
 
         $appointmentResponse = $this->postJson('/api/appointments', [
             'customer_id' => $this->customer->id,
@@ -228,8 +233,8 @@ class PackageComponentTest extends TestCase
             'sessions_remaining' => 2,
         ]);
 
-        $professional = \App\Models\Professional::factory()->create();
-        $service = \App\Models\Service::factory()->create();
+        $professional = Professional::factory()->create();
+        $service = Service::factory()->create();
 
         $appointmentResponse = $this->postJson('/api/appointments', [
             'customer_id' => $this->customer->id,
@@ -266,8 +271,8 @@ class PackageComponentTest extends TestCase
     #[Test]
     public function customer_with_no_package_gets_no_suggestion()
     {
-        $professional = \App\Models\Professional::factory()->create();
-        $service = \App\Models\Service::factory()->create();
+        $professional = Professional::factory()->create();
+        $service = Service::factory()->create();
 
         $response = $this->postJson('/api/appointments', [
             'customer_id' => $this->customer->id,
@@ -290,8 +295,8 @@ class PackageComponentTest extends TestCase
             'sessions_remaining' => 0,
         ]);
 
-        $professional = \App\Models\Professional::factory()->create();
-        $service = \App\Models\Service::factory()->create();
+        $professional = Professional::factory()->create();
+        $service = Service::factory()->create();
 
         $response = $this->postJson('/api/appointments', [
             'customer_id' => $this->customer->id,

@@ -2,12 +2,14 @@
 
 namespace Tests\Feature\Api;
 
+use App\Events\CashRegisterClosed;
 use App\Models\CashRegister;
-use App\Models\Organization;
 use App\Models\User;
 use App\Services\CashRegisterStatus;
 use Carbon\Carbon;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Log;
 use Tests\TestCase;
 
 class CashRegisterApiTest extends TestCase
@@ -87,7 +89,7 @@ class CashRegisterApiTest extends TestCase
         $response->assertUnprocessable()
             ->assertJsonFragment([
                 'message' => 'Não é possível abrir um novo caixa. Feche o caixa em aberto de '
-                    . \Carbon\Carbon::parse($register->open_date)->format('d/m/Y') . ' primeiro.',
+                    .Carbon::parse($register->open_date)->format('d/m/Y').' primeiro.',
             ])
             ->assertJsonStructure(['cash_register_state']);
     }
@@ -165,7 +167,7 @@ class CashRegisterApiTest extends TestCase
     // test
     public function test_close_fires_cash_register_closed_event()
     {
-        \Illuminate\Support\Facades\Event::fake();
+        Event::fake();
 
         $cashRegister = CashRegister::factory()->openToday()->create([
             'organization_id' => $this->organization->id,
@@ -179,7 +181,7 @@ class CashRegisterApiTest extends TestCase
                 'closing_amount' => 495.00,
             ])->assertOk();
 
-        \Illuminate\Support\Facades\Event::assertDispatched(\App\Events\CashRegisterClosed::class);
+        Event::assertDispatched(CashRegisterClosed::class);
     }
 
     // test

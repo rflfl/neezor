@@ -42,7 +42,7 @@ class ProductionSeeder extends Seeder
         );
 
         // Vincular usuario a organization
-        if (!$user->organizations()->where('organizations.id', $organization->id)->exists()) {
+        if (! $user->organizations()->where('organizations.id', $organization->id)->exists()) {
             $user->organizations()->attach($organization->id, ['role' => 'admin']);
         }
 
@@ -50,8 +50,8 @@ class ProductionSeeder extends Seeder
         $user->current_organization_id = $organization->id;
         $user->save();
 
-        $this->command->info("Usuario criado/atualizado: admin@neezor.com");
-        $this->command->info("Organization: Salão Principal (slug: salao-principal)");
+        $this->command->info('Usuario criado/atualizado: admin@neezor.com');
+        $this->command->info('Organization: Salão Principal (slug: salao-principal)');
         $this->command->info("Senha gerada: {$password}");
         $this->command->info('========================================');
         $this->command->warn('GUARDE A SENHA ACIMA E ALTERE-A APOS O PRIMEIRO LOGIN!');

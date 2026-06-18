@@ -3,7 +3,6 @@
 namespace Tests\Feature\Api;
 
 use App\Models\CashRegister;
-use App\Models\CashTransaction;
 use App\Models\Customer;
 use App\Models\Organization;
 use App\Models\ServicePackagePurchase;

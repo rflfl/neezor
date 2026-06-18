@@ -6,6 +6,8 @@ use App\Http\Responses\LoginResponse;
 use App\Http\Responses\RegisterResponse;
 use App\Models\Config;
 use App\Models\Organization;
+use App\Models\Plan;
+use App\Models\User;
 use App\Services\TenantManager;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Request;
@@ -20,6 +22,7 @@ class SubdomainRedirectTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+        Plan::factory()->create(['slug' => 'basic']);
         Config::create(['key' => 'terms_version', 'value' => '1.0.0']);
         Config::create(['key' => 'policy_version', 'value' => '1.0.0']);
     }
@@ -73,7 +76,7 @@ class SubdomainRedirectTest extends TestCase
         config(['app.parent_domain' => 'neezor.app.br']);
 
         $org = Organization::factory()->create(['slug' => 'meu-salao']);
-        $user = \App\Models\User::factory()->create([
+        $user = User::factory()->create([
             'email' => 'admin@meusalao.com',
             'current_organization_id' => $org->id,
         ]);
@@ -99,7 +102,7 @@ class SubdomainRedirectTest extends TestCase
         config(['app.parent_domain' => 'neezor.app.br']);
 
         $org = Organization::factory()->create(['slug' => 'meu-salao']);
-        $user = \App\Models\User::factory()->create([
+        $user = User::factory()->create([
             'email' => 'admin@meusalao.com',
             'current_organization_id' => $org->id,
         ]);
@@ -125,7 +128,7 @@ class SubdomainRedirectTest extends TestCase
         config(['app.parent_domain' => null]);
 
         $org = Organization::factory()->create(['slug' => 'meu-salao']);
-        $user = \App\Models\User::factory()->create([
+        $user = User::factory()->create([
             'email' => 'admin@meusalao.com',
             'current_organization_id' => $org->id,
         ]);

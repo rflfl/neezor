@@ -21,10 +21,12 @@ use Illuminate\Support\Facades\Hash;
 
 class DatabaseSeeder extends Seeder
 {
-
     public function run(): void
     {
-        $this->call(ConsentSeeder::class);
+        $this->call([
+            ConsentSeeder::class,
+            PlanSeeder::class,
+        ]);
 
         // Criar usuario demo
         $owner = User::factory()->create([
@@ -44,7 +46,7 @@ class DatabaseSeeder extends Seeder
         );
 
         // Vincular usuario a organization
-        if (!$owner->organizations()->where('organizations.id', $organization->id)->exists()) {
+        if (! $owner->organizations()->where('organizations.id', $organization->id)->exists()) {
             $owner->organizations()->attach($organization->id, ['role' => 'admin']);
         }
         $owner->update(['current_organization_id' => $organization->id]);

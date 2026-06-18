@@ -1,5 +1,8 @@
 <?php
 
+use App\Http\Controllers\Admin\ImpersonationExitController;
+use App\Http\Controllers\SupportController;
+use App\Models\Customer;
 use Illuminate\Foundation\Application;
 use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
@@ -31,7 +34,7 @@ Route::middleware([
         return Inertia::render('Customers');
     })->name('customers');
 
-    Route::get('/clientes/{id}', function (\App\Models\Customer $customer) {
+    Route::get('/clientes/{id}', function (Customer $customer) {
         return Inertia::render('Customer', ['customer' => $customer]);
     })->name('customer.show')->where('id', '[0-9]+');
 
@@ -71,7 +74,7 @@ Route::middleware([
         return Inertia::render('Packages');
     })->name('packages');
 
-    Route::get('/suporte', \App\Http\Controllers\SupportController::class)->name('support');
+    Route::get('/suporte', SupportController::class)->name('support');
 
     Route::get('/settings', function () {
         return Inertia::render('Settings');
@@ -85,3 +88,7 @@ Route::middleware([
         return Inertia::render('ConsentRequired');
     })->name('consent-required')->middleware('auth:sanctum');
 });
+
+Route::post('/admin/impersonation/exit', [ImpersonationExitController::class, 'exit'])
+    ->middleware('auth')
+    ->name('admin.impersonation.exit');

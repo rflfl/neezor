@@ -16,10 +16,6 @@ class SubdomainTenantFinder implements TenantFinder
         if (count($parts) >= 3) {
             $subdomain = $parts[0];
 
-            // Ignora subdomínios reservados (www, app, api, admin, mail, ...).
-            // A lista vive em OrganizationSlugService::RESERVED_SLUGS para
-            // ser uma única fonte de verdade entre finder, validação de
-            // cadastro e regras de geração de slug.
             if (! in_array($subdomain, OrganizationSlugService::RESERVED_SLUGS, true)) {
                 return Organization::where('slug', $subdomain)
                     ->where('status', 'active')

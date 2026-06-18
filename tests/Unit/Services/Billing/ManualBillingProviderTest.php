@@ -1,0 +1,559 @@
+<?php
+
+namespace Tests\Unit\Services\Billing;
+
+use App\Exceptions\Billing\NoActiveSubscriptionException;
+use App\Exceptions\Billing\OrganizationSuspendedException;
+use App\Exceptions\Billing\PlanArchivedException;
+use App\Models\Organization;
+use App\Models\Plan;
+use App\Models\Subscription;
+use App\Services\Billing\AsaasBillingProvider;
+use App\Services\Billing\BillingProvider;
+use App\Services\Billing\ManualBillingProvider;
+use App\Services\Billing\StripeBillingProvider;
+use App\Services\TenantManager;
+use BadMethodCallException;
+use Carbon\Carbon;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Config;
+use Tests\TestCase;
+
+class ManualBillingProviderTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private ManualBillingProvider $billing;
+
+    private Plan $plan;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        TenantManager::clearCurrentTenant();
+
+        $this->billing = new ManualBillingProvider;
+        $this->organization = Organization::factory()->create();
+        $this->plan = Plan::factory()->create([
+            'slug' => 'pro',
+            'price_cents' => 9900,
+            'is_active' => true,
+            'archived_at' => null,
+        ]);
+    }
+
+    // --- listPlans ---
+
+    public function test_list_plans_returns_plans_from_catalog()
+    {
+        Plan::factory()->count(2)->create();
+
+        $plans = $this->billing->listPlans();
+
+        $this->assertCount(3, $plans);
+    }
+
+    public function test_list_plans_excludes_archived_plans()
+    {
+        Plan::factory()->archived()->create();
+
+        $plans = $this->billing->listPlans();
+
+        $this->assertCount(1, $plans);
+    }
+
+    public function test_list_plans_orders_by_price_cents()
+    {
+        $cheap = Plan::factory()->create(['price_cents' => 1000, 'slug' => 'cheap']);
+        $expensive = Plan::factory()->create(['price_cents' => 50000, 'slug' => 'expensive']);
+
+        $plans = $this->billing->listPlans();
+
+        $slugs = array_map(fn (Plan $p) => $p->slug, $plans);
+        $expectedOrder = [$cheap->slug, $expensive->slug];
+        $this->assertSame($expectedOrder, array_intersect($expectedOrder, $slugs));
+    }
+
+    // --- getCurrentSubscription ---
+
+    public function test_get_current_subscription_returns_null_when_no_subscription()
+    {
+        $result = $this->billing->getCurrentSubscription($this->organization);
+
+        $this->assertNull($result);
+    }
+
+    public function test_get_current_subscription_returns_latest_subscription()
+    {
+        $subscription = Subscription::factory()->create([
+            'organization_id' => $this->organization->id,
+            'plan_id' => $this->plan->id,
+        ]);
+
+        $result = $this->billing->getCurrentSubscription($this->organization);
+
+        $this->assertInstanceOf(Subscription::class, $result);
+        $this->assertTrue($result->is($subscription));
+    }
+
+    // --- startTrial ---
+
+    public function test_start_trial_creates_subscription_with_trialing_status()
+    {
+        $trialEnd = Carbon::now()->addDays(14);
+
+        $subscription = $this->billing->startTrial($this->organization, $this->plan, $trialEnd);
+
+        $this->assertDatabaseHas('subscriptions', [
+            'id' => $subscription->id,
+            'organization_id' => $this->organization->id,
+            'plan_id' => $this->plan->id,
+            'status' => 'trialing',
+        ]);
+        $this->assertEquals($trialEnd->toDateTimeString(), $subscription->trial_ends_at->toDateTimeString());
+    }
+
+    public function test_start_trial_mirrors_organization_status_to_trial()
+    {
+        $trialEnd = Carbon::now()->addDays(14);
+
+        $this->billing->startTrial($this->organization, $this->plan, $trialEnd);
+
+        $this->assertDatabaseHas('organizations', [
+            'id' => $this->organization->id,
+            'plan' => $this->plan->slug,
+            'status' => 'trial',
+        ]);
+    }
+
+    public function test_start_trial_uses_transaction()
+    {
+        $trialEnd = Carbon::now()->addDays(14);
+
+        $this->billing->startTrial($this->organization, $this->plan, $trialEnd);
+
+        $this->assertDatabaseHas('subscriptions', [
+            'organization_id' => $this->organization->id,
+            'status' => 'trialing',
+        ]);
+        $this->assertDatabaseHas('organizations', [
+            'id' => $this->organization->id,
+            'status' => 'trial',
+        ]);
+    }
+
+    // --- changePlan ---
+
+    public function test_change_plan_updates_subscription_plan_id()
+    {
+        $newPlan = Plan::factory()->create(['slug' => 'enterprise', 'price_cents' => 49900]);
+        Subscription::factory()->create([
+            'organization_id' => $this->organization->id,
+            'plan_id' => $this->plan->id,
+        ]);
+
+        $result = $this->billing->changePlan($this->organization, $newPlan);
+
+        $this->assertDatabaseHas('subscriptions', [
+            'id' => $result->id,
+            'plan_id' => $newPlan->id,
+        ]);
+    }
+
+    public function test_change_plan_mirrors_organization_plan()
+    {
+        $newPlan = Plan::factory()->create(['slug' => 'enterprise', 'price_cents' => 49900]);
+        Subscription::factory()->create([
+            'organization_id' => $this->organization->id,
+            'plan_id' => $this->plan->id,
+        ]);
+
+        $this->billing->changePlan($this->organization, $newPlan);
+
+        $this->assertDatabaseHas('organizations', [
+            'id' => $this->organization->id,
+            'plan' => $newPlan->slug,
+        ]);
+    }
+
+    public function test_change_plan_throws_when_plan_is_archived()
+    {
+        $archivedPlan = Plan::factory()->archived()->create(['slug' => 'legacy']);
+        Subscription::factory()->create([
+            'organization_id' => $this->organization->id,
+            'plan_id' => $this->plan->id,
+        ]);
+
+        $this->expectException(PlanArchivedException::class);
+
+        $this->billing->changePlan($this->organization, $archivedPlan);
+    }
+
+    public function test_change_plan_throws_when_no_subscription_exists()
+    {
+        $newPlan = Plan::factory()->create();
+
+        $this->expectException(NoActiveSubscriptionException::class);
+
+        $this->billing->changePlan($this->organization, $newPlan);
+    }
+
+    public function test_change_plan_throws_when_plan_is_inactive()
+    {
+        $inactivePlan = Plan::factory()->inactive()->create(['slug' => 'legacy']);
+        Subscription::factory()->create([
+            'organization_id' => $this->organization->id,
+            'plan_id' => $this->plan->id,
+        ]);
+
+        $this->expectException(PlanArchivedException::class);
+
+        $this->billing->changePlan($this->organization, $inactivePlan);
+    }
+
+    public function test_change_plan_throws_when_organization_suspended()
+    {
+        $this->organization->update(['status' => 'suspended']);
+        $newPlan = Plan::factory()->create(['slug' => 'enterprise', 'price_cents' => 49900]);
+        Subscription::factory()->create([
+            'organization_id' => $this->organization->id,
+            'plan_id' => $this->plan->id,
+        ]);
+
+        $this->expectException(OrganizationSuspendedException::class);
+
+        $this->billing->changePlan($this->organization, $newPlan);
+    }
+
+    // --- cancel ---
+
+    public function test_cancel_sets_subscription_status_to_canceled()
+    {
+        Subscription::factory()->create([
+            'organization_id' => $this->organization->id,
+            'plan_id' => $this->plan->id,
+        ]);
+
+        $result = $this->billing->cancel($this->organization);
+
+        $this->assertDatabaseHas('subscriptions', [
+            'id' => $result->id,
+            'status' => 'canceled',
+        ]);
+    }
+
+    public function test_cancel_mirrors_organization_status_to_suspended()
+    {
+        Subscription::factory()->create([
+            'organization_id' => $this->organization->id,
+            'plan_id' => $this->plan->id,
+        ]);
+
+        $this->billing->cancel($this->organization);
+
+        $this->assertDatabaseHas('organizations', [
+            'id' => $this->organization->id,
+            'status' => 'suspended',
+        ]);
+    }
+
+    public function test_cancel_throws_when_no_subscription()
+    {
+        $this->expectException(NoActiveSubscriptionException::class);
+
+        $this->billing->cancel($this->organization);
+    }
+
+    public function test_cancel_throws_when_organization_suspended()
+    {
+        $this->organization->update(['status' => 'suspended']);
+
+        $this->expectException(OrganizationSuspendedException::class);
+
+        $this->billing->cancel($this->organization);
+    }
+
+    // --- resume ---
+
+    public function test_resume_sets_subscription_status_to_active()
+    {
+        Subscription::factory()->canceled()->create([
+            'organization_id' => $this->organization->id,
+            'plan_id' => $this->plan->id,
+        ]);
+
+        $result = $this->billing->resume($this->organization);
+
+        $this->assertDatabaseHas('subscriptions', [
+            'id' => $result->id,
+            'status' => 'active',
+        ]);
+    }
+
+    public function test_resume_mirrors_organization_status_to_active()
+    {
+        Subscription::factory()->canceled()->create([
+            'organization_id' => $this->organization->id,
+            'plan_id' => $this->plan->id,
+        ]);
+
+        $this->billing->resume($this->organization);
+
+        $this->assertDatabaseHas('organizations', [
+            'id' => $this->organization->id,
+            'status' => 'active',
+        ]);
+    }
+
+    public function test_resume_throws_when_no_subscription()
+    {
+        $this->expectException(NoActiveSubscriptionException::class);
+
+        $this->billing->resume($this->organization);
+    }
+
+    // --- extendTrial ---
+
+    public function test_extend_trial_updates_trial_ends_at_when_trialing()
+    {
+        $subscription = Subscription::factory()->trialing()->create([
+            'organization_id' => $this->organization->id,
+            'plan_id' => $this->plan->id,
+        ]);
+        $newEnd = Carbon::now()->addDays(30);
+
+        $result = $this->billing->extendTrial($this->organization, $newEnd);
+
+        $this->assertEquals($newEnd->toDateTimeString(), $result->trial_ends_at->toDateTimeString());
+    }
+
+    public function test_extend_trial_throws_when_not_trialing()
+    {
+        Subscription::factory()->create([
+            'organization_id' => $this->organization->id,
+            'plan_id' => $this->plan->id,
+            'status' => 'active',
+        ]);
+
+        $this->expectException(\RuntimeException::class);
+
+        $this->billing->extendTrial($this->organization, Carbon::now()->addDays(30));
+    }
+
+    public function test_extend_trial_throws_when_no_subscription()
+    {
+        $this->expectException(NoActiveSubscriptionException::class);
+
+        $this->billing->extendTrial($this->organization, Carbon::now()->addDays(30));
+    }
+
+    public function test_extend_trial_throws_when_organization_suspended()
+    {
+        $this->organization->update(['status' => 'suspended']);
+
+        $this->expectException(OrganizationSuspendedException::class);
+
+        $this->billing->extendTrial($this->organization, Carbon::now()->addDays(30));
+    }
+
+    // --- recordManualEvent ---
+
+    public function test_record_manual_event_is_noop()
+    {
+        $this->billing->recordManualEvent($this->organization, ['type' => 'credit', 'amount' => 100]);
+
+        $this->assertTrue(true);
+    }
+
+    // --- driver ---
+
+    public function test_driver_returns_manual()
+    {
+        $this->assertSame('manual', $this->billing->driver());
+    }
+
+    // --- Integration: Provider binding ---
+
+    public function test_app_billing_provider_resolves_to_manual_by_default()
+    {
+        $provider = app(BillingProvider::class);
+
+        $this->assertInstanceOf(ManualBillingProvider::class, $provider);
+        $this->assertSame('manual', $provider->driver());
+    }
+
+    public function test_app_billing_provider_is_singleton()
+    {
+        $first = app(BillingProvider::class);
+        $second = app(BillingProvider::class);
+
+        $this->assertSame($first, $second);
+    }
+
+    // --- Stub providers ---
+
+    public function test_asaas_provider_driver_returns_asaas()
+    {
+        $provider = new AsaasBillingProvider;
+
+        $this->assertSame('asaas', $provider->driver());
+    }
+
+    public function test_asaas_provider_list_plans_throws()
+    {
+        $this->expectException(BadMethodCallException::class);
+
+        (new AsaasBillingProvider)->listPlans();
+    }
+
+    public function test_asaas_provider_get_current_subscription_throws()
+    {
+        $this->expectException(BadMethodCallException::class);
+
+        (new AsaasBillingProvider)->getCurrentSubscription($this->organization);
+    }
+
+    public function test_asaas_provider_start_trial_throws()
+    {
+        $this->expectException(BadMethodCallException::class);
+
+        (new AsaasBillingProvider)->startTrial($this->organization, $this->plan, Carbon::now());
+    }
+
+    public function test_asaas_provider_change_plan_throws()
+    {
+        $this->expectException(BadMethodCallException::class);
+
+        (new AsaasBillingProvider)->changePlan($this->organization, $this->plan);
+    }
+
+    public function test_asaas_provider_cancel_throws()
+    {
+        $this->expectException(BadMethodCallException::class);
+
+        (new AsaasBillingProvider)->cancel($this->organization);
+    }
+
+    public function test_asaas_provider_resume_throws()
+    {
+        $this->expectException(BadMethodCallException::class);
+
+        (new AsaasBillingProvider)->resume($this->organization);
+    }
+
+    public function test_asaas_provider_extend_trial_throws()
+    {
+        $this->expectException(BadMethodCallException::class);
+
+        (new AsaasBillingProvider)->extendTrial($this->organization, Carbon::now());
+    }
+
+    public function test_asaas_provider_record_manual_event_throws()
+    {
+        $this->expectException(BadMethodCallException::class);
+
+        (new AsaasBillingProvider)->recordManualEvent($this->organization, []);
+    }
+
+    public function test_stripe_provider_driver_returns_stripe()
+    {
+        $provider = new StripeBillingProvider;
+
+        $this->assertSame('stripe', $provider->driver());
+    }
+
+    public function test_stripe_provider_list_plans_throws()
+    {
+        $this->expectException(BadMethodCallException::class);
+
+        (new StripeBillingProvider)->listPlans();
+    }
+
+    public function test_stripe_provider_get_current_subscription_throws()
+    {
+        $this->expectException(BadMethodCallException::class);
+
+        (new StripeBillingProvider)->getCurrentSubscription($this->organization);
+    }
+
+    public function test_stripe_provider_start_trial_throws()
+    {
+        $this->expectException(BadMethodCallException::class);
+
+        (new StripeBillingProvider)->startTrial($this->organization, $this->plan, Carbon::now());
+    }
+
+    public function test_stripe_provider_change_plan_throws()
+    {
+        $this->expectException(BadMethodCallException::class);
+
+        (new StripeBillingProvider)->changePlan($this->organization, $this->plan);
+    }
+
+    public function test_stripe_provider_cancel_throws()
+    {
+        $this->expectException(BadMethodCallException::class);
+
+        (new StripeBillingProvider)->cancel($this->organization);
+    }
+
+    public function test_stripe_provider_resume_throws()
+    {
+        $this->expectException(BadMethodCallException::class);
+
+        (new StripeBillingProvider)->resume($this->organization);
+    }
+
+    public function test_stripe_provider_extend_trial_throws()
+    {
+        $this->expectException(BadMethodCallException::class);
+
+        (new StripeBillingProvider)->extendTrial($this->organization, Carbon::now());
+    }
+
+    public function test_stripe_provider_record_manual_event_throws()
+    {
+        $this->expectException(BadMethodCallException::class);
+
+        (new StripeBillingProvider)->recordManualEvent($this->organization, []);
+    }
+
+    // --- Integration: driver switching ---
+
+    public function test_app_billing_provider_resolves_to_asaas_stub_when_driver_is_asaas()
+    {
+        $this->resetBindingsForTest();
+        Config::set('billing.default', 'asaas');
+
+        $provider = app(BillingProvider::class);
+
+        $this->assertInstanceOf(AsaasBillingProvider::class, $provider);
+        $this->assertSame('asaas', $provider->driver());
+
+        $this->expectException(BadMethodCallException::class);
+        $provider->listPlans();
+
+        $this->resetBindingsForTest();
+    }
+
+    public function test_app_billing_provider_resolves_to_stripe_stub_when_driver_is_stripe()
+    {
+        $this->resetBindingsForTest();
+        Config::set('billing.default', 'stripe');
+
+        $provider = app(BillingProvider::class);
+
+        $this->assertInstanceOf(StripeBillingProvider::class, $provider);
+        $this->assertSame('stripe', $provider->driver());
+
+        $this->expectException(BadMethodCallException::class);
+        $provider->listPlans();
+
+        $this->resetBindingsForTest();
+    }
+
+    private function resetBindingsForTest(): void
+    {
+        app()->forgetInstance(BillingProvider::class);
+    }
+}

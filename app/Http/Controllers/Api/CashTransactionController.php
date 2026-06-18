@@ -66,6 +66,7 @@ class CashTransactionController extends Controller
     public function show(CashTransaction $cashTransaction)
     {
         $this->authorize('view', $cashTransaction);
+
         return $cashTransaction->load(['cashRegister', 'creator']);
     }
 

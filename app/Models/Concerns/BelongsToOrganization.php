@@ -19,9 +19,21 @@ trait BelongsToOrganization
         });
 
         static::creating(function ($model) {
-            if (empty($model->organization_id) && TenantManager::hasTenant()) {
-                $model->organization_id = TenantManager::getTenantId();
+            if (! empty($model->organization_id)) {
+                return;
             }
+
+            if (TenantManager::hasTenant()) {
+                $model->organization_id = TenantManager::getTenantId();
+
+                return;
+            }
+
+            throw new \RuntimeException(
+                static::class.' must be created with an explicit organization_id; '
+                .'admin code paths are running in no-tenant mode and the global scope '
+                .'cannot auto-fill it.'
+            );
         });
     }
 

@@ -16,7 +16,9 @@ class ServicePackagePoliciesTest extends TestCase
     use RefreshDatabase;
 
     protected ?Organization $organization = null;
+
     protected ?User $adminUser = null;
+
     protected ?User $attendantUser = null;
 
     protected function setUp(): void

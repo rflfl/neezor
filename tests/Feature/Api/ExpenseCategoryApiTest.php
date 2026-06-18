@@ -19,6 +19,7 @@ class ExpenseCategoryApiTest extends TestCase
     use RefreshDatabase;
 
     protected User $adminUser;
+
     protected User $attendantUser;
 
     protected function setUp(): void

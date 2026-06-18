@@ -10,7 +10,7 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 
 class ExpenseCategory extends Model
 {
-    use HasFactory, SoftDeletes, BelongsToOrganization;
+    use BelongsToOrganization, HasFactory, SoftDeletes;
 
     public const DEFAULTS = [
         'Água', 'Luz', 'Aluguel', 'Internet', 'Produtos', 'Materiais',

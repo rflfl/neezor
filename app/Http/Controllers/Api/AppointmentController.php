@@ -94,7 +94,6 @@ class AppointmentController extends Controller
             'appointment_date' => 'required|date',
             'starts_at' => 'required|date_format:H:i',
         ]);
-
         $service = Service::findOrFail($validated['service_id']);
 
         $appointment = new Appointment($validated);
@@ -124,6 +123,7 @@ class AppointmentController extends Controller
     public function show(Appointment $appointment)
     {
         $this->authorize('view', $appointment);
+
         $appointment->load(['customer', 'professional', 'service', 'dailyServiceEntry']);
         (new Collection([$appointment]))->loadSessionNumbers();
         (new Collection([$appointment]))->loadHasConflict();

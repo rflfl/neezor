@@ -14,7 +14,7 @@ class CustomerController extends Controller
             ->when($request->search, function ($q) use ($request) {
                 $search = str_replace(['%', '_', '[', ']'], ['\%', '\_', '\[', '\]'], $request->search);
                 $q->where('name', 'like', "%{$search}%")
-                  ->orWhere('phone', 'like', "%{$search}%");
+                    ->orWhere('phone', 'like', "%{$search}%");
             })
             ->orderBy('name');
 
@@ -48,7 +48,7 @@ class CustomerController extends Controller
 
         $purchases = $customer->servicePackagePurchases()
             ->with('template')
-            ->orderByRaw("CASE WHEN sessions_remaining > 0 THEN 0 ELSE 1 END")
+            ->orderByRaw('CASE WHEN sessions_remaining > 0 THEN 0 ELSE 1 END')
             ->orderByDesc('purchase_date')
             ->get()
             ->map(fn ($purchase) => [
@@ -73,7 +73,7 @@ class CustomerController extends Controller
 
         $purchases = $customer->servicePackagePurchases()
             ->with('template')
-            ->orderByRaw("CASE WHEN sessions_remaining > 0 THEN 0 ELSE 1 END")
+            ->orderByRaw('CASE WHEN sessions_remaining > 0 THEN 0 ELSE 1 END')
             ->orderByDesc('purchase_date')
             ->get()
             ->map(fn ($purchase) => [
@@ -111,6 +111,7 @@ class CustomerController extends Controller
     {
         $this->authorize('delete', $customer);
         $customer->delete();
+
         return response()->json(null, 204);
     }
 }

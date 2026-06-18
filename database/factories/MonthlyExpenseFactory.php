@@ -2,8 +2,8 @@
 
 namespace Database\Factories;
 
-use App\Models\MonthlyExpense;
 use App\Models\ExpenseCategory;
+use App\Models\MonthlyExpense;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
 class MonthlyExpenseFactory extends Factory

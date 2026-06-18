@@ -14,20 +14,23 @@ class ExpenseCategoryPolicy
     public function viewAny(User $user): bool
     {
         $tenantId = TenantManager::getTenantId();
+
         return $tenantId && $user->belongsToOrganization($tenantId);
     }
 
     public function view(User $user, ExpenseCategory $category): bool
     {
-        if (!$category->organization_id) {
+        if (! $category->organization_id) {
             return false;
         }
+
         return $user->belongsToOrganization($category->organization_id);
     }
 
     public function create(User $user): bool
     {
         $tenantId = TenantManager::getTenantId();
+
         return $tenantId && $user->isAdmin($tenantId);
     }
 

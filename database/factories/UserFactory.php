@@ -2,7 +2,6 @@
 
 namespace Database\Factories;
 
-use App\Models\Organization;
 use App\Models\Team;
 use App\Models\User;
 use App\Services\TenantManager;
@@ -12,7 +11,7 @@ use Illuminate\Support\Str;
 use Laravel\Jetstream\Features;
 
 /**
- * @extends \Illuminate\Database\Eloquent\Factories\Factory<\App\Models\User>
+ * @extends Factory<User>
  */
 class UserFactory extends Factory
 {
@@ -39,18 +38,26 @@ class UserFactory extends Factory
             'profile_photo_path' => null,
             'current_team_id' => null,
             'current_organization_id' => null,
+            'is_super_admin' => false,
         ];
     }
 
     public function configure(): static
     {
         return $this->afterCreating(function (User $user) {
-            if (TenantManager::hasTenant() && !$user->current_organization_id) {
+            if (TenantManager::hasTenant() && ! $user->current_organization_id) {
                 $org = TenantManager::getCurrentTenant();
                 $user->organizations()->attach($org, ['role' => 'admin']);
                 $user->update(['current_organization_id' => $org->id]);
             }
         });
+    }
+
+    public function superAdmin(): static
+    {
+        return $this->state(fn (array $attributes) => [
+            'is_super_admin' => true,
+        ]);
     }
 
     /**

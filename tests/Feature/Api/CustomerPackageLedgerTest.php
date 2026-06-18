@@ -5,6 +5,7 @@ namespace Tests\Feature\Api;
 use App\Models\Customer;
 use App\Models\ServicePackagePurchase;
 use App\Models\ServicePackageTemplate;
+use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -17,7 +18,7 @@ class CustomerPackageLedgerTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        $this->user = \App\Models\User::factory()->create();
+        $this->user = User::factory()->create();
     }
 
     public function test_customer_show_includes_service_package_purchases_array()
@@ -158,7 +159,7 @@ class CustomerPackageLedgerTest extends TestCase
             'customer_id' => $customer->id,
         ]);
 
-        $otherOrgCustomer = \App\Models\Customer::factory()->create();
+        $otherOrgCustomer = Customer::factory()->create();
         ServicePackagePurchase::factory()->create([
             'customer_id' => $otherOrgCustomer->id,
         ]);
@@ -206,7 +207,7 @@ class CustomerPackageLedgerTest extends TestCase
         $response->assertOk();
     }
 
-    public function test_web_route_for_customer_detail_renders_Customer_page()
+    public function test_web_route_for_customer_detail_renders_customer_page()
     {
         $customer = Customer::factory()->create();
 

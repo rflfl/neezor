@@ -15,6 +15,7 @@ use App\Models\Service;
 use App\Models\ServiceCategory;
 use App\Models\ServicePackagePurchase;
 use App\Models\ServicePackageTemplate;
+use App\Models\User;
 use App\Policies\AppointmentPolicy;
 use App\Policies\CashRegisterPolicy;
 use App\Policies\CashTransactionPolicy;
@@ -62,6 +63,10 @@ class AppServiceProvider extends ServiceProvider
         Gate::policy(ServicePackageTemplate::class, ServicePackageTemplatePolicy::class);
         Gate::policy(ServiceCategory::class, ServiceCategoryPolicy::class);
         Gate::policy(ExpenseCategory::class, ExpenseCategoryPolicy::class);
+
+        Gate::define('access-admin', function (User $user) {
+            return $user->is_super_admin;
+        });
 
         $this->registerSecurityAuditLogging();
 

@@ -3,12 +3,10 @@
 namespace App\Console\Commands;
 
 use App\Mail\MonthlyReport;
-use App\Models\CashTransaction;
 use App\Models\DailyServiceEntry;
 use App\Models\MonthlyExpense;
 use App\Models\Organization;
 use Illuminate\Console\Command;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
 
 class SendMonthlyReport extends Command
