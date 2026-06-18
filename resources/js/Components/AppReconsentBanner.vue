@@ -1,12 +1,15 @@
 <script setup lang="ts">
 import { ref, computed } from 'vue';
-import { Link, router } from '@inertiajs/vue3';
+import { router } from '@inertiajs/vue3';
+import { useApi } from '@/composables/useApi';
 import { PhWarning, PhX, PhCheck } from '@phosphor-icons/vue';
 
 const props = defineProps<{
   needs_reconsent: boolean;
   reconsent_deadline: string | null;
 }>();
+
+const api = useApi();
 
 const showBanner = computed(() => props.needs_reconsent);
 
@@ -27,18 +30,11 @@ async function acceptTerms() {
   showSuccess.value = false;
 
   try {
-    await router.post('/api/consent/reconsent', {}, {
-      onSuccess: () => {
-        showSuccess.value = true;
-        setTimeout(() => {
-          router.reload();
-        }, 1000);
-      },
-      onError: () => {
-        showError.value = true;
-        isSubmitting.value = false;
-      },
-    });
+    await api.post('/consent/reconsent');
+    showSuccess.value = true;
+    setTimeout(() => {
+      router.reload();
+    }, 1000);
   } catch {
     showError.value = true;
     isSubmitting.value = false;

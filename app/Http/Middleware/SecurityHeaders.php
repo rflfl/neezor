@@ -16,14 +16,27 @@ class SecurityHeaders
         $response->headers->set('Referrer-Policy', 'strict-origin-when-cross-origin');
         $response->headers->set('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
         $response->headers->set('X-XSS-Protection', '1; mode=block');
-        $response->headers->set('Strict-Transport-Security', 'max-age=63072000; includeSubDomains');
+
+        if (! app()->environment('production')) {
+            $response->headers->remove('Strict-Transport-Security');
+        } else {
+            $response->headers->set('Strict-Transport-Security', 'max-age=63072000; includeSubDomains');
+        }
+
+        $viteHost = env('VITE_DEV_HOST', 'http://127.0.0.1:5173');
+        $isDev = ! app()->environment('production');
+
+        $scriptSrc = "'self' 'unsafe-inline' 'unsafe-eval' https://static.cloudflareinsights.com"
+            .($isDev ? ' '.$viteHost : '');
+        $connectSrc = "'self' https://static.cloudflareinsights.com"
+            .($isDev ? ' ws://127.0.0.1:5173 http://127.0.0.1:5173' : '');
 
         $csp = "default-src 'self'; "
-             ."script-src 'self' 'unsafe-inline' https://static.cloudflareinsights.com; "
+             ."script-src {$scriptSrc}; "
              ."style-src 'self' 'unsafe-inline' https://fonts.bunny.net; "
              ."font-src 'self' https://fonts.bunny.net; "
              ."img-src 'self' data: https:; "
-             ."connect-src 'self' https://static.cloudflareinsights.com; "
+             ."connect-src {$connectSrc}; "
              ."frame-ancestors 'none'; "
              ."base-uri 'self'; "
              ."form-action 'self'";
