@@ -1,5 +1,8 @@
 <?php
 
+use App\Exceptions\Billing\NoActiveSubscriptionException;
+use App\Exceptions\Billing\OrganizationSuspendedException;
+use App\Exceptions\Billing\PlanArchivedException;
 use App\Http\Middleware\AbsoluteSessionTimeout;
 use App\Http\Middleware\EnsureReconsentMiddleware;
 use App\Http\Middleware\EnsureSuperAdmin;
@@ -12,8 +15,10 @@ use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Foundation\Http\Middleware\VerifyCsrfToken;
 use Illuminate\Http\Middleware\AddLinkHeadersForPreloadedAssets;
+use Illuminate\Http\Request;
 use Illuminate\Session\Middleware\StartSession;
 use Illuminate\Support\Facades\Route;
+use Illuminate\Validation\ValidationException;
 
 return Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
@@ -64,20 +69,29 @@ return Application::configure(basePath: dirname(__DIR__))
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         $exceptions->dontReport([
-            \App\Exceptions\Billing\NoActiveSubscriptionException::class,
-            \App\Exceptions\Billing\OrganizationSuspendedException::class,
-            \App\Exceptions\Billing\PlanArchivedException::class,
+            NoActiveSubscriptionException::class,
+            OrganizationSuspendedException::class,
+            PlanArchivedException::class,
         ]);
 
-        $exceptions->render(function (\App\Exceptions\Billing\NoActiveSubscriptionException $e) {
+        $exceptions->render(function (NoActiveSubscriptionException $e) {
             return response()->json(['message' => $e->getMessage()], 422);
         });
 
-        $exceptions->render(function (\App\Exceptions\Billing\OrganizationSuspendedException $e) {
+        $exceptions->render(function (OrganizationSuspendedException $e) {
             return response()->json(['message' => $e->getMessage()], 422);
         });
 
-        $exceptions->render(function (\App\Exceptions\Billing\PlanArchivedException $e) {
+        $exceptions->render(function (PlanArchivedException $e) {
             return response()->json(['message' => $e->getMessage()], 422);
+        });
+
+        $exceptions->render(function (ValidationException $e, Request $request) {
+            if ($request->header('X-Inertia')) {
+                return response()->json([
+                    'message' => $e->getMessage(),
+                    'errors' => $e->errors(),
+                ], 422);
+            }
         });
     })->create();

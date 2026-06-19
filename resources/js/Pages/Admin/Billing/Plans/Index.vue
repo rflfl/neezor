@@ -36,6 +36,26 @@ const props = defineProps<{
 const formatCurrency = (cents: number) =>
   new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(cents / 100);
 
+const formatReais = (cents: number) =>
+  (cents / 100).toLocaleString('pt-BR', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  });
+
+const parseReaisToCents = (raw: string): number => {
+  // pt-BR format: dot = thousand separator, comma = decimal separator.
+  // Strip all non-digit/separator chars, then remove thousand dots, then
+  // convert decimal comma to dot so parseFloat reads it as a single number.
+  const cleaned = raw
+    .replace(/[^\d.,]/g, '')
+    .replace(/\./g, '')
+    .replace(',', '.');
+  if (cleaned === '' || cleaned === '.') return 0;
+  const parsed = parseFloat(cleaned);
+  if (isNaN(parsed) || parsed < 0) return 0;
+  return Math.round(parsed * 100);
+};
+
 const showAddForm = ref(false);
 const addForm = ref({
   slug: '',
@@ -43,10 +63,18 @@ const addForm = ref({
   price_cents: 0,
   description: '',
 });
+const addFormPriceDraft = ref('');
 const adding = ref(false);
+
+function onAddPriceInput(event: Event) {
+  const target = event.target as HTMLInputElement;
+  addFormPriceDraft.value = target.value;
+  addForm.value.price_cents = parseReaisToCents(target.value);
+}
 
 function resetAddForm() {
   addForm.value = { slug: '', name: '', price_cents: 0, description: '' };
+  addFormPriceDraft.value = '';
   showAddForm.value = false;
 }
 
@@ -56,7 +84,7 @@ async function handleAdd() {
     await router.post('/api/admin/billing/plans', {
       slug: addForm.value.slug,
       name: addForm.value.name,
-      price_cents: Math.round(addForm.value.price_cents * 100),
+      price_cents: addForm.value.price_cents,
       description: addForm.value.description || undefined,
     }, {
       preserveState: true,
@@ -82,6 +110,7 @@ const editingPlan = ref<{
   slug: string;
 } | null>(null);
 const priceCentsInput = ref(0);
+const priceInputDraft = ref('');
 const mrrImpact = ref<{
   impact_cents: number;
   impact_formatted: string;
@@ -92,6 +121,13 @@ const mrrImpact = ref<{
 } | null>(null);
 const savingPrice = ref(false);
 
+function onEditPriceInput(event: Event) {
+  const target = event.target as HTMLInputElement;
+  priceInputDraft.value = target.value;
+  priceCentsInput.value = parseReaisToCents(target.value);
+  computeMrrImpact();
+}
+
 function openEditPrice(plan: {
   id: number;
   name: string;
@@ -100,6 +136,7 @@ function openEditPrice(plan: {
 }) {
   editingPlan.value = plan;
   priceCentsInput.value = plan.price_cents;
+  priceInputDraft.value = formatReais(plan.price_cents);
   mrrImpact.value = null;
 }
 
@@ -254,11 +291,11 @@ const planBadge = (slug: string) => {
           <div>
             <label class="block text-sm font-medium text-muted mb-1">Price (BRL)</label>
             <input
-              v-model="addForm.price_cents"
-              type="number"
-              step="0.01"
-              min="0"
-              placeholder="e.g., 49.90"
+              :value="addFormPriceDraft"
+              @input="onAddPriceInput"
+              type="text"
+              inputmode="decimal"
+              placeholder="e.g., 49,90"
               class="w-full px-4 py-2 rounded-xl border border-border bg-white dark:bg-zinc-900 text-sm focus:outline-none focus:ring-2 focus:ring-primary/30 dark:text-white"
             />
           </div>
@@ -393,13 +430,14 @@ const planBadge = (slug: string) => {
           <p id="edit-price-description" class="text-muted text-sm mb-4">Current price: {{ formatCurrency(editingPlan.price_cents) }}/mo</p>
 
           <div class="mb-4">
-            <label class="block text-sm font-medium text-muted mb-1">New Price (cents)</label>
+            <label class="block text-sm font-medium text-muted mb-1">New Price (BRL)</label>
             <input
-              v-model.number="priceCentsInput"
-              type="number"
-              min="0"
+              :value="priceInputDraft"
+              @input="onEditPriceInput"
+              type="text"
+              inputmode="decimal"
+              placeholder="e.g., 99,90"
               class="w-full px-4 py-2 rounded-xl border border-border bg-white dark:bg-zinc-900 text-sm focus:outline-none focus:ring-2 focus:ring-primary/30 dark:text-white"
-              @input="computeMrrImpact"
             />
           </div>
 

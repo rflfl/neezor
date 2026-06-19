@@ -9,10 +9,10 @@ use App\Http\Requests\Admin\Billing\UpdatePlanRequest;
 use App\Models\Plan;
 use App\Models\Subscription;
 use App\Services\Admin\AuditLogger;
-use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -89,7 +89,7 @@ class PlanController extends Controller
         ];
     }
 
-    public function store(StorePlanRequest $request): JsonResponse
+    public function store(StorePlanRequest $request)
     {
         Gate::authorize('access-admin');
 
@@ -120,13 +120,10 @@ class PlanController extends Controller
             return $plan;
         });
 
-        return response()->json([
-            'message' => 'Plan created successfully.',
-            'plan' => $plan,
-        ], 201);
+        return back(303)->with('success', 'Plan created successfully.');
     }
 
-    public function update(UpdatePlanRequest $request, Plan $plan): JsonResponse
+    public function update(UpdatePlanRequest $request, Plan $plan)
     {
         Gate::authorize('access-admin');
 
@@ -148,12 +145,9 @@ class PlanController extends Controller
             $threshold = (int) round($totalMrr * (float) config('billing.mrr_change_threshold'));
 
             if (abs($impactCents) > $threshold) {
-                return response()->json([
-                    'message' => 'Price change rejected: the MRR impact exceeds the configured threshold.',
-                    'impact_cents' => $impactCents,
-                    'threshold_cents' => $threshold,
-                    'total_mrr_cents' => $totalMrr,
-                ], 422);
+                throw ValidationException::withMessages([
+                    'price_cents' => 'Price change rejected: the MRR impact exceeds the configured threshold.',
+                ]);
             }
         }
 
@@ -181,20 +175,17 @@ class PlanController extends Controller
             return $plan->fresh();
         });
 
-        return response()->json([
-            'message' => 'Plan updated successfully.',
-            'plan' => $plan,
-        ]);
+        return back(303)->with('success', 'Plan updated successfully.');
     }
 
-    public function archive(ArchivePlanRequest $request, Plan $plan): JsonResponse
+    public function archive(ArchivePlanRequest $request, Plan $plan)
     {
         Gate::authorize('access-admin');
 
         if ($plan->archived_at !== null) {
-            return response()->json([
-                'message' => 'Plan is already archived.',
-            ], 422);
+            throw ValidationException::withMessages([
+                'plan' => 'Plan is already archived.',
+            ]);
         }
 
         $validated = $request->validated();
@@ -217,9 +208,6 @@ class PlanController extends Controller
             return $plan->fresh();
         });
 
-        return response()->json([
-            'message' => 'Plan archived successfully.',
-            'plan' => $plan,
-        ]);
+        return back(303)->with('success', 'Plan archived successfully.');
     }
 }
