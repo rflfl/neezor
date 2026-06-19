@@ -2,9 +2,11 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Exceptions\Billing\PlanLimitExceededException;
 use App\Http\Controllers\Controller;
 use App\Models\Service;
 use App\Models\ServiceCategory;
+use App\Services\Billing\PlanEntitlement;
 use App\Services\TenantManager;
 use Illuminate\Http\Request;
 
@@ -51,6 +53,17 @@ class ServiceController extends Controller
                     'salon_percentage' => ['A soma dos percentuais deve ser 100%'],
                 ],
             ], 422);
+        }
+
+        $organization = TenantManager::getCurrentTenant();
+        $entitlement = PlanEntitlement::for($organization);
+        $decision = $entitlement->decision('services');
+        if (! $decision->allowed) {
+            throw new PlanLimitExceededException(
+                resource: 'services',
+                limit: $decision->cap,
+                used: $decision->used,
+            );
         }
 
         $service = Service::create($validated);

@@ -2,8 +2,11 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Exceptions\Billing\PlanLimitExceededException;
 use App\Http\Controllers\Controller;
 use App\Models\Customer;
+use App\Services\Billing\PlanEntitlement;
+use App\Services\TenantManager;
 use Illuminate\Http\Request;
 
 class CustomerController extends Controller
@@ -36,6 +39,17 @@ class CustomerController extends Controller
             'birth_date' => 'nullable|date',
             'notes' => 'nullable|string',
         ]);
+
+        $organization = TenantManager::getCurrentTenant();
+        $entitlement = PlanEntitlement::for($organization);
+        $decision = $entitlement->decision('customers');
+        if (! $decision->allowed) {
+            throw new PlanLimitExceededException(
+                resource: 'customers',
+                limit: $decision->cap,
+                used: $decision->used,
+            );
+        }
 
         $customer = Customer::create($validated);
 

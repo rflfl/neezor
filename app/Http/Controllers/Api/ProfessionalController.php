@@ -2,8 +2,11 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Exceptions\Billing\PlanLimitExceededException;
 use App\Http\Controllers\Controller;
 use App\Models\Professional;
+use App\Services\Billing\PlanEntitlement;
+use App\Services\TenantManager;
 use Illuminate\Http\Request;
 
 class ProfessionalController extends Controller
@@ -30,6 +33,17 @@ class ProfessionalController extends Controller
             'email' => 'nullable|email',
             'default_commission_percentage' => 'nullable|numeric|min:0|max:100',
         ]);
+
+        $organization = TenantManager::getCurrentTenant();
+        $entitlement = PlanEntitlement::for($organization);
+        $decision = $entitlement->decision('professionals');
+        if (! $decision->allowed) {
+            throw new PlanLimitExceededException(
+                resource: 'professionals',
+                limit: $decision->cap,
+                used: $decision->used,
+            );
+        }
 
         $professional = Professional::create($validated);
 
