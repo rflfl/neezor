@@ -102,6 +102,8 @@ class PlanController extends Controller
                 'price_cents' => $validated['price_cents'],
                 'currency' => $validated['currency'] ?? 'BRL',
                 'description' => $validated['description'] ?? null,
+                'features' => $validated['features'] ?? null,
+                'trial_days' => $validated['trial_days'] ?? 14,
                 'is_active' => true,
                 'archived_at' => null,
             ]);
@@ -159,6 +161,8 @@ class PlanController extends Controller
 
             $plan->update($validated);
 
+            $after = $plan->fresh();
+
             $this->auditLogger->log(
                 AuditLogger::superAdminActor(),
                 'plan.update_price',
@@ -166,13 +170,13 @@ class PlanController extends Controller
                 [
                     'before' => $before,
                     'after' => [
-                        'price_cents' => $plan->fresh()->price_cents,
-                        'name' => $plan->fresh()->name,
+                        'price_cents' => $after->price_cents,
+                        'name' => $after->name,
                     ],
                 ]
             );
 
-            return $plan->fresh();
+            return $after;
         });
 
         return back(303)->with('success', 'Plan updated successfully.');
