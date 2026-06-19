@@ -3,6 +3,7 @@
 use App\Exceptions\Billing\NoActiveSubscriptionException;
 use App\Exceptions\Billing\OrganizationSuspendedException;
 use App\Exceptions\Billing\PlanArchivedException;
+use App\Exceptions\Billing\PlanLimitExceededException;
 use App\Http\Middleware\AbsoluteSessionTimeout;
 use App\Http\Middleware\EnsureReconsentMiddleware;
 use App\Http\Middleware\EnsureSuperAdmin;
@@ -72,6 +73,7 @@ return Application::configure(basePath: dirname(__DIR__))
             NoActiveSubscriptionException::class,
             OrganizationSuspendedException::class,
             PlanArchivedException::class,
+            PlanLimitExceededException::class,
         ]);
 
         $exceptions->render(function (NoActiveSubscriptionException $e) {
@@ -84,6 +86,25 @@ return Application::configure(basePath: dirname(__DIR__))
 
         $exceptions->render(function (PlanArchivedException $e) {
             return response()->json(['message' => $e->getMessage()], 422);
+        });
+
+        $exceptions->render(function (PlanLimitExceededException $e, Request $request) {
+            $payload = [
+                'message' => $e->getMessage(),
+                'error' => 'plan_limit_exceeded',
+                'resource' => $e->resource,
+                'limit' => $e->limit,
+                'used' => $e->used,
+            ];
+
+            if ($request->header('X-Inertia')) {
+                return back()
+                    ->withErrors(['plan_limit' => $e->getMessage()], 'planLimit')
+                    ->withInput()
+                    ->with('planLimitPayload', $payload);
+            }
+
+            return response()->json($payload, 422);
         });
 
         $exceptions->render(function (ValidationException $e, Request $request) {

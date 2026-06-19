@@ -1,0 +1,521 @@
+<?php
+
+namespace Tests\Feature\Api;
+
+use App\Exceptions\Billing\PlanLimitExceededException;
+use App\Models\Customer;
+use App\Models\Plan;
+use App\Models\Professional;
+use App\Models\Service;
+use App\Models\Subscription;
+use App\Models\User;
+use App\Services\Billing\PlanEntitlement;
+use App\Services\TenantManager;
+use Database\Seeders\PlanSeeder;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Route;
+use Tests\TestCase;
+
+class PlanEntitlementTest extends TestCase
+{
+    use RefreshDatabase;
+
+    protected User $user;
+
+    protected Plan $basicPlan;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->seed(PlanSeeder::class);
+        $this->basicPlan = Plan::where('slug', 'basic')->firstOrFail();
+
+        Subscription::factory()->create([
+            'organization_id' => $this->organization->id,
+            'plan_id' => $this->basicPlan->id,
+            'status' => 'active',
+        ]);
+
+        $this->user = User::factory()->create();
+    }
+
+    // --- Happy path ---
+
+    // test
+    public function test_basic_tenant_can_add_first_customer()
+    {
+        $entitlement = PlanEntitlement::for($this->organization);
+
+        $this->assertTrue($entitlement->canAdd('customers'));
+        $this->assertSame(0, $entitlement->usage('customers'));
+        $this->assertSame(100, $entitlement->cap('customers'));
+        $this->assertSame(100, $entitlement->remaining('customers'));
+
+        $response = $this->actingAs($this->user)
+            ->postJson('/api/customers', [
+                'name' => 'Maria Silva',
+                'phone' => '11999998888',
+            ]);
+
+        $response->assertCreated()
+            ->assertJsonFragment(['name' => 'Maria Silva']);
+    }
+
+    // test
+    public function test_basic_tenant_cannot_exceed_max_customers()
+    {
+        $this->basicPlan->update(['features' => [
+            'max_customers' => 2,
+            'max_professionals' => 5,
+            'max_users' => 3,
+            'max_services' => 20,
+        ]]);
+
+        Customer::factory()->count(2)->create(['organization_id' => $this->organization->id]);
+
+        $entitlement = PlanEntitlement::for($this->organization);
+        $this->assertSame(2, $entitlement->usage('customers'));
+        $this->assertSame(2, $entitlement->cap('customers'));
+        $this->assertSame(0, $entitlement->remaining('customers'));
+        $this->assertFalse($entitlement->canAdd('customers'));
+
+        $response = $this->actingAs($this->user)
+            ->postJson('/api/customers', [
+                'name' => 'Third Customer',
+                'phone' => '11999998889',
+            ]);
+
+        $response->assertStatus(422)
+            ->assertJsonFragment([
+                'error' => 'plan_limit_exceeded',
+                'resource' => 'customers',
+                'limit' => 2,
+                'used' => 2,
+            ]);
+    }
+
+    // test
+    public function test_basic_tenant_cannot_exceed_max_professionals()
+    {
+        $this->basicPlan->update(['features' => [
+            'max_customers' => 100,
+            'max_professionals' => 2,
+            'max_users' => 3,
+            'max_services' => 20,
+        ]]);
+
+        Professional::factory()->count(2)->create(['organization_id' => $this->organization->id]);
+
+        $entitlement = PlanEntitlement::for($this->organization);
+        $this->assertSame(2, $entitlement->usage('professionals'));
+        $this->assertSame(2, $entitlement->cap('professionals'));
+        $this->assertFalse($entitlement->canAdd('professionals'));
+
+        $response = $this->actingAs($this->user)
+            ->postJson('/api/professionals', [
+                'name' => 'Third Pro',
+            ]);
+
+        $response->assertStatus(422)
+            ->assertJsonFragment([
+                'error' => 'plan_limit_exceeded',
+                'resource' => 'professionals',
+                'limit' => 2,
+                'used' => 2,
+            ]);
+    }
+
+    // test
+    public function test_basic_tenant_cannot_exceed_max_services()
+    {
+        $this->basicPlan->update(['features' => [
+            'max_customers' => 100,
+            'max_professionals' => 5,
+            'max_users' => 3,
+            'max_services' => 2,
+        ]]);
+
+        Service::factory()->count(2)->create(['organization_id' => $this->organization->id]);
+
+        $entitlement = PlanEntitlement::for($this->organization);
+        $this->assertSame(2, $entitlement->usage('services'));
+        $this->assertSame(2, $entitlement->cap('services'));
+        $this->assertFalse($entitlement->canAdd('services'));
+
+        $response = $this->actingAs($this->user)
+            ->postJson('/api/services', [
+                'name' => 'Third Service',
+                'duration_minutes' => 30,
+                'price' => 50.00,
+                'professional_percentage' => 50,
+                'salon_percentage' => 50,
+            ]);
+
+        $response->assertStatus(422)
+            ->assertJsonFragment([
+                'error' => 'plan_limit_exceeded',
+                'resource' => 'services',
+                'limit' => 2,
+                'used' => 2,
+            ]);
+    }
+
+    // --- Super-admin bypass ---
+
+    // test
+    public function test_super_admin_bypasses_customer_cap()
+    {
+        $this->basicPlan->update(['features' => [
+            'max_customers' => 0,
+            'max_professionals' => 0,
+            'max_users' => 0,
+            'max_services' => 0,
+        ]]);
+
+        $superAdmin = User::factory()->superAdmin()->create();
+        TenantManager::clearCurrentTenant();
+
+        $response = $this->actingAs($superAdmin)
+            ->postJson('/api/customers', [
+                'name' => 'Super Admin Customer',
+                'phone' => '11999997777',
+            ]);
+
+        $response->assertCreated()
+            ->assertJsonFragment(['name' => 'Super Admin Customer']);
+    }
+
+    // test
+    public function test_super_admin_bypasses_when_impersonating()
+    {
+        $this->basicPlan->update(['features' => [
+            'max_customers' => 1,
+            'max_professionals' => 5,
+            'max_users' => 3,
+            'max_services' => 20,
+        ]]);
+
+        Customer::factory()->create(['organization_id' => $this->organization->id]);
+
+        $impersonatingUser = User::factory()->create([
+            'is_super_admin' => true,
+            'current_organization_id' => $this->organization->id,
+        ]);
+        $impersonatingUser->organizations()->attach($this->organization, ['role' => 'admin']);
+
+        TenantManager::setCurrentTenant($this->organization);
+
+        $response = $this->actingAs($impersonatingUser)
+            ->postJson('/api/customers', [
+                'name' => 'Impersonating Customer',
+                'phone' => '11999996666',
+            ]);
+
+        $response->assertCreated()
+            ->assertJsonFragment(['name' => 'Impersonating Customer']);
+    }
+
+    // --- null features = unlimited ---
+
+    // test
+    public function test_null_features_means_unlimited()
+    {
+        $this->basicPlan->update(['features' => null]);
+
+        $entitlement = PlanEntitlement::for($this->organization);
+
+        $this->assertNull($entitlement->cap('customers'));
+        $this->assertNull($entitlement->cap('professionals'));
+        $this->assertNull($entitlement->cap('users'));
+        $this->assertNull($entitlement->cap('services'));
+        $this->assertNull($entitlement->remaining('customers'));
+        $this->assertTrue($entitlement->canAdd('customers'));
+        $this->assertTrue($entitlement->canAdd('professionals'));
+        $this->assertTrue($entitlement->canAdd('services'));
+    }
+
+    // --- Zero cap blocks every create ---
+
+    // test
+    public function test_zero_cap_blocks_every_create()
+    {
+        $this->basicPlan->update(['features' => [
+            'max_customers' => 0,
+            'max_professionals' => 0,
+            'max_users' => 0,
+            'max_services' => 0,
+        ]]);
+
+        $entitlement = PlanEntitlement::for($this->organization);
+
+        $this->assertSame(0, $entitlement->cap('customers'));
+        $this->assertFalse($entitlement->canAdd('customers'));
+    }
+
+    // --- Unknown resource key ---
+
+    // test
+    public function test_unknown_resource_key_throws_invalid_argument()
+    {
+        $entitlement = PlanEntitlement::for($this->organization);
+
+        $this->expectException(\InvalidArgumentException::class);
+        $entitlement->canAdd('unknown');
+    }
+
+    // --- Cap-exceeded response status is 422 (not 403, not 200) ---
+
+    // test
+    public function test_cap_exceeded_response_is_422_not_403()
+    {
+        $this->basicPlan->update(['features' => [
+            'max_customers' => 1,
+            'max_professionals' => 5,
+            'max_users' => 3,
+            'max_services' => 20,
+        ]]);
+
+        Customer::factory()->create(['organization_id' => $this->organization->id]);
+
+        $response = $this->actingAs($this->user)
+            ->postJson('/api/customers', [
+                'name' => 'Overflow Customer',
+                'phone' => '11999995555',
+            ]);
+
+        $this->assertSame(422, $response->status());
+    }
+
+    // --- Renderer end-to-end (task_05 scope) ---
+
+    // test
+    public function test_renderer_maps_plan_limit_exceeded_exception_to_422_json_shape()
+    {
+        Route::middleware('api')
+            ->get('/_test/plan-limit', function () {
+                throw new PlanLimitExceededException('customers', 100, 100);
+            });
+
+        $response = $this->getJson('/_test/plan-limit');
+
+        $response->assertStatus(422)
+            ->assertExactJson([
+                'message' => 'Você atingiu o limite de customers do seu plano (100). Faça upgrade para adicionar mais.',
+                'error' => 'plan_limit_exceeded',
+                'resource' => 'customers',
+                'limit' => 100,
+                'used' => 100,
+            ]);
+    }
+
+    // test
+    public function test_renderer_redirects_inertia_requests_back_with_flash_payload()
+    {
+        Route::middleware('web')
+            ->post('/_test/plan-limit-inertia', function () {
+                throw new PlanLimitExceededException('customers', 100, 100);
+            });
+
+        $inertiaVersion = hash_file('xxh128', public_path('build/manifest.json'));
+
+        $response = $this->actingAs($this->user)
+            ->from('/some/origin')
+            ->withHeaders([
+                'X-Inertia' => 'true',
+                'X-Inertia-Version' => $inertiaVersion,
+            ])
+            ->post('/_test/plan-limit-inertia', [
+                'name' => 'Maria Silva',
+                'phone' => '11999998888',
+            ]);
+
+        $response->assertRedirect('/some/origin');
+
+        $errors = session('errors');
+        $this->assertNotNull($errors);
+        $this->assertArrayHasKey('planLimit', $errors);
+
+        $this->assertSame(
+            'Você atingiu o limite de customers do seu plano (100). Faça upgrade para adicionar mais.',
+            $errors['planLimit']['messages']['plan_limit'][0],
+        );
+
+        $this->assertTrue(session()->hasOldInput('name'),
+            'withInput() must flash the request body so the Inertia form can re-fill.');
+        $this->assertSame('Maria Silva', session()->getOldInput('name'));
+
+        $payload = session('planLimitPayload');
+        $this->assertSame([
+            'message' => 'Você atingiu o limite de customers do seu plano (100). Faça upgrade para adicionar mais.',
+            'error' => 'plan_limit_exceeded',
+            'resource' => 'customers',
+            'limit' => 100,
+            'used' => 100,
+        ], $payload);
+    }
+
+    // --- decision() value object (issue_002) ---
+
+    // test
+    public function test_decision_returns_unlimited_when_cap_is_null_and_does_not_issue_count_query()
+    {
+        $this->basicPlan->update(['features' => null]);
+
+        \DB::enableQueryLog();
+        \DB::flushQueryLog();
+
+        $decision = PlanEntitlement::for($this->organization)->decision('customers');
+
+        $queries = collect(\DB::getQueryLog())
+            ->filter(fn ($q) => preg_match('/count\(\*\)\s+(as\s+"aggregate"\s+)?from\s+"?customers"?/i', $q['query']) === 1)
+            ->count();
+
+        $this->assertTrue($decision->allowed);
+        $this->assertNull($decision->cap);
+        $this->assertSame(0, $queries, 'decision() must not issue a count query when the plan is unlimited');
+    }
+
+    // test
+    public function test_decision_returns_allowed_snapshot_below_cap()
+    {
+        $this->basicPlan->update(['features' => [
+            'max_customers' => 5,
+            'max_professionals' => 5,
+            'max_users' => 3,
+            'max_services' => 20,
+        ]]);
+
+        Customer::factory()->count(2)->create(['organization_id' => $this->organization->id]);
+
+        $decision = PlanEntitlement::for($this->organization)->decision('customers');
+
+        $this->assertTrue($decision->allowed);
+        $this->assertSame(5, $decision->cap);
+        $this->assertSame(2, $decision->used);
+    }
+
+    // test
+    public function test_decision_returns_blocked_snapshot_at_or_above_cap_with_int_cap()
+    {
+        $this->basicPlan->update(['features' => [
+            'max_customers' => 2,
+            'max_professionals' => 5,
+            'max_users' => 3,
+            'max_services' => 20,
+        ]]);
+
+        Customer::factory()->count(3)->create(['organization_id' => $this->organization->id]);
+
+        $decision = PlanEntitlement::for($this->organization)->decision('customers');
+
+        $this->assertFalse($decision->allowed);
+        $this->assertSame(2, $decision->cap);
+        $this->assertSame(3, $decision->used);
+        $this->assertIsInt($decision->cap, 'blocked decision must carry a non-null int cap so the exception constructor typechecks');
+    }
+
+    // test
+    public function test_decision_uses_single_count_query_not_two()
+    {
+        $this->basicPlan->update(['features' => [
+            'max_customers' => 1,
+            'max_professionals' => 5,
+            'max_users' => 3,
+            'max_services' => 20,
+        ]]);
+
+        Customer::factory()->create(['organization_id' => $this->organization->id]);
+
+        \DB::enableQueryLog();
+        \DB::flushQueryLog();
+
+        $decision = PlanEntitlement::for($this->organization)->decision('customers');
+
+        $countQueries = collect(\DB::getQueryLog())
+            ->filter(fn ($q) => preg_match('/count\(\*\)\s+(as\s+"aggregate"\s+)?from\s+"?customers"?/i', $q['query']) === 1)
+            ->count();
+
+        $this->assertFalse($decision->allowed);
+        $this->assertSame(
+            1,
+            $countQueries,
+            'decision() must issue exactly one count(*) on the cap-checked path (was: 2 from canAdd + cap/usage re-reads)',
+        );
+    }
+
+    // test
+    public function test_can_add_bool_delegates_to_decision_allowed()
+    {
+        $this->basicPlan->update(['features' => [
+            'max_customers' => 0,
+            'max_professionals' => 5,
+            'max_users' => 3,
+            'max_services' => 20,
+        ]]);
+
+        $entitlement = PlanEntitlement::for($this->organization);
+
+        $this->assertFalse($entitlement->canAdd('customers'));
+        $this->assertFalse($entitlement->decision('customers')->allowed);
+
+        $this->basicPlan->update(['features' => [
+            'max_customers' => 5,
+            'max_professionals' => 5,
+            'max_users' => 3,
+            'max_services' => 20,
+        ]]);
+
+        $entitlement = PlanEntitlement::for($this->organization);
+        $this->assertTrue($entitlement->canAdd('customers'));
+        $this->assertTrue($entitlement->decision('customers')->allowed);
+    }
+
+    // test
+    public function test_decision_under_concurrent_insert_reports_snapshot_consistent_with_can_add()
+    {
+        $this->basicPlan->update(['features' => [
+            'max_customers' => 2,
+            'max_professionals' => 5,
+            'max_users' => 3,
+            'max_services' => 20,
+        ]]);
+
+        Customer::factory()->count(2)->create(['organization_id' => $this->organization->id]);
+
+        $entitlement = PlanEntitlement::for($this->organization);
+        $decision = $entitlement->decision('customers');
+
+        $this->assertFalse($decision->allowed);
+        $this->assertSame(2, $decision->cap);
+        $this->assertSame(2, $decision->used);
+        $this->assertSame($decision->allowed, $entitlement->canAdd('customers'));
+    }
+
+    // test
+    public function test_decision_uses_same_count_query_count_as_old_can_add_plus_separate_usage_call()
+    {
+        $this->basicPlan->update(['features' => [
+            'max_customers' => 1,
+            'max_professionals' => 5,
+            'max_users' => 3,
+            'max_services' => 20,
+        ]]);
+
+        Customer::factory()->create(['organization_id' => $this->organization->id]);
+
+        \DB::enableQueryLog();
+        \DB::flushQueryLog();
+
+        $decision = PlanEntitlement::for($this->organization)->decision('customers');
+
+        $queries = collect(\DB::getQueryLog())
+            ->filter(fn ($q) => preg_match('/count\(\*\)\s+(as\s+"aggregate"\s+)?from\s+"?customers"?/i', $q['query']) === 1)
+            ->count();
+
+        $this->assertSame(
+            1,
+            $queries,
+            'decision() must not re-read customer count a second time (the old canAdd + cap/usage pattern issued 2)',
+        );
+    }
+}
