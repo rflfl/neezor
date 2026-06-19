@@ -17,7 +17,7 @@ class InvoiceController extends Controller
         'subscription.resume',
         'subscription.extend_trial',
         'subscription.manual_event',
-        'plan.update_price',
+        'plan.update',
         'plan.archive',
         'plan.create',
         'tenant.suspend',

@@ -146,7 +146,7 @@ class BillingPagesTest extends TestCase
         ]);
 
         $this->assertDatabaseHas('audit_logs', [
-            'action' => 'plan.update_price',
+            'action' => 'plan.update',
             'target_id' => $plan->id,
         ]);
     }
@@ -185,7 +185,7 @@ class BillingPagesTest extends TestCase
         ]);
 
         $this->assertDatabaseHas('audit_logs', [
-            'action' => 'plan.update_price',
+            'action' => 'plan.update',
             'target_id' => $plan->id,
         ]);
     }
@@ -538,7 +538,7 @@ class BillingPagesTest extends TestCase
         AuditLog::factory()->create(['action' => 'subscription.resume']);
         AuditLog::factory()->create(['action' => 'subscription.extend_trial']);
         AuditLog::factory()->create(['action' => 'subscription.manual_event']);
-        AuditLog::factory()->create(['action' => 'plan.update_price']);
+        AuditLog::factory()->create(['action' => 'plan.update']);
         AuditLog::factory()->create(['action' => 'plan.archive']);
         AuditLog::factory()->create(['action' => 'plan.create']);
         AuditLog::factory()->create(['action' => 'tenant.suspend']);

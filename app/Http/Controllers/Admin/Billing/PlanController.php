@@ -22,6 +22,24 @@ class PlanController extends Controller
         private AuditLogger $auditLogger,
     ) {}
 
+    /**
+     * Project a plan to the audited-attribute snapshot used for the
+     * `before`/`after` blocks of plan audit rows. Every attribute that the
+     * update form can change must be captured here so a super-admin cannot
+     * silently change a limit or trial window without a diff being written.
+     *
+     * @return array<string, mixed>
+     */
+    private function auditSnapshot(Plan $plan): array
+    {
+        return [
+            'name' => $plan->name,
+            'price_cents' => $plan->price_cents,
+            'features' => $plan->features,
+            'trial_days' => $plan->trial_days,
+        ];
+    }
+
     public function index(Request $request): Response
     {
         Gate::authorize('access-admin');
@@ -112,11 +130,10 @@ class PlanController extends Controller
                 AuditLogger::superAdminActor(),
                 'plan.create',
                 $plan,
-                [
-                    'slug' => $plan->slug,
-                    'name' => $plan->name,
-                    'price_cents' => $plan->price_cents,
-                ]
+                array_merge(
+                    ['slug' => $plan->slug],
+                    $this->auditSnapshot($plan),
+                )
             );
 
             return $plan;
@@ -154,10 +171,7 @@ class PlanController extends Controller
         }
 
         $plan = DB::transaction(function () use ($plan, $validated) {
-            $before = [
-                'price_cents' => $plan->price_cents,
-                'name' => $plan->name,
-            ];
+            $before = $this->auditSnapshot($plan);
 
             $plan->update($validated);
 
@@ -165,14 +179,11 @@ class PlanController extends Controller
 
             $this->auditLogger->log(
                 AuditLogger::superAdminActor(),
-                'plan.update_price',
+                'plan.update',
                 $plan,
                 [
                     'before' => $before,
-                    'after' => [
-                        'price_cents' => $after->price_cents,
-                        'name' => $after->name,
-                    ],
+                    'after' => $this->auditSnapshot($after),
                 ]
             );
 
