@@ -50,6 +50,8 @@ async function fetchCustomers() {
 }
 
 function openModal(customer = null) {
+  errors.value = {};
+  resetCapLimitError();
   if (customer) {
     editingCustomer.value = customer;
     form.name = customer.name;
@@ -61,8 +63,6 @@ function openModal(customer = null) {
   } else {
     editingCustomer.value = null;
     Object.assign(form, initialState);
-    errors.value = {};
-    resetCapLimitError();
   }
   showModal.value = true;
 }
