@@ -56,14 +56,9 @@ class ServiceController extends Controller
         }
 
         $organization = TenantManager::getCurrentTenant();
-        $entitlement = PlanEntitlement::for($organization);
-        $decision = $entitlement->decision('services');
+        $decision = PlanEntitlement::for($organization)->decision('services');
         if (! $decision->allowed) {
-            throw new PlanLimitExceededException(
-                resource: 'services',
-                limit: $decision->cap,
-                used: $decision->used,
-            );
+            throw PlanLimitExceededException::fromDecision($decision, 'services');
         }
 
         $service = Service::create($validated);

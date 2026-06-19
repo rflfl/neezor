@@ -35,14 +35,9 @@ class ProfessionalController extends Controller
         ]);
 
         $organization = TenantManager::getCurrentTenant();
-        $entitlement = PlanEntitlement::for($organization);
-        $decision = $entitlement->decision('professionals');
+        $decision = PlanEntitlement::for($organization)->decision('professionals');
         if (! $decision->allowed) {
-            throw new PlanLimitExceededException(
-                resource: 'professionals',
-                limit: $decision->cap,
-                used: $decision->used,
-            );
+            throw PlanLimitExceededException::fromDecision($decision, 'professionals');
         }
 
         $professional = Professional::create($validated);

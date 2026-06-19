@@ -354,6 +354,74 @@ class PlanEntitlementTest extends TestCase
         ], $payload);
     }
 
+    // --- fromDecision factory (issue_003) ---
+
+    // test
+    public function test_from_decision_factory_builds_exception_with_cap_and_used_from_decision()
+    {
+        $this->basicPlan->update(['features' => [
+            'max_customers' => 5,
+            'max_professionals' => 5,
+            'max_users' => 3,
+            'max_services' => 20,
+        ]]);
+
+        Customer::factory()->count(3)->create(['organization_id' => $this->organization->id]);
+
+        $decision = PlanEntitlement::for($this->organization)->decision('customers');
+        $exception = PlanLimitExceededException::fromDecision($decision, 'customers');
+
+        $this->assertSame('customers', $exception->resource);
+        $this->assertSame(5, $exception->limit);
+        $this->assertSame(3, $exception->used);
+        $this->assertStringContainsString('customers', $exception->getMessage());
+        $this->assertStringContainsString('5', $exception->getMessage());
+    }
+
+    // test
+    public function test_from_decision_factory_throws_logic_exception_when_decision_cap_is_null()
+    {
+        $decision = \App\Services\Billing\CapDecision::unlimited();
+
+        $this->assertNull($decision->cap,
+            'precondition: CapDecision::unlimited() must carry a null cap so the factory guard is exercised');
+        $this->assertTrue($decision->allowed,
+            'precondition: with a null cap the decision is allowed=true, which is why the factory must guard explicitly');
+
+        $this->expectException(\LogicException::class);
+        $this->expectExceptionMessage('null cap');
+
+        PlanLimitExceededException::fromDecision($decision, 'customers');
+    }
+
+    // test
+    public function test_controllers_use_from_decision_factory_and_keep_422_json_shape()
+    {
+        $this->basicPlan->update(['features' => [
+            'max_customers' => 1,
+            'max_professionals' => 5,
+            'max_users' => 3,
+            'max_services' => 20,
+        ]]);
+
+        Customer::factory()->create(['organization_id' => $this->organization->id]);
+
+        $response = $this->actingAs($this->user)
+            ->postJson('/api/customers', [
+                'name' => 'Overflow Customer',
+                'phone' => '11999995555',
+            ]);
+
+        $response->assertStatus(422)
+            ->assertExactJson([
+                'message' => 'Você atingiu o limite de customers do seu plano (1). Faça upgrade para adicionar mais.',
+                'error' => 'plan_limit_exceeded',
+                'resource' => 'customers',
+                'limit' => 1,
+                'used' => 1,
+            ]);
+    }
+
     // --- decision() value object (issue_002) ---
 
     // test

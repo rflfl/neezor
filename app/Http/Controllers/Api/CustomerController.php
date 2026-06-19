@@ -41,14 +41,9 @@ class CustomerController extends Controller
         ]);
 
         $organization = TenantManager::getCurrentTenant();
-        $entitlement = PlanEntitlement::for($organization);
-        $decision = $entitlement->decision('customers');
+        $decision = PlanEntitlement::for($organization)->decision('customers');
         if (! $decision->allowed) {
-            throw new PlanLimitExceededException(
-                resource: 'customers',
-                limit: $decision->cap,
-                used: $decision->used,
-            );
+            throw PlanLimitExceededException::fromDecision($decision, 'customers');
         }
 
         $customer = Customer::create($validated);
