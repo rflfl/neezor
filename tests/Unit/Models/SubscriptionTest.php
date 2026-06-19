@@ -33,4 +33,66 @@ class SubscriptionTest extends TestCase
         $this->assertInstanceOf(Organization::class, $subscription->organization);
         $this->assertTrue($subscription->organization->is($org));
     }
+
+    public function test_expired_trial_returns_only_past_trialing_subscriptions()
+    {
+        $expiredOrg = Organization::factory()->create();
+        $futureOrg = Organization::factory()->create();
+        $activeOrg = Organization::factory()->create();
+
+        $expired = Subscription::factory()->trialing()->create([
+            'organization_id' => $expiredOrg->id,
+            'trial_ends_at' => now()->subDay(),
+        ]);
+        Subscription::factory()->trialing()->create([
+            'organization_id' => $futureOrg->id,
+            'trial_ends_at' => now()->addDay(),
+        ]);
+        Subscription::factory()->create([
+            'organization_id' => $activeOrg->id,
+            'status' => 'active',
+        ]);
+
+        $ids = Subscription::withoutGlobalScope('organization')
+            ->expiredTrial()
+            ->get()
+            ->pluck('id')
+            ->toArray();
+
+        $this->assertSame([$expired->id], $ids);
+    }
+
+    public function test_expired_trial_excludes_future_trialing_subscriptions()
+    {
+        $org = Organization::factory()->create();
+
+        Subscription::factory()->trialing()->create([
+            'organization_id' => $org->id,
+            'trial_ends_at' => now()->addDay(),
+        ]);
+
+        $this->assertTrue(
+            Subscription::withoutGlobalScope('organization')
+                ->expiredTrial()
+                ->get()
+                ->isEmpty()
+        );
+    }
+
+    public function test_expired_trial_excludes_non_trialing_subscriptions()
+    {
+        $org = Organization::factory()->create();
+
+        Subscription::factory()->create([
+            'organization_id' => $org->id,
+            'status' => 'active',
+        ]);
+
+        $this->assertTrue(
+            Subscription::withoutGlobalScope('organization')
+                ->expiredTrial()
+                ->get()
+                ->isEmpty()
+        );
+    }
 }
