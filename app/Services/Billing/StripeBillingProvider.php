@@ -2,6 +2,7 @@
 
 namespace App\Services\Billing;
 
+use App\Enums\Billing\SubscriptionStatus;
 use App\Models\Organization;
 use App\Models\Plan;
 use App\Models\Subscription;
@@ -45,7 +46,7 @@ class StripeBillingProvider implements BillingProvider
         throw new BadMethodCallException('Stripe integration is planned for Phase 2.');
     }
 
-    public function setStatus(Organization $organization, string $status): Subscription
+    public function setStatus(Organization $organization, SubscriptionStatus $status): Subscription
     {
         throw new BadMethodCallException('Stripe integration is planned for Phase 2.');
     }

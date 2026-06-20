@@ -2,6 +2,7 @@
 
 namespace App\Console\Commands;
 
+use App\Enums\Billing\SubscriptionStatus;
 use App\Models\Subscription;
 use App\Services\Admin\AuditLogger;
 use App\Services\Billing\BillingProvider;
@@ -31,7 +32,7 @@ class ExpireTrialsCommand extends Command
 
         foreach ($expired as $subscription) {
             try {
-                $this->billing->setStatus($subscription->organization, 'suspended');
+                $this->billing->setStatus($subscription->organization, SubscriptionStatus::Suspended);
 
                 $this->auditLogger->log(
                     actor: null,

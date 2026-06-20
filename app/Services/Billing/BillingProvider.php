@@ -2,6 +2,7 @@
 
 namespace App\Services\Billing;
 
+use App\Enums\Billing\SubscriptionStatus;
 use App\Models\Organization;
 use App\Models\Plan;
 use App\Models\Subscription;
@@ -24,7 +25,7 @@ interface BillingProvider
 
     public function extendTrial(Organization $organization, Carbon $newTrialEnd): Subscription;
 
-    public function setStatus(Organization $organization, string $status): Subscription;
+    public function setStatus(Organization $organization, SubscriptionStatus $status): Subscription;
 
     public function recordManualEvent(Organization $organization, array $payload): void;
 

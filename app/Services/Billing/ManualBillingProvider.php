@@ -2,6 +2,7 @@
 
 namespace App\Services\Billing;
 
+use App\Enums\Billing\SubscriptionStatus;
 use App\Exceptions\Billing\NoActiveSubscriptionException;
 use App\Exceptions\Billing\OrganizationSuspendedException;
 use App\Exceptions\Billing\PlanArchivedException;
@@ -148,7 +149,7 @@ class ManualBillingProvider implements BillingProvider
         });
     }
 
-    public function setStatus(Organization $organization, string $status): Subscription
+    public function setStatus(Organization $organization, SubscriptionStatus $status): Subscription
     {
         return DB::transaction(function () use ($organization, $status) {
             $subscription = $this->getCurrentSubscription($organization);
@@ -158,11 +159,11 @@ class ManualBillingProvider implements BillingProvider
             }
 
             $subscription->update([
-                'status' => $status,
+                'status' => $status->value,
             ]);
 
             $organization->update([
-                'status' => $status,
+                'status' => $status->mirror()->value,
             ]);
 
             return $subscription->fresh();

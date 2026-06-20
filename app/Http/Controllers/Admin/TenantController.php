@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Enums\Billing\OrganizationStatus;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\ChangePlanRequest;
 use App\Http\Requests\Admin\ChangeStatusRequest;
@@ -213,7 +214,10 @@ class TenantController extends Controller
         $result = DB::transaction(function () use ($organization, $validated) {
             $previousStatus = $organization->status;
 
-            $subscription = $this->billing->setStatus($organization, $validated['status']);
+            $subscription = $this->billing->setStatus(
+                $organization,
+                OrganizationStatus::from($validated['status'])->toSubscriptionStatus(),
+            );
 
             $this->auditLogger->log(
                 AuditLogger::superAdminActor(),

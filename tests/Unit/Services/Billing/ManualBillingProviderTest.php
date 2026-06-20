@@ -2,6 +2,8 @@
 
 namespace Tests\Unit\Services\Billing;
 
+use App\Enums\Billing\OrganizationStatus;
+use App\Enums\Billing\SubscriptionStatus;
 use App\Exceptions\Billing\NoActiveSubscriptionException;
 use App\Exceptions\Billing\OrganizationSuspendedException;
 use App\Exceptions\Billing\PlanArchivedException;
@@ -354,6 +356,111 @@ class ManualBillingProviderTest extends TestCase
         $this->expectException(OrganizationSuspendedException::class);
 
         $this->billing->extendTrial($this->organization, Carbon::now()->addDays(30));
+    }
+
+    // --- setStatus ---
+
+    public function test_set_status_persists_subscription_status()
+    {
+        Subscription::factory()->create([
+            'organization_id' => $this->organization->id,
+            'plan_id' => $this->plan->id,
+        ]);
+
+        $result = $this->billing->setStatus($this->organization, SubscriptionStatus::Suspended);
+
+        $this->assertDatabaseHas('subscriptions', [
+            'id' => $result->id,
+            'status' => 'suspended',
+        ]);
+    }
+
+    public function test_set_status_mirrors_organization_status_via_translation()
+    {
+        Subscription::factory()->create([
+            'organization_id' => $this->organization->id,
+            'plan_id' => $this->plan->id,
+        ]);
+
+        $this->billing->setStatus($this->organization, SubscriptionStatus::Active);
+
+        $this->assertDatabaseHas('organizations', [
+            'id' => $this->organization->id,
+            'status' => 'active',
+        ]);
+    }
+
+    public function test_set_status_translates_trialing_to_trial_for_organization()
+    {
+        Subscription::factory()->trialing()->create([
+            'organization_id' => $this->organization->id,
+            'plan_id' => $this->plan->id,
+        ]);
+
+        $this->billing->setStatus($this->organization, SubscriptionStatus::Trialing);
+
+        $this->assertSame('trialing', Subscription::where('organization_id', $this->organization->id)->first()->status);
+        $this->assertSame('trial', $this->organization->fresh()->status);
+    }
+
+    public function test_set_status_translates_canceled_to_suspended_for_organization()
+    {
+        Subscription::factory()->create([
+            'organization_id' => $this->organization->id,
+            'plan_id' => $this->plan->id,
+        ]);
+
+        $this->billing->setStatus($this->organization, SubscriptionStatus::Canceled);
+
+        $this->assertSame('canceled', Subscription::where('organization_id', $this->organization->id)->first()->status);
+        $this->assertSame('suspended', $this->organization->fresh()->status);
+    }
+
+    public function test_set_status_translates_past_due_to_suspended_for_organization()
+    {
+        Subscription::factory()->create([
+            'organization_id' => $this->organization->id,
+            'plan_id' => $this->plan->id,
+        ]);
+
+        $this->billing->setStatus($this->organization, SubscriptionStatus::PastDue);
+
+        $this->assertSame('past_due', Subscription::where('organization_id', $this->organization->id)->first()->status);
+        $this->assertSame('suspended', $this->organization->fresh()->status);
+    }
+
+    public function test_set_status_throws_when_no_subscription()
+    {
+        $this->expectException(NoActiveSubscriptionException::class);
+
+        $this->billing->setStatus($this->organization, SubscriptionStatus::Active);
+    }
+
+    public function test_set_status_signature_rejects_arbitrary_string()
+    {
+        $reflection = new \ReflectionMethod(ManualBillingProvider::class, 'setStatus');
+
+        $type = $reflection->getParameters()[1]->getType();
+
+        $this->assertNotNull($type);
+        $this->assertInstanceOf(\ReflectionNamedType::class, $type);
+        $this->assertSame(SubscriptionStatus::class, $type->getName());
+    }
+
+    public function test_organization_status_to_subscription_status_translation()
+    {
+        $this->assertSame(SubscriptionStatus::Active, OrganizationStatus::Active->toSubscriptionStatus());
+        $this->assertSame(SubscriptionStatus::Trialing, OrganizationStatus::Trial->toSubscriptionStatus());
+        $this->assertSame(SubscriptionStatus::Suspended, OrganizationStatus::Suspended->toSubscriptionStatus());
+    }
+
+    public function test_subscription_status_mirror_translation()
+    {
+        $this->assertSame(OrganizationStatus::Trial, SubscriptionStatus::Trialing->mirror());
+        $this->assertSame(OrganizationStatus::Active, SubscriptionStatus::Active->mirror());
+        $this->assertSame(OrganizationStatus::Suspended, SubscriptionStatus::Suspended->mirror());
+        $this->assertSame(OrganizationStatus::Suspended, SubscriptionStatus::Canceled->mirror());
+        $this->assertSame(OrganizationStatus::Suspended, SubscriptionStatus::PastDue->mirror());
     }
 
     // --- recordManualEvent ---
