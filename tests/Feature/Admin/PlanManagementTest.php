@@ -160,19 +160,40 @@ class PlanManagementTest extends TestCase
         $this->assertSame(4990, $plan->price_cents);
     }
 
-    public function test_update_plan_rejects_null_features_map(): void
+    public function test_update_plan_accepts_null_features_map(): void
     {
         $plan = Plan::factory()->create([
             'price_cents' => 4990,
+            'features' => ['max_customers' => 100],
         ]);
 
         $response = $this->actingAs($this->superAdmin)
+            ->fromRoute('admin.admin.billing.plans.index')
             ->putJson("/api/admin/billing/plans/{$plan->id}", [
                 'features' => null,
             ]);
 
-        $response->assertStatus(422);
-        $response->assertJsonValidationErrors(['features']);
+        $response->assertRedirect(route('admin.admin.billing.plans.index'));
+
+        $plan->refresh();
+        $this->assertNull($plan->features, 'Null features must round-trip through the AsArrayObject cast.');
+    }
+
+    public function test_store_plan_accepts_null_features_map(): void
+    {
+        $response = $this->actingAs($this->superAdmin)
+            ->fromRoute('admin.admin.billing.plans.index')
+            ->postJson('/api/admin/billing/plans', [
+                'slug' => 'null-features-plan',
+                'name' => 'Null Features Plan',
+                'price_cents' => 4990,
+                'features' => null,
+            ]);
+
+        $response->assertRedirect(route('admin.admin.billing.plans.index'));
+
+        $plan = Plan::where('slug', 'null-features-plan')->firstOrFail();
+        $this->assertNull($plan->features, 'Null features must round-trip through the AsArrayObject cast.');
     }
 
     public function test_update_plan_rejects_non_integer_features_value(): void
