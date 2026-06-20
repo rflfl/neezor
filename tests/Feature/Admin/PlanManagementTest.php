@@ -3,7 +3,9 @@
 namespace Tests\Feature\Admin;
 
 use App\Models\AuditLog;
+use App\Models\Organization;
 use App\Models\Plan;
+use App\Models\Subscription;
 use App\Models\User;
 use App\Services\TenantManager;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -321,5 +323,92 @@ class PlanManagementTest extends TestCase
         );
         $this->assertSame(14, $log->metadata['before']['trial_days']);
         $this->assertSame(7, $log->metadata['after']['trial_days']);
+    }
+
+    public function test_rejected_plan_update_writes_audit_with_attempted_values(): void
+    {
+        $plan = Plan::factory()->create(['price_cents' => 1000]);
+
+        $org = Organization::factory()->create();
+        Subscription::factory()->create([
+            'organization_id' => $org->id,
+            'plan_id' => $plan->id,
+            'status' => 'active',
+        ]);
+
+        $totalMrr = $plan->price_cents;
+        $threshold = (int) round($totalMrr * 0.10);
+        $newPrice = 1000 + $threshold + 1;
+
+        $response = $this->actingAs($this->superAdmin)
+            ->fromRoute('admin.admin.billing.plans.index')
+            ->putJson("/api/admin/billing/plans/{$plan->id}", [
+                'price_cents' => $newPrice,
+            ]);
+
+        $response->assertStatus(422);
+        $response->assertJsonValidationErrors(['price_cents']);
+        $response->assertJsonFragment([
+            'message' => 'Price change rejected: the MRR impact exceeds the configured threshold.',
+        ]);
+
+        $log = AuditLog::query()
+            ->where('action', 'plan.update_rejected')
+            ->where('target_type', Plan::class)
+            ->where('target_id', $plan->id)
+            ->latest('id')
+            ->firstOrFail();
+
+        $this->assertSame($this->superAdmin->id, $log->actor_id);
+        $this->assertSame('mrr_threshold_exceeded', $log->metadata['reason']);
+        $this->assertSame($newPrice, $log->metadata['attempted_price_cents']);
+        $this->assertSame(1000, $log->metadata['current_price_cents']);
+        $this->assertSame($threshold, $log->metadata['threshold_cents']);
+        $this->assertSame(1, $log->metadata['active_subscriptions_count']);
+        $this->assertSame(($newPrice - 1000) * 1, $log->metadata['impact_cents']);
+
+        $plan->refresh();
+        $this->assertSame(1000, $plan->price_cents, 'Rejected update must not mutate the plan.');
+
+        $this->assertSame(
+            0,
+            AuditLog::query()
+                ->where('action', 'plan.update')
+                ->where('target_type', Plan::class)
+                ->where('target_id', $plan->id)
+                ->count(),
+            'A rejected price change must not also produce a plan.update audit row.'
+        );
+    }
+
+    public function test_successful_plan_update_does_not_write_rejection_audit(): void
+    {
+        $plan = Plan::factory()->create(['price_cents' => 4990]);
+
+        $response = $this->actingAs($this->superAdmin)
+            ->fromRoute('admin.admin.billing.plans.index')
+            ->putJson("/api/admin/billing/plans/{$plan->id}", [
+                'name' => 'Renamed Plan',
+                'price_cents' => 5990,
+            ]);
+
+        $response->assertRedirect(route('admin.admin.billing.plans.index'));
+
+        $this->assertSame(
+            0,
+            AuditLog::query()
+                ->where('action', 'plan.update_rejected')
+                ->count(),
+            'A successful update must not produce a plan.update_rejected audit row.'
+        );
+
+        $this->assertSame(
+            1,
+            AuditLog::query()
+                ->where('action', 'plan.update')
+                ->where('target_type', Plan::class)
+                ->where('target_id', $plan->id)
+                ->count()
+        );
     }
 }
