@@ -7,7 +7,6 @@ use App\Http\Requests\Admin\Billing\ArchivePlanRequest;
 use App\Http\Requests\Admin\Billing\StorePlanRequest;
 use App\Http\Requests\Admin\Billing\UpdatePlanRequest;
 use App\Models\Plan;
-use App\Models\Subscription;
 use App\Services\Admin\AuditLogger;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
