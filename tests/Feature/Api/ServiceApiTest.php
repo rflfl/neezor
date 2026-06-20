@@ -3,7 +3,6 @@
 namespace Tests\Feature\Api;
 
 use App\Models\Organization;
-use App\Models\Plan;
 use App\Models\Service;
 use App\Models\ServiceCategory;
 use App\Models\User;
@@ -429,15 +428,10 @@ class ServiceApiTest extends TestCase
 
     // --- Cap enforcement (task_09) ---
 
-    private function seedBasicPlanWithCap(int $maxServices): Plan
-    {
-        return $this->seedBasicPlanWithCapForKey($maxServices, 'max_services');
-    }
-
     // test
     public function test_create_returns_cap_exceeded_422_when_at_max_services()
     {
-        $this->seedBasicPlanWithCap(1);
+        $this->seedBasicPlanWithCap(1, 'services');
         Service::factory()->create(['organization_id' => $this->organization->id]);
 
         $response = $this->actingAs($this->user)
@@ -463,7 +457,7 @@ class ServiceApiTest extends TestCase
     // test
     public function test_super_admin_bypasses_service_cap()
     {
-        $this->seedBasicPlanWithCap(0);
+        $this->seedBasicPlanWithCap(0, 'services');
 
         $superAdmin = User::factory()->superAdmin()->create();
         TenantManager::clearCurrentTenant();
@@ -484,7 +478,7 @@ class ServiceApiTest extends TestCase
     // test
     public function test_soft_deleted_services_do_not_count_toward_cap()
     {
-        $this->seedBasicPlanWithCap(1);
+        $this->seedBasicPlanWithCap(1, 'services');
         $softDeleted = Service::factory()->create(['organization_id' => $this->organization->id]);
         $softDeleted->delete();
 
@@ -504,7 +498,7 @@ class ServiceApiTest extends TestCase
     // test
     public function test_create_response_shape_is_unchanged_below_cap()
     {
-        $this->seedBasicPlanWithCap(10);
+        $this->seedBasicPlanWithCap(10, 'services');
 
         $response = $this->actingAs($this->user)
             ->postJson('/api/services', [
@@ -534,7 +528,7 @@ class ServiceApiTest extends TestCase
     // test
     public function test_cross_field_percentage_check_runs_before_cap_check()
     {
-        $this->seedBasicPlanWithCap(1);
+        $this->seedBasicPlanWithCap(1, 'services');
         Service::factory()->create(['organization_id' => $this->organization->id]);
 
         $response = $this->actingAs($this->user)

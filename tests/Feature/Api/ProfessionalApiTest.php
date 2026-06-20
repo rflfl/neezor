@@ -3,7 +3,6 @@
 namespace Tests\Feature\Api;
 
 use App\Models\Organization;
-use App\Models\Plan;
 use App\Models\Professional;
 use App\Models\User;
 use App\Services\TenantManager;
@@ -80,15 +79,10 @@ class ProfessionalApiTest extends TestCase
 
     // --- Cap enforcement (task_08) ---
 
-    private function seedBasicPlanWithCap(int $maxProfessionals): Plan
-    {
-        return $this->seedBasicPlanWithCapForKey($maxProfessionals, 'max_professionals');
-    }
-
     // test
     public function test_create_returns_cap_exceeded_422_when_at_max_professionals()
     {
-        $this->seedBasicPlanWithCap(1);
+        $this->seedBasicPlanWithCap(1, 'professionals');
         Professional::factory()->create(['organization_id' => $this->organization->id]);
 
         $response = $this->actingAs($this->user)
@@ -110,7 +104,7 @@ class ProfessionalApiTest extends TestCase
     // test
     public function test_super_admin_bypasses_professional_cap()
     {
-        $this->seedBasicPlanWithCap(0);
+        $this->seedBasicPlanWithCap(0, 'professionals');
 
         $superAdmin = User::factory()->superAdmin()->create();
         TenantManager::clearCurrentTenant();
@@ -127,7 +121,7 @@ class ProfessionalApiTest extends TestCase
     // test
     public function test_soft_deleted_professionals_do_not_count_toward_cap()
     {
-        $this->seedBasicPlanWithCap(1);
+        $this->seedBasicPlanWithCap(1, 'professionals');
         $softDeleted = Professional::factory()->create(['organization_id' => $this->organization->id]);
         $softDeleted->delete();
 
@@ -143,7 +137,7 @@ class ProfessionalApiTest extends TestCase
     // test
     public function test_create_response_shape_is_unchanged_below_cap()
     {
-        $this->seedBasicPlanWithCap(10);
+        $this->seedBasicPlanWithCap(10, 'professionals');
 
         $data = [
             'name' => 'Carla Mendes',

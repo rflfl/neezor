@@ -4,7 +4,6 @@ namespace Tests\Feature\Api;
 
 use App\Models\Customer;
 use App\Models\Organization;
-use App\Models\Plan;
 use App\Models\User;
 use App\Services\TenantManager;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -163,15 +162,10 @@ class CustomerApiTest extends TestCase
 
     // --- Cap enforcement (task_07) ---
 
-    private function seedBasicPlanWithCap(int $maxCustomers): Plan
-    {
-        return $this->seedBasicPlanWithCapForKey($maxCustomers, 'max_customers');
-    }
-
     // test
     public function test_create_returns_cap_exceeded_422_when_at_max_customers()
     {
-        $this->seedBasicPlanWithCap(2);
+        $this->seedBasicPlanWithCap(2, 'customers');
         Customer::factory()->count(2)->create(['organization_id' => $this->organization->id]);
 
         $response = $this->actingAs($this->user)
@@ -194,7 +188,7 @@ class CustomerApiTest extends TestCase
     // test
     public function test_super_admin_bypasses_customer_cap()
     {
-        $this->seedBasicPlanWithCap(0);
+        $this->seedBasicPlanWithCap(0, 'customers');
 
         $superAdmin = User::factory()->superAdmin()->create();
         TenantManager::clearCurrentTenant();
@@ -212,7 +206,7 @@ class CustomerApiTest extends TestCase
     // test
     public function test_soft_deleted_customers_do_not_count_toward_cap()
     {
-        $this->seedBasicPlanWithCap(2);
+        $this->seedBasicPlanWithCap(2, 'customers');
         $softDeleted = Customer::factory()->count(2)->create(['organization_id' => $this->organization->id]);
         $softDeleted->each->delete();
 
@@ -229,7 +223,7 @@ class CustomerApiTest extends TestCase
     // test
     public function test_create_response_shape_is_unchanged_below_cap()
     {
-        $this->seedBasicPlanWithCap(10);
+        $this->seedBasicPlanWithCap(10, 'customers');
 
         $data = [
             'name' => 'Maria Silva',
@@ -263,7 +257,7 @@ class CustomerApiTest extends TestCase
     // test
     public function test_cap_exceeded_post_issues_single_count_query_on_customers_table()
     {
-        $this->seedBasicPlanWithCap(1);
+        $this->seedBasicPlanWithCap(1, 'customers');
         Customer::factory()->create(['organization_id' => $this->organization->id]);
 
         $this->actingAs($this->user);
@@ -298,7 +292,7 @@ class CustomerApiTest extends TestCase
     // test
     public function test_cap_exceeded_post_used_field_matches_decision_snapshot_not_a_reread()
     {
-        $this->seedBasicPlanWithCap(3);
+        $this->seedBasicPlanWithCap(3, 'customers');
         Customer::factory()->count(3)->create(['organization_id' => $this->organization->id]);
 
         $response = $this->actingAs($this->user)
