@@ -27,15 +27,20 @@ class PlanSeeder extends Seeder
     public function run(): void
     {
         foreach (PlanDefaults::LAUNCH_PLANS as $slug => $defaults) {
-            if (! isset(self::METADATA[$slug])) {
-                throw new InvalidArgumentException(
-                    "PlanSeeder is missing metadata for plan slug [{$slug}]"
-                );
-            }
-
-            $payload = ['slug' => $slug] + self::METADATA[$slug] + $defaults;
+            $payload = ['slug' => $slug] + self::metadataFor($slug) + $defaults;
 
             Plan::firstOrCreate(['slug' => $payload['slug']], $payload);
         }
+    }
+
+    public function metadataFor(string $slug): array
+    {
+        if (! isset(self::METADATA[$slug])) {
+            throw new InvalidArgumentException(
+                "PlanSeeder is missing metadata for plan slug [{$slug}]"
+            );
+        }
+
+        return self::METADATA[$slug];
     }
 }
