@@ -319,6 +319,32 @@ class BillingPagesTest extends TestCase
         $response->assertJsonFragment(['message' => 'Price change rejected: the MRR impact exceeds the configured threshold.']);
     }
 
+    public function test_update_plan_price_allows_change_when_no_active_subscriptions_exist()
+    {
+        $plan = Plan::factory()->create(['price_cents' => 1000]);
+
+        $this->assertSame(
+            0,
+            Subscription::query()
+                ->whereIn('status', ['active', 'trialing'])
+                ->count(),
+            'Pre-condition: platform has zero active+trialing subscriptions.'
+        );
+
+        $response = $this->actingAs($this->superAdmin)
+            ->fromRoute('admin.admin.billing.plans.index')
+            ->putJson("/api/admin/billing/plans/{$plan->id}", [
+                'price_cents' => 4990,
+            ]);
+
+        $response->assertRedirect(route('admin.admin.billing.plans.index'));
+
+        $this->assertDatabaseHas('plans', [
+            'id' => $plan->id,
+            'price_cents' => 4990,
+        ]);
+    }
+
     public function test_update_plan_uses_sql_aggregate_for_total_mrr()
     {
         $planA = Plan::factory()->create(['price_cents' => 1000]);

@@ -161,9 +161,25 @@ class PlanController extends Controller
                 ->whereIn('subscriptions.status', ['active', 'trialing'])
                 ->sum('plans.price_cents');
 
-            $threshold = (int) round($totalMrr * (float) config('billing.mrr_change_threshold'));
+            $threshold = $totalMrr > 0
+                ? (int) round($totalMrr * (float) config('billing.mrr_change_threshold'))
+                : PHP_INT_MAX;
 
             if (abs($impactCents) > $threshold) {
+                $this->auditLogger->log(
+                    AuditLogger::superAdminActor(),
+                    'plan.update_rejected',
+                    $plan,
+                    [
+                        'reason' => 'mrr_threshold_exceeded',
+                        'attempted_price_cents' => (int) $validated['price_cents'],
+                        'current_price_cents' => (int) $plan->price_cents,
+                        'impact_cents' => (int) $impactCents,
+                        'threshold_cents' => $threshold,
+                        'active_subscriptions_count' => $activeSubscriptionsCount,
+                    ]
+                );
+
                 throw ValidationException::withMessages([
                     'price_cents' => 'Price change rejected: the MRR impact exceeds the configured threshold.',
                 ]);
