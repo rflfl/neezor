@@ -16,6 +16,13 @@ const props = defineProps<{
       description: string | null;
       is_active: boolean;
       archived_at: string | null;
+      trial_days: number;
+      features: {
+        max_customers?: number;
+        max_professionals?: number;
+        max_users?: number;
+        max_services?: number;
+      } | null;
       created_at: string;
     }>;
     current_page: number;
@@ -62,8 +69,16 @@ const addForm = ref({
   name: '',
   price_cents: 0,
   description: '',
+  features: {
+    max_customers: 0,
+    max_professionals: 0,
+    max_users: 0,
+    max_services: 0,
+  },
+  trial_days: 14,
 });
 const addFormPriceDraft = ref('');
+const addFormErrors = ref<Record<string, string[]>>({});
 const adding = ref(false);
 
 function onAddPriceInput(event: Event) {
@@ -73,19 +88,58 @@ function onAddPriceInput(event: Event) {
 }
 
 function resetAddForm() {
-  addForm.value = { slug: '', name: '', price_cents: 0, description: '' };
+  addForm.value = {
+    slug: '',
+    name: '',
+    price_cents: 0,
+    description: '',
+    features: {
+      max_customers: 0,
+      max_professionals: 0,
+      max_users: 0,
+      max_services: 0,
+    },
+    trial_days: 14,
+  };
   addFormPriceDraft.value = '';
+  addFormErrors.value = {};
   showAddForm.value = false;
+}
+
+function firstAddError(path: string): string | null {
+  const errs = addFormErrors.value[path];
+  if (!errs || !errs.length) return null;
+  return Array.isArray(errs) ? errs[0] : errs;
+}
+
+function buildFeaturesPayload(
+  f: {
+    max_customers: number;
+    max_professionals: number;
+    max_users: number;
+    max_services: number;
+  },
+): Record<string, number> {
+  const out: Record<string, number> = {};
+  if (f.max_customers > 0) out.max_customers = f.max_customers;
+  if (f.max_professionals > 0) out.max_professionals = f.max_professionals;
+  if (f.max_users > 0) out.max_users = f.max_users;
+  if (f.max_services > 0) out.max_services = f.max_services;
+  return out;
 }
 
 async function handleAdd() {
   adding.value = true;
+  addFormErrors.value = {};
   try {
+    const featuresPayload = buildFeaturesPayload(addForm.value.features);
     await router.post('/api/admin/billing/plans', {
       slug: addForm.value.slug,
       name: addForm.value.name,
       price_cents: addForm.value.price_cents,
       description: addForm.value.description || undefined,
+      features: featuresPayload,
+      trial_days: addForm.value.trial_days,
     }, {
       preserveState: true,
       preserveScroll: true,
@@ -94,8 +148,12 @@ async function handleAdd() {
         router.reload({ preserveState: true, preserveScroll: true });
       },
       onError: (errors) => {
-        const messages = Object.values(errors).join(', ');
-        alert(`Error: ${messages}`);
+        addFormErrors.value = errors as Record<string, string[]>;
+        const hasFieldErrors = Object.keys(errors).length > 0;
+        if (!hasFieldErrors) {
+          const messages = Object.values(errors).join(', ');
+          alert(`Error: ${messages}`);
+        }
       },
     });
   } finally {
@@ -108,9 +166,24 @@ const editingPlan = ref<{
   name: string;
   price_cents: number;
   slug: string;
+  trial_days: number;
+  features: {
+    max_customers?: number;
+    max_professionals?: number;
+    max_users?: number;
+    max_services?: number;
+  } | null;
 } | null>(null);
 const priceCentsInput = ref(0);
 const priceInputDraft = ref('');
+const editFeatures = ref({
+  max_customers: 0,
+  max_professionals: 0,
+  max_users: 0,
+  max_services: 0,
+});
+const editTrialDays = ref(14);
+const editErrors = ref<Record<string, string[]>>({});
 const mrrImpact = ref<{
   impact_cents: number;
   impact_formatted: string;
@@ -133,10 +206,25 @@ function openEditPrice(plan: {
   name: string;
   price_cents: number;
   slug: string;
+  trial_days: number;
+  features: {
+    max_customers?: number;
+    max_professionals?: number;
+    max_users?: number;
+    max_services?: number;
+  } | null;
 }) {
   editingPlan.value = plan;
   priceCentsInput.value = plan.price_cents;
   priceInputDraft.value = formatReais(plan.price_cents);
+  editFeatures.value = {
+    max_customers: plan.features?.max_customers ?? 0,
+    max_professionals: plan.features?.max_professionals ?? 0,
+    max_users: plan.features?.max_users ?? 0,
+    max_services: plan.features?.max_services ?? 0,
+  };
+  editTrialDays.value = plan.trial_days ?? 14;
+  editErrors.value = {};
   mrrImpact.value = null;
 }
 
@@ -172,10 +260,15 @@ const impactExceedsThreshold = computed(() => {
 async function handleSavePrice() {
   if (!editingPlan.value || impactExceedsThreshold.value) return;
   savingPrice.value = true;
+  editErrors.value = {};
+
+  const featuresPayload = buildFeaturesPayload(editFeatures.value);
 
   try {
     await router.put(`/api/admin/billing/plans/${editingPlan.value.id}`, {
       price_cents: priceCentsInput.value,
+      features: featuresPayload,
+      trial_days: editTrialDays.value,
     }, {
       preserveState: true,
       preserveScroll: true,
@@ -185,13 +278,23 @@ async function handleSavePrice() {
         router.reload({ preserveState: true, preserveScroll: true });
       },
       onError: (errors) => {
-        const messages = Object.values(errors).join(', ');
-        alert(`Error: ${messages}`);
+        editErrors.value = errors as Record<string, string[]>;
+        const hasFieldErrors = Object.keys(errors).length > 0;
+        if (!hasFieldErrors) {
+          const messages = Object.values(errors).join(', ');
+          alert(`Error: ${messages}`);
+        }
       },
     });
   } finally {
     savingPrice.value = false;
   }
+}
+
+function firstEditError(path: string): string | null {
+  const errs = editErrors.value[path];
+  if (!errs || !errs.length) return null;
+  return Array.isArray(errs) ? errs[0] : errs;
 }
 
 const archiveTarget = ref<{
@@ -307,6 +410,72 @@ const planBadge = (slug: string) => {
               placeholder="Optional description"
               class="w-full px-4 py-2 rounded-xl border border-border bg-white dark:bg-zinc-900 text-sm focus:outline-none focus:ring-2 focus:ring-primary/30 dark:text-white"
             />
+          </div>
+          <div>
+            <label class="block text-sm font-medium text-muted mb-1">Trial Days</label>
+            <input
+              v-model.number="addForm.trial_days"
+              type="number"
+              min="1"
+              max="365"
+              placeholder="e.g., 14"
+              class="w-full px-4 py-2 rounded-xl border border-border bg-white dark:bg-zinc-900 text-sm focus:outline-none focus:ring-2 focus:ring-primary/30 dark:text-white"
+            />
+            <p v-if="firstAddError('trial_days')" class="mt-1 text-sm text-red-600 dark:text-red-400">
+              {{ firstAddError('trial_days') }}
+            </p>
+          </div>
+          <div>
+            <label class="block text-sm font-medium text-muted mb-1">Max Customers</label>
+            <input
+              v-model.number="addForm.features.max_customers"
+              type="number"
+              min="0"
+              placeholder="0 = unlimited"
+              class="w-full px-4 py-2 rounded-xl border border-border bg-white dark:bg-zinc-900 text-sm focus:outline-none focus:ring-2 focus:ring-primary/30 dark:text-white"
+            />
+            <p v-if="firstAddError('features.max_customers')" class="mt-1 text-sm text-red-600 dark:text-red-400">
+              {{ firstAddError('features.max_customers') }}
+            </p>
+          </div>
+          <div>
+            <label class="block text-sm font-medium text-muted mb-1">Max Professionals</label>
+            <input
+              v-model.number="addForm.features.max_professionals"
+              type="number"
+              min="0"
+              placeholder="0 = unlimited"
+              class="w-full px-4 py-2 rounded-xl border border-border bg-white dark:bg-zinc-900 text-sm focus:outline-none focus:ring-2 focus:ring-primary/30 dark:text-white"
+            />
+            <p v-if="firstAddError('features.max_professionals')" class="mt-1 text-sm text-red-600 dark:text-red-400">
+              {{ firstAddError('features.max_professionals') }}
+            </p>
+          </div>
+          <div>
+            <label class="block text-sm font-medium text-muted mb-1">Max Users</label>
+            <input
+              v-model.number="addForm.features.max_users"
+              type="number"
+              min="0"
+              placeholder="0 = unlimited"
+              class="w-full px-4 py-2 rounded-xl border border-border bg-white dark:bg-zinc-900 text-sm focus:outline-none focus:ring-2 focus:ring-primary/30 dark:text-white"
+            />
+            <p v-if="firstAddError('features.max_users')" class="mt-1 text-sm text-red-600 dark:text-red-400">
+              {{ firstAddError('features.max_users') }}
+            </p>
+          </div>
+          <div>
+            <label class="block text-sm font-medium text-muted mb-1">Max Services</label>
+            <input
+              v-model.number="addForm.features.max_services"
+              type="number"
+              min="0"
+              placeholder="0 = unlimited"
+              class="w-full px-4 py-2 rounded-xl border border-border bg-white dark:bg-zinc-900 text-sm focus:outline-none focus:ring-2 focus:ring-primary/30 dark:text-white"
+            />
+            <p v-if="firstAddError('features.max_services')" class="mt-1 text-sm text-red-600 dark:text-red-400">
+              {{ firstAddError('features.max_services') }}
+            </p>
           </div>
         </div>
         <div class="flex gap-2 mt-4">
@@ -439,6 +608,76 @@ const planBadge = (slug: string) => {
               placeholder="e.g., 99,90"
               class="w-full px-4 py-2 rounded-xl border border-border bg-white dark:bg-zinc-900 text-sm focus:outline-none focus:ring-2 focus:ring-primary/30 dark:text-white"
             />
+          </div>
+
+          <div class="mb-4">
+            <label class="block text-sm font-medium text-muted mb-1">Trial Days</label>
+            <input
+              v-model.number="editTrialDays"
+              type="number"
+              min="1"
+              max="365"
+              class="w-full px-4 py-2 rounded-xl border border-border bg-white dark:bg-zinc-900 text-sm focus:outline-none focus:ring-2 focus:ring-primary/30 dark:text-white"
+            />
+            <p v-if="firstEditError('trial_days')" class="mt-1 text-sm text-red-600 dark:text-red-400">
+              {{ firstEditError('trial_days') }}
+            </p>
+          </div>
+
+          <div class="mb-4">
+            <label class="block text-sm font-medium text-muted mb-1">Max Customers</label>
+            <input
+              v-model.number="editFeatures.max_customers"
+              type="number"
+              min="0"
+              placeholder="0 = unlimited"
+              class="w-full px-4 py-2 rounded-xl border border-border bg-white dark:bg-zinc-900 text-sm focus:outline-none focus:ring-2 focus:ring-primary/30 dark:text-white"
+            />
+            <p v-if="firstEditError('features.max_customers')" class="mt-1 text-sm text-red-600 dark:text-red-400">
+              {{ firstEditError('features.max_customers') }}
+            </p>
+          </div>
+
+          <div class="mb-4">
+            <label class="block text-sm font-medium text-muted mb-1">Max Professionals</label>
+            <input
+              v-model.number="editFeatures.max_professionals"
+              type="number"
+              min="0"
+              placeholder="0 = unlimited"
+              class="w-full px-4 py-2 rounded-xl border border-border bg-white dark:bg-zinc-900 text-sm focus:outline-none focus:ring-2 focus:ring-primary/30 dark:text-white"
+            />
+            <p v-if="firstEditError('features.max_professionals')" class="mt-1 text-sm text-red-600 dark:text-red-400">
+              {{ firstEditError('features.max_professionals') }}
+            </p>
+          </div>
+
+          <div class="mb-4">
+            <label class="block text-sm font-medium text-muted mb-1">Max Users</label>
+            <input
+              v-model.number="editFeatures.max_users"
+              type="number"
+              min="0"
+              placeholder="0 = unlimited"
+              class="w-full px-4 py-2 rounded-xl border border-border bg-white dark:bg-zinc-900 text-sm focus:outline-none focus:ring-2 focus:ring-primary/30 dark:text-white"
+            />
+            <p v-if="firstEditError('features.max_users')" class="mt-1 text-sm text-red-600 dark:text-red-400">
+              {{ firstEditError('features.max_users') }}
+            </p>
+          </div>
+
+          <div class="mb-4">
+            <label class="block text-sm font-medium text-muted mb-1">Max Services</label>
+            <input
+              v-model.number="editFeatures.max_services"
+              type="number"
+              min="0"
+              placeholder="0 = unlimited"
+              class="w-full px-4 py-2 rounded-xl border border-border bg-white dark:bg-zinc-900 text-sm focus:outline-none focus:ring-2 focus:ring-primary/30 dark:text-white"
+            />
+            <p v-if="firstEditError('features.max_services')" class="mt-1 text-sm text-red-600 dark:text-red-400">
+              {{ firstEditError('features.max_services') }}
+            </p>
           </div>
 
           <div
