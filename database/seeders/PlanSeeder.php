@@ -5,31 +5,37 @@ namespace Database\Seeders;
 use App\Models\Plan;
 use App\Support\Billing\PlanDefaults;
 use Illuminate\Database\Seeder;
+use InvalidArgumentException;
 
 class PlanSeeder extends Seeder
 {
+    private const METADATA = [
+        'basic' => [
+            'name' => 'Basic',
+            'description' => 'Plano básico para pequenos salões',
+        ],
+        'pro' => [
+            'name' => 'Pro',
+            'description' => 'Plano profissional para salões em crescimento',
+        ],
+        'enterprise' => [
+            'name' => 'Enterprise',
+            'description' => 'Plano enterprise para grandes redes',
+        ],
+    ];
+
     public function run(): void
     {
-        $plans = [
-            array_merge(
-                ['slug' => 'basic', 'name' => 'Basic', 'description' => 'Plano básico para pequenos salões'],
-                PlanDefaults::BASIC,
-            ),
-            array_merge(
-                ['slug' => 'pro', 'name' => 'Pro', 'description' => 'Plano profissional para salões em crescimento'],
-                PlanDefaults::PRO,
-            ),
-            array_merge(
-                ['slug' => 'enterprise', 'name' => 'Enterprise', 'description' => 'Plano enterprise para grandes redes'],
-                PlanDefaults::ENTERPRISE,
-            ),
-        ];
+        foreach (PlanDefaults::LAUNCH_PLANS as $slug => $defaults) {
+            if (! isset(self::METADATA[$slug])) {
+                throw new InvalidArgumentException(
+                    "PlanSeeder is missing metadata for plan slug [{$slug}]"
+                );
+            }
 
-        foreach ($plans as $plan) {
-            Plan::firstOrCreate(
-                ['slug' => $plan['slug']],
-                $plan
-            );
+            $payload = ['slug' => $slug] + self::METADATA[$slug] + $defaults;
+
+            Plan::firstOrCreate(['slug' => $payload['slug']], $payload);
         }
     }
 }
