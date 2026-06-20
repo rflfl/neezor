@@ -8,6 +8,7 @@ use App\Http\Requests\Admin\Billing\StorePlanRequest;
 use App\Http\Requests\Admin\Billing\UpdatePlanRequest;
 use App\Models\Plan;
 use App\Services\Admin\AuditLogger;
+use App\Support\Billing\PlanDefaults;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
@@ -120,7 +121,7 @@ class PlanController extends Controller
                 'currency' => $validated['currency'] ?? 'BRL',
                 'description' => $validated['description'] ?? null,
                 'features' => $validated['features'] ?? null,
-                'trial_days' => $validated['trial_days'] ?? 14,
+                'trial_days' => $validated['trial_days'] ?? PlanDefaults::BASIC['trial_days'],
                 'is_active' => true,
                 'archived_at' => null,
             ]);

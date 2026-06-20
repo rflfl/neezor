@@ -8,6 +8,7 @@ use App\Models\Plan;
 use App\Models\Subscription;
 use App\Models\User;
 use App\Services\TenantManager;
+use App\Support\Billing\PlanDefaults;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -194,6 +195,26 @@ class PlanManagementTest extends TestCase
 
         $plan = Plan::where('slug', 'null-features-plan')->firstOrFail();
         $this->assertNull($plan->features, 'Null features must round-trip through the AsArrayObject cast.');
+    }
+
+    public function test_store_plan_falls_back_to_plan_defaults_trial_days_when_omitted(): void
+    {
+        $response = $this->actingAs($this->superAdmin)
+            ->fromRoute('admin.admin.billing.plans.index')
+            ->postJson('/api/admin/billing/plans', [
+                'slug' => 'default-trial-plan',
+                'name' => 'Default Trial Plan',
+                'price_cents' => 4990,
+            ]);
+
+        $response->assertRedirect(route('admin.admin.billing.plans.index'));
+
+        $plan = Plan::where('slug', 'default-trial-plan')->firstOrFail();
+        $this->assertSame(
+            PlanDefaults::BASIC['trial_days'],
+            $plan->trial_days,
+            'Omitted trial_days must fall back to PlanDefaults::BASIC[\'trial_days\'], not a hardcoded literal.'
+        );
     }
 
     public function test_update_plan_rejects_non_integer_features_value(): void
