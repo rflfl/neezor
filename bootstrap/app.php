@@ -88,23 +88,14 @@ return Application::configure(basePath: dirname(__DIR__))
             return response()->json(['message' => $e->getMessage()], 422);
         });
 
-        $exceptions->render(function (PlanLimitExceededException $e, Request $request) {
-            $payload = [
+        $exceptions->render(function (PlanLimitExceededException $e) {
+            return response()->json([
                 'message' => $e->getMessage(),
                 'error' => 'plan_limit_exceeded',
                 'resource' => $e->resource,
                 'limit' => $e->limit,
                 'used' => $e->used,
-            ];
-
-            if ($request->header('X-Inertia')) {
-                return back()
-                    ->withErrors(['plan_limit' => $e->getMessage()], 'planLimit')
-                    ->withInput()
-                    ->with('planLimitPayload', $payload);
-            }
-
-            return response()->json($payload, 422);
+            ], 422);
         });
 
         $exceptions->render(function (ValidationException $e, Request $request) {

@@ -308,52 +308,6 @@ class PlanEntitlementTest extends TestCase
             ]);
     }
 
-    // test
-    public function test_renderer_redirects_inertia_requests_back_with_flash_payload()
-    {
-        Route::middleware('web')
-            ->post('/_test/plan-limit-inertia', function () {
-                throw new PlanLimitExceededException('customers', 100, 100);
-            });
-
-        $inertiaVersion = hash_file('xxh128', public_path('build/manifest.json'));
-
-        $response = $this->actingAs($this->user)
-            ->from('/some/origin')
-            ->withHeaders([
-                'X-Inertia' => 'true',
-                'X-Inertia-Version' => $inertiaVersion,
-            ])
-            ->post('/_test/plan-limit-inertia', [
-                'name' => 'Maria Silva',
-                'phone' => '11999998888',
-            ]);
-
-        $response->assertRedirect('/some/origin');
-
-        $errors = session('errors');
-        $this->assertNotNull($errors);
-        $this->assertArrayHasKey('planLimit', $errors);
-
-        $this->assertSame(
-            'Você atingiu o limite de customers do seu plano (100). Faça upgrade para adicionar mais.',
-            $errors['planLimit']['messages']['plan_limit'][0],
-        );
-
-        $this->assertTrue(session()->hasOldInput('name'),
-            'withInput() must flash the request body so the Inertia form can re-fill.');
-        $this->assertSame('Maria Silva', session()->getOldInput('name'));
-
-        $payload = session('planLimitPayload');
-        $this->assertSame([
-            'message' => 'Você atingiu o limite de customers do seu plano (100). Faça upgrade para adicionar mais.',
-            'error' => 'plan_limit_exceeded',
-            'resource' => 'customers',
-            'limit' => 100,
-            'used' => 100,
-        ], $payload);
-    }
-
     // --- fromDecision factory (issue_003) ---
 
     // test
