@@ -5,16 +5,17 @@ namespace Tests\Feature\Api;
 use App\Models\Customer;
 use App\Models\Organization;
 use App\Models\Plan;
-use App\Models\Subscription;
 use App\Models\User;
 use App\Services\TenantManager;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Tests\Concerns\SeedsBasicPlan;
 use Tests\TestCase;
 
 class CustomerApiTest extends TestCase
 {
     use RefreshDatabase;
+    use SeedsBasicPlan;
 
     protected User $user;
 
@@ -164,39 +165,7 @@ class CustomerApiTest extends TestCase
 
     private function seedBasicPlanWithCap(int $maxCustomers): Plan
     {
-        $plan = Plan::firstOrCreate(
-            ['slug' => 'basic'],
-            [
-                'name' => 'Basic',
-                'price_cents' => 7900,
-                'currency' => 'BRL',
-                'description' => 'Plano básico',
-                'is_active' => true,
-                'archived_at' => null,
-                'features' => [
-                    'max_customers' => $maxCustomers,
-                    'max_professionals' => 5,
-                    'max_users' => 3,
-                    'max_services' => 20,
-                ],
-                'trial_days' => 14,
-            ],
-        );
-
-        $plan->update(['features' => [
-            'max_customers' => $maxCustomers,
-            'max_professionals' => 5,
-            'max_users' => 3,
-            'max_services' => 20,
-        ]]);
-
-        Subscription::factory()->create([
-            'organization_id' => $this->organization->id,
-            'plan_id' => $plan->id,
-            'status' => 'active',
-        ]);
-
-        return $plan;
+        return $this->seedBasicPlanWithCapForKey($maxCustomers, 'max_customers');
     }
 
     // test
