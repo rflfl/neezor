@@ -11,12 +11,14 @@ use App\Models\Organization;
 use App\Models\Plan;
 use App\Models\Subscription;
 use App\Models\User;
+use App\Services\Admin\AuditLogger;
 use App\Services\Billing\BillingProvider;
 use App\Services\TenantManager;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
 use Mockery;
+use RuntimeException;
 use Tests\TestCase;
 
 /**
@@ -714,11 +716,11 @@ class BillingControllerTest extends TestCase
 
         $this->app->instance(BillingProvider::class, $billing);
 
-        $auditLogger = Mockery::mock(\App\Services\Admin\AuditLogger::class);
+        $auditLogger = Mockery::mock(AuditLogger::class);
         $auditLogger->shouldReceive('log')
             ->once()
-            ->andThrow(new \RuntimeException('simulated audit_logs write failure'));
-        $this->app->instance(\App\Services\Admin\AuditLogger::class, $auditLogger);
+            ->andThrow(new RuntimeException('simulated audit_logs write failure'));
+        $this->app->instance(AuditLogger::class, $auditLogger);
 
         $originalPlanId = $subscription->plan_id;
         $originalOrgPlan = $org->plan;
@@ -757,11 +759,11 @@ class BillingControllerTest extends TestCase
     {
         [$org, $admin, $subscription] = $this->provisionOrgWithBasicSubscription('admin');
 
-        $auditLogger = Mockery::mock(\App\Services\Admin\AuditLogger::class);
+        $auditLogger = Mockery::mock(AuditLogger::class);
         $auditLogger->shouldReceive('log')
             ->once()
-            ->andThrow(new \RuntimeException('simulated audit_logs write failure'));
-        $this->app->instance(\App\Services\Admin\AuditLogger::class, $auditLogger);
+            ->andThrow(new RuntimeException('simulated audit_logs write failure'));
+        $this->app->instance(AuditLogger::class, $auditLogger);
 
         $response = $this->actingAs($admin)->postJson('/api/billing/schedule-cancel', []);
 
@@ -794,11 +796,11 @@ class BillingControllerTest extends TestCase
 
         $preScheduledAt = $subscription->fresh()->cancel_scheduled_at;
 
-        $auditLogger = Mockery::mock(\App\Services\Admin\AuditLogger::class);
+        $auditLogger = Mockery::mock(AuditLogger::class);
         $auditLogger->shouldReceive('log')
             ->once()
-            ->andThrow(new \RuntimeException('simulated audit_logs write failure'));
-        $this->app->instance(\App\Services\Admin\AuditLogger::class, $auditLogger);
+            ->andThrow(new RuntimeException('simulated audit_logs write failure'));
+        $this->app->instance(AuditLogger::class, $auditLogger);
 
         $response = $this->actingAs($admin)->postJson('/api/billing/cancel-scheduled-cancel', []);
 
