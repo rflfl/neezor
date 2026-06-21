@@ -9,11 +9,16 @@ use App\Exceptions\Billing\PlanArchivedException;
 use App\Models\Organization;
 use App\Models\Plan;
 use App\Models\Subscription;
+use App\Models\User;
+use App\Services\Admin\AuditLogger;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 
 class ManualBillingProvider implements BillingProvider
 {
+    public function __construct(protected AuditLogger $auditLogger) {}
+
     public function listPlans(): array
     {
         return Plan::active()->orderBy('price_cents')->get()->all();
@@ -26,9 +31,9 @@ class ManualBillingProvider implements BillingProvider
             ->first();
     }
 
-    public function startTrial(Organization $organization, Plan $plan, Carbon $trialEndsAt): Subscription
+    public function startTrial(Organization $organization, Plan $plan, Carbon $trialEndsAt, ?User $actor = null): Subscription
     {
-        return DB::transaction(function () use ($organization, $plan, $trialEndsAt) {
+        $subscription = DB::transaction(function () use ($organization, $plan, $trialEndsAt) {
             $subscription = Subscription::create([
                 'organization_id' => $organization->id,
                 'plan_id' => $plan->id,
@@ -46,9 +51,23 @@ class ManualBillingProvider implements BillingProvider
 
             return $subscription;
         });
+
+        $this->auditLogger->log(
+            actor: $actor ?? auth()->user(),
+            action: 'subscription.started',
+            target: $organization,
+            metadata: [
+                'plan' => $plan->slug,
+                'trial_days' => $plan->trial_days,
+                'trial_ends_at' => $trialEndsAt->toIso8601String(),
+                'source' => 'signup',
+            ],
+        );
+
+        return $subscription;
     }
 
-    public function changePlan(Organization $organization, Plan $plan): Subscription
+    public function changePlan(Organization $organization, Plan $plan, ?User $actor = null): Subscription
     {
         if ($organization->status === 'suspended') {
             throw new OrganizationSuspendedException;
@@ -58,7 +77,7 @@ class ManualBillingProvider implements BillingProvider
             throw new PlanArchivedException;
         }
 
-        return DB::transaction(function () use ($organization, $plan) {
+        return DB::transaction(function () use ($organization, $plan, $actor) {
             $subscription = $this->getCurrentSubscription($organization);
 
             if (! $subscription) {
@@ -68,6 +87,10 @@ class ManualBillingProvider implements BillingProvider
             $subscription->update([
                 'plan_id' => $plan->id,
             ]);
+
+            if ($actor !== null && Schema::hasColumn('subscriptions', 'plan_changed_by_user_id')) {
+                $subscription->forceFill(['plan_changed_by_user_id' => $actor->id])->save();
+            }
 
             $organization->update([
                 'plan' => $plan->slug,

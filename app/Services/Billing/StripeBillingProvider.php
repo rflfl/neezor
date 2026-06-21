@@ -6,11 +6,15 @@ use App\Enums\Billing\SubscriptionStatus;
 use App\Models\Organization;
 use App\Models\Plan;
 use App\Models\Subscription;
+use App\Models\User;
+use App\Services\Admin\AuditLogger;
 use BadMethodCallException;
 use Carbon\Carbon;
 
 class StripeBillingProvider implements BillingProvider
 {
+    public function __construct(protected AuditLogger $auditLogger) {}
+
     public function listPlans(): array
     {
         throw new BadMethodCallException('Stripe integration is planned for Phase 2.');
@@ -21,12 +25,12 @@ class StripeBillingProvider implements BillingProvider
         throw new BadMethodCallException('Stripe integration is planned for Phase 2.');
     }
 
-    public function startTrial(Organization $organization, Plan $plan, Carbon $trialEndsAt): Subscription
+    public function startTrial(Organization $organization, Plan $plan, Carbon $trialEndsAt, ?User $actor = null): Subscription
     {
         throw new BadMethodCallException('Stripe integration is planned for Phase 2.');
     }
 
-    public function changePlan(Organization $organization, Plan $plan): Subscription
+    public function changePlan(Organization $organization, Plan $plan, ?User $actor = null): Subscription
     {
         throw new BadMethodCallException('Stripe integration is planned for Phase 2.');
     }

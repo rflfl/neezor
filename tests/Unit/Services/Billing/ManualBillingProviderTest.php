@@ -7,9 +7,12 @@ use App\Enums\Billing\SubscriptionStatus;
 use App\Exceptions\Billing\NoActiveSubscriptionException;
 use App\Exceptions\Billing\OrganizationSuspendedException;
 use App\Exceptions\Billing\PlanArchivedException;
+use App\Models\AuditLog;
 use App\Models\Organization;
 use App\Models\Plan;
 use App\Models\Subscription;
+use App\Models\User;
+use App\Services\Admin\AuditLogger;
 use App\Services\Billing\AsaasBillingProvider;
 use App\Services\Billing\BillingProvider;
 use App\Services\Billing\ManualBillingProvider;
@@ -19,6 +22,7 @@ use BadMethodCallException;
 use Carbon\Carbon;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Config;
+use Illuminate\Support\Facades\Schema;
 use Tests\TestCase;
 
 class ManualBillingProviderTest extends TestCase
@@ -27,6 +31,8 @@ class ManualBillingProviderTest extends TestCase
 
     private ManualBillingProvider $billing;
 
+    private AuditLogger $auditLogger;
+
     private Plan $plan;
 
     protected function setUp(): void
@@ -34,7 +40,8 @@ class ManualBillingProviderTest extends TestCase
         parent::setUp();
         TenantManager::clearCurrentTenant();
 
-        $this->billing = new ManualBillingProvider;
+        $this->auditLogger = new AuditLogger;
+        $this->billing = new ManualBillingProvider($this->auditLogger);
         $this->organization = Organization::factory()->create();
         $this->plan = Plan::factory()->create([
             'slug' => 'pro',
@@ -142,6 +149,61 @@ class ManualBillingProviderTest extends TestCase
             'id' => $this->organization->id,
             'status' => 'trial',
         ]);
+    }
+
+    public function test_start_trial_writes_subscription_started_audit_log_row()
+    {
+        $trialEnd = Carbon::now()->addDays(14);
+        $actor = User::factory()->create();
+
+        $this->billing->startTrial($this->organization, $this->plan, $trialEnd, $actor);
+
+        $log = AuditLog::where('action', 'subscription.started')
+            ->where('target_type', Organization::class)
+            ->where('target_id', $this->organization->id)
+            ->latest('created_at')
+            ->first();
+
+        $this->assertNotNull($log, 'startTrial must write subscription.started audit log row');
+        $this->assertSame($actor->id, $log->actor_id);
+        $this->assertSame('signup', $log->metadata['source']);
+        $this->assertSame($this->plan->slug, $log->metadata['plan']);
+        $this->assertSame($this->plan->trial_days, $log->metadata['trial_days']);
+        $this->assertArrayHasKey('trial_ends_at', $log->metadata);
+    }
+
+    public function test_start_trial_audit_log_uses_null_actor_when_none_provided_and_no_auth()
+    {
+        $trialEnd = Carbon::now()->addDays(14);
+
+        $this->billing->startTrial($this->organization, $this->plan, $trialEnd);
+
+        $log = AuditLog::where('action', 'subscription.started')
+            ->where('target_type', Organization::class)
+            ->where('target_id', $this->organization->id)
+            ->latest('created_at')
+            ->first();
+
+        $this->assertNotNull($log, 'startTrial must write subscription.started audit log row even without an actor');
+        $this->assertNull($log->actor_id);
+    }
+
+    public function test_change_plan_persists_plan_changed_by_user_id_when_actor_provided()
+    {
+        if (! Schema::hasColumn('subscriptions', 'plan_changed_by_user_id')) {
+            $this->markTestSkipped('subscriptions.plan_changed_by_user_id column is added by an out-of-band migration (review-002 issue 010); the actor-write path is exercised by the BillingController integration test once that migration lands.');
+        }
+
+        $newPlan = Plan::factory()->create(['slug' => 'enterprise', 'price_cents' => 49900]);
+        $subscription = Subscription::factory()->create([
+            'organization_id' => $this->organization->id,
+            'plan_id' => $this->plan->id,
+        ]);
+        $actor = User::factory()->create();
+
+        $this->billing->changePlan($this->organization, $newPlan, $actor);
+
+        $this->assertSame($actor->id, $subscription->fresh()->plan_changed_by_user_id);
     }
 
     // --- changePlan ---
@@ -501,7 +563,7 @@ class ManualBillingProviderTest extends TestCase
 
     public function test_asaas_provider_driver_returns_asaas()
     {
-        $provider = new AsaasBillingProvider;
+        $provider = new AsaasBillingProvider($this->auditLogger);
 
         $this->assertSame('asaas', $provider->driver());
     }
@@ -510,61 +572,61 @@ class ManualBillingProviderTest extends TestCase
     {
         $this->expectException(BadMethodCallException::class);
 
-        (new AsaasBillingProvider)->listPlans();
+        (new AsaasBillingProvider($this->auditLogger))->listPlans();
     }
 
     public function test_asaas_provider_get_current_subscription_throws()
     {
         $this->expectException(BadMethodCallException::class);
 
-        (new AsaasBillingProvider)->getCurrentSubscription($this->organization);
+        (new AsaasBillingProvider($this->auditLogger))->getCurrentSubscription($this->organization);
     }
 
     public function test_asaas_provider_start_trial_throws()
     {
         $this->expectException(BadMethodCallException::class);
 
-        (new AsaasBillingProvider)->startTrial($this->organization, $this->plan, Carbon::now());
+        (new AsaasBillingProvider($this->auditLogger))->startTrial($this->organization, $this->plan, Carbon::now());
     }
 
     public function test_asaas_provider_change_plan_throws()
     {
         $this->expectException(BadMethodCallException::class);
 
-        (new AsaasBillingProvider)->changePlan($this->organization, $this->plan);
+        (new AsaasBillingProvider($this->auditLogger))->changePlan($this->organization, $this->plan);
     }
 
     public function test_asaas_provider_cancel_throws()
     {
         $this->expectException(BadMethodCallException::class);
 
-        (new AsaasBillingProvider)->cancel($this->organization);
+        (new AsaasBillingProvider($this->auditLogger))->cancel($this->organization);
     }
 
     public function test_asaas_provider_resume_throws()
     {
         $this->expectException(BadMethodCallException::class);
 
-        (new AsaasBillingProvider)->resume($this->organization);
+        (new AsaasBillingProvider($this->auditLogger))->resume($this->organization);
     }
 
     public function test_asaas_provider_extend_trial_throws()
     {
         $this->expectException(BadMethodCallException::class);
 
-        (new AsaasBillingProvider)->extendTrial($this->organization, Carbon::now());
+        (new AsaasBillingProvider($this->auditLogger))->extendTrial($this->organization, Carbon::now());
     }
 
     public function test_asaas_provider_record_manual_event_throws()
     {
         $this->expectException(BadMethodCallException::class);
 
-        (new AsaasBillingProvider)->recordManualEvent($this->organization, []);
+        (new AsaasBillingProvider($this->auditLogger))->recordManualEvent($this->organization, []);
     }
 
     public function test_stripe_provider_driver_returns_stripe()
     {
-        $provider = new StripeBillingProvider;
+        $provider = new StripeBillingProvider($this->auditLogger);
 
         $this->assertSame('stripe', $provider->driver());
     }
@@ -573,56 +635,56 @@ class ManualBillingProviderTest extends TestCase
     {
         $this->expectException(BadMethodCallException::class);
 
-        (new StripeBillingProvider)->listPlans();
+        (new StripeBillingProvider($this->auditLogger))->listPlans();
     }
 
     public function test_stripe_provider_get_current_subscription_throws()
     {
         $this->expectException(BadMethodCallException::class);
 
-        (new StripeBillingProvider)->getCurrentSubscription($this->organization);
+        (new StripeBillingProvider($this->auditLogger))->getCurrentSubscription($this->organization);
     }
 
     public function test_stripe_provider_start_trial_throws()
     {
         $this->expectException(BadMethodCallException::class);
 
-        (new StripeBillingProvider)->startTrial($this->organization, $this->plan, Carbon::now());
+        (new StripeBillingProvider($this->auditLogger))->startTrial($this->organization, $this->plan, Carbon::now());
     }
 
     public function test_stripe_provider_change_plan_throws()
     {
         $this->expectException(BadMethodCallException::class);
 
-        (new StripeBillingProvider)->changePlan($this->organization, $this->plan);
+        (new StripeBillingProvider($this->auditLogger))->changePlan($this->organization, $this->plan);
     }
 
     public function test_stripe_provider_cancel_throws()
     {
         $this->expectException(BadMethodCallException::class);
 
-        (new StripeBillingProvider)->cancel($this->organization);
+        (new StripeBillingProvider($this->auditLogger))->cancel($this->organization);
     }
 
     public function test_stripe_provider_resume_throws()
     {
         $this->expectException(BadMethodCallException::class);
 
-        (new StripeBillingProvider)->resume($this->organization);
+        (new StripeBillingProvider($this->auditLogger))->resume($this->organization);
     }
 
     public function test_stripe_provider_extend_trial_throws()
     {
         $this->expectException(BadMethodCallException::class);
 
-        (new StripeBillingProvider)->extendTrial($this->organization, Carbon::now());
+        (new StripeBillingProvider($this->auditLogger))->extendTrial($this->organization, Carbon::now());
     }
 
     public function test_stripe_provider_record_manual_event_throws()
     {
         $this->expectException(BadMethodCallException::class);
 
-        (new StripeBillingProvider)->recordManualEvent($this->organization, []);
+        (new StripeBillingProvider($this->auditLogger))->recordManualEvent($this->organization, []);
     }
 
     // --- Integration: driver switching ---

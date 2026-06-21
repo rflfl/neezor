@@ -6,18 +6,22 @@ use App\Enums\Billing\SubscriptionStatus;
 use App\Models\Organization;
 use App\Models\Plan;
 use App\Models\Subscription;
+use App\Models\User;
+use App\Services\Admin\AuditLogger;
 use Carbon\Carbon;
 
 interface BillingProvider
 {
+    public function __construct(AuditLogger $auditLogger);
+
     /** @return Plan[] */
     public function listPlans(): array;
 
     public function getCurrentSubscription(Organization $organization): ?Subscription;
 
-    public function startTrial(Organization $organization, Plan $plan, Carbon $trialEndsAt): Subscription;
+    public function startTrial(Organization $organization, Plan $plan, Carbon $trialEndsAt, ?User $actor = null): Subscription;
 
-    public function changePlan(Organization $organization, Plan $plan): Subscription;
+    public function changePlan(Organization $organization, Plan $plan, ?User $actor = null): Subscription;
 
     public function cancel(Organization $organization): Subscription;
 
