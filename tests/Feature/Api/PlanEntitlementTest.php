@@ -4,6 +4,7 @@ namespace Tests\Feature\Api;
 
 use App\Exceptions\Billing\PlanLimitExceededException;
 use App\Models\Customer;
+use App\Models\Organization;
 use App\Models\Plan;
 use App\Models\Professional;
 use App\Models\Service;
@@ -539,5 +540,67 @@ class PlanEntitlementTest extends TestCase
             $queries,
             'decision() must not re-read customer count a second time (the old canAdd + cap/usage pattern issued 2)',
         );
+    }
+
+    // --- usageAll() consolidation (issue_005) ---
+
+    // test
+    public function test_usage_all_returns_counts_for_every_resource_in_one_query()
+    {
+        $this->basicPlan->update(['features' => [
+            'max_customers' => 100,
+            'max_professionals' => 5,
+            'max_users' => 3,
+            'max_services' => 20,
+        ]]);
+
+        Customer::factory()->count(2)->create(['organization_id' => $this->organization->id]);
+        Professional::factory()->count(3)->create(['organization_id' => $this->organization->id]);
+        Service::factory()->count(4)->create(['organization_id' => $this->organization->id]);
+
+        $otherUser = User::factory()->create([
+            'current_organization_id' => $this->organization->id,
+        ]);
+        $otherUser->organizations()->attach($this->organization, ['role' => 'attendant']);
+
+        \DB::enableQueryLog();
+        \DB::flushQueryLog();
+
+        $usage = PlanEntitlement::for($this->organization)->usageAll();
+
+        $queries = \DB::getQueryLog();
+
+        $countQueries = collect($queries)->filter(
+            fn ($q) => preg_match('/count\(\*\)/i', $q['query']) === 1
+        )->values();
+
+        $this->assertSame(
+            1,
+            $countQueries->count(),
+            'usageAll() must consolidate the four resource counts into a single query (saw '.$countQueries->count().' count(*) calls)',
+        );
+
+        $this->assertSame(
+            ['customers', 'professionals', 'users', 'services'],
+            array_keys($usage),
+            'usageAll() must keep the documented snapshot key order',
+        );
+        $this->assertSame(2, $usage['customers']);
+        $this->assertSame(3, $usage['professionals']);
+        $this->assertSame(2, $usage['users']);
+        $this->assertSame(4, $usage['services']);
+    }
+
+    // test
+    public function test_usage_all_counts_only_rows_belonging_to_the_target_organization()
+    {
+        Customer::factory()->count(2)->create(['organization_id' => $this->organization->id]);
+
+        $otherOrg = Organization::factory()->create(['plan' => 'basic']);
+        Customer::factory()->count(7)->create(['organization_id' => $otherOrg->id]);
+
+        $usage = PlanEntitlement::for($this->organization)->usageAll();
+
+        $this->assertSame(2, $usage['customers'], 'usageAll() must scope counts to the target organization only');
     }
 }

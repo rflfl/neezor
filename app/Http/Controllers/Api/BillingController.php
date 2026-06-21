@@ -36,12 +36,7 @@ final class BillingController extends Controller
 
         $entitlement = PlanEntitlement::for($organization);
 
-        $usage = [
-            'customers' => $entitlement->usage('customers'),
-            'professionals' => $entitlement->usage('professionals'),
-            'users' => $entitlement->usage('users'),
-            'services' => $entitlement->usage('services'),
-        ];
+        $usage = $entitlement->usageAll();
 
         $features = $subscription?->plan?->features;
 

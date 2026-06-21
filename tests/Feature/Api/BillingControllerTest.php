@@ -7,8 +7,11 @@ use App\Exceptions\Billing\PlanArchivedException;
 use App\Http\Controllers\Api\BillingController;
 use App\Http\Middleware\TenantMiddleware;
 use App\Models\AuditLog;
+use App\Models\Customer;
 use App\Models\Organization;
 use App\Models\Plan;
+use App\Models\Professional;
+use App\Models\Service;
 use App\Models\Subscription;
 use App\Models\User;
 use App\Services\Admin\AuditLogger;
@@ -310,6 +313,40 @@ class BillingControllerTest extends TestCase
             array_column($history, 'action'),
             'raw tenant.change_plan action must be normalized before reaching the client',
         );
+    }
+
+    public function test_snapshot_uses_single_consolidated_count_query_for_usage_bars(): void
+    {
+        [$org, $admin] = $this->provisionOrgWithBasicSubscription('admin');
+
+        Customer::factory()->count(2)->create(['organization_id' => $org->id]);
+        Professional::factory()->count(1)->create(['organization_id' => $org->id]);
+        Service::factory()->count(3)->create(['organization_id' => $org->id]);
+
+        $this->actingAs($admin);
+
+        DB::enableQueryLog();
+        DB::flushQueryLog();
+
+        $response = $this->getJson('/api/billing/snapshot');
+        $response->assertOk();
+
+        $queries = DB::getQueryLog();
+
+        $countQueries = collect($queries)->filter(
+            fn ($q) => preg_match('/count\(\*\)/i', $q['query']) === 1,
+        )->values();
+
+        $this->assertSame(
+            1,
+            $countQueries->count(),
+            'Snapshot must consolidate the four resource COUNT(*) queries into one consolidated count query (saw '.$countQueries->count().').',
+        );
+
+        $usage = $response->json('usage');
+        $this->assertSame(2, $usage['customers']);
+        $this->assertSame(1, $usage['professionals']);
+        $this->assertSame(3, $usage['services']);
     }
 
     public function test_snapshot_renders_null_actor_as_sistema(): void
