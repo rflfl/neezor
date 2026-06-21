@@ -274,6 +274,44 @@ class BillingControllerTest extends TestCase
         $this->assertNotContains('tenant.suspend', $actions);
     }
 
+    public function test_snapshot_includes_admin_plan_change_renamed_to_subscription_namespace(): void
+    {
+        [$org, $admin] = $this->provisionOrgWithBasicSubscription('admin');
+
+        AuditLog::create([
+            'actor_id' => $admin->id,
+            'action' => 'tenant.change_plan',
+            'target_type' => Organization::class,
+            'target_id' => $org->id,
+            'metadata' => [
+                'previous_plan' => 'basic',
+                'new_plan' => 'pro',
+                'reason' => 'upgrading to enterprise',
+            ],
+            'created_at' => now()->subMinutes(10),
+        ]);
+
+        $response = $this->actingAs($admin)->getJson('/api/billing/snapshot');
+        $response->assertOk();
+
+        $history = $response->json('history');
+        $adminRow = collect($history)->firstWhere('action', 'subscription.plan_changed_by_admin');
+
+        $this->assertNotNull(
+            $adminRow,
+            'admin plan change (tenant.change_plan) must surface in the snapshot history under subscription.plan_changed_by_admin',
+        );
+        $this->assertSame('basic', $adminRow['from']);
+        $this->assertSame('pro', $adminRow['to']);
+        $this->assertSame('admin', $adminRow['source']);
+        $this->assertSame($admin->name, $adminRow['by']);
+        $this->assertNotContains(
+            'tenant.change_plan',
+            array_column($history, 'action'),
+            'raw tenant.change_plan action must be normalized before reaching the client',
+        );
+    }
+
     public function test_snapshot_renders_null_actor_as_sistema(): void
     {
         [$org, $admin] = $this->provisionOrgWithBasicSubscription('admin');

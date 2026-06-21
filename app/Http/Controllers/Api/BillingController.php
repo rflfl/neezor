@@ -57,16 +57,25 @@ final class BillingController extends Controller
         $history = AuditLog::query()
             ->where('target_type', Organization::class)
             ->where('target_id', $organization->id)
-            ->where('action', 'like', 'subscription.%')
+            ->where(function ($q) {
+                $q->where('action', 'like', 'subscription.%')
+                    ->orWhere('action', 'tenant.change_plan');
+            })
             ->with('actor:id,name')
             ->orderByDesc('created_at')
             ->limit(self::HISTORY_LIMIT)
             ->get()
             ->map(fn (AuditLog $log): array => [
                 'at' => optional($log->created_at)->toIso8601String(),
-                'action' => $log->action,
-                'from' => $log->metadata['from_plan'] ?? null,
-                'to' => $log->metadata['to_plan'] ?? null,
+                'action' => $log->action === 'tenant.change_plan'
+                    ? 'subscription.plan_changed_by_admin'
+                    : $log->action,
+                'from' => $log->metadata['from_plan']
+                    ?? $log->metadata['previous_plan']
+                    ?? null,
+                'to' => $log->metadata['to_plan']
+                    ?? $log->metadata['new_plan']
+                    ?? null,
                 'by' => $log->actor?->name ?? 'Sistema',
                 'source' => $log->metadata['source'] ?? 'admin',
             ])
