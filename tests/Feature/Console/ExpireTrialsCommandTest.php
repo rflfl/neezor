@@ -5,6 +5,7 @@ namespace Tests\Feature\Console;
 use App\Models\AuditLog;
 use App\Models\Organization;
 use App\Models\Subscription;
+use App\Services\Admin\AuditLogger;
 use App\Services\Billing\BillingProvider;
 use App\Services\Billing\ManualBillingProvider;
 use App\Services\TenantManager;
@@ -152,7 +153,7 @@ class ExpireTrialsCommandTest extends TestCase
             'trial_ends_at' => now()->subDay(),
         ]);
 
-        $realBilling = new ManualBillingProvider;
+        $realBilling = new ManualBillingProvider(new AuditLogger);
         $callCount = 0;
         $billing = Mockery::mock(BillingProvider::class);
         $billing->shouldReceive('setStatus')
@@ -198,7 +199,7 @@ class ExpireTrialsCommandTest extends TestCase
         ]);
 
         $observedLevels = [];
-        $realBilling = new ManualBillingProvider;
+        $realBilling = new ManualBillingProvider(new AuditLogger);
         $billing = Mockery::mock(BillingProvider::class);
         $billing->shouldReceive('setStatus')
             ->andReturnUsing(function ($org, $status) use ($realBilling, &$observedLevels) {
