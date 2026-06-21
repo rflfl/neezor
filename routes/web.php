@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Admin\ImpersonationExitController;
 use App\Http\Controllers\SupportController;
+use App\Http\Middleware\TenantMiddleware;
 use App\Models\Customer;
 use Illuminate\Foundation\Application;
 use Illuminate\Support\Facades\Route;
@@ -19,7 +20,7 @@ Route::get('/', function () {
 Route::middleware([
     'auth:sanctum',
     config('jetstream.auth_session'),
-    \App\Http\Middleware\TenantMiddleware::class,
+    TenantMiddleware::class,
     ...(config('app.env') === 'local' ? [] : ['verified']),
 ])->group(function () {
     Route::get('/dashboard', function () {
@@ -69,6 +70,10 @@ Route::middleware([
     Route::get('/relatorios', function () {
         return Inertia::render('Reports');
     })->name('reports');
+
+    Route::get('/billing', function () {
+        return Inertia::render('Billing/Index');
+    })->name('billing.index');
 
     Route::get('/pacotes', function () {
         return Inertia::render('Packages');

@@ -18,6 +18,7 @@ import {
   PhGear,
   PhTag,
   PhReceipt,
+  PhCreditCard,
 } from '@phosphor-icons/vue';
 
 export interface NavItem {
@@ -92,6 +93,7 @@ export function useNavigation(): NavigationConfig {
         items: [
           { name: 'Meus Dados', href: '/meus-dados', icon: PhUser },
           { name: 'Suporte', href: '/suporte', icon: PhQuestion },
+          { name: 'Cobrança', href: '/billing', icon: PhCreditCard },
           { name: 'Configurações', href: '/settings', icon: PhGear },
         ],
       },

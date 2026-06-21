@@ -5,6 +5,7 @@ namespace App\Http\Middleware;
 use App\Models\Organization;
 use App\Models\User;
 use App\Multitenancy\SubdomainUrlBuilder;
+use App\Services\Billing\BillingProvider;
 use App\Services\LegalService;
 use App\Services\TenantManager;
 use Illuminate\Http\Request;
@@ -60,6 +61,21 @@ class HandleInertiaRequests extends Middleware
             ];
         }
 
+        $billing = null;
+        if ($user !== null && $tenant !== null) {
+            $subscription = app(BillingProvider::class)->getCurrentSubscription($tenant);
+
+            $billing = [
+                'snapshot_url' => '/api/billing/snapshot',
+                'can_change' => $user->isAdmin($tenant->id),
+                'subscription' => $subscription ? [
+                    'status' => $subscription->status,
+                    'cancel_at_period_end' => (bool) $subscription->cancel_at_period_end,
+                    'plan_slug' => $subscription->plan?->slug,
+                ] : null,
+            ];
+        }
+
         return [
             ...parent::share($request),
             'auth' => [
@@ -81,6 +97,7 @@ class HandleInertiaRequests extends Middleware
                 ] : null,
             ],
             'impersonation' => $impersonation,
+            'billing' => $billing,
         ];
     }
 }
