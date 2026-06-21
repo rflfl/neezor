@@ -248,38 +248,34 @@ class TenantController extends Controller
         $validated = $request->validated();
         $newTrialEnd = Carbon::now()->addDays((int) $validated['days']);
 
+        $currentSubscription = Subscription::where('organization_id', $organization->id)
+            ->latest()
+            ->first();
+        $previousTrialEndsAt = $currentSubscription?->trial_ends_at;
+
         try {
-        $result = DB::transaction(function () use ($organization, $newTrialEnd, $validated) {
-            $currentSubscription = Subscription::where('organization_id', $organization->id)
-                ->latest()
-                ->first();
-            $previousTrialEndsAt = $currentSubscription?->trial_ends_at;
-
             $subscription = $this->billing->extendTrial($organization, $newTrialEnd);
-
-            $this->auditLogger->log(
-                AuditLogger::superAdminActor(),
-                'tenant.extend_trial',
-                $organization,
-                [
-                    'reason' => $validated['reason'],
-                    'days_added' => (int) $validated['days'],
-                    'previous_trial_ends_at' => $previousTrialEndsAt?->toDateTimeString(),
-                    'new_trial_ends_at' => $newTrialEnd->toDateTimeString(),
-                ]
-            );
-
-            return $subscription;
-        });
         } catch (\RuntimeException $e) {
             return response()->json(['message' => $e->getMessage()], 422);
         }
+
+        $this->auditLogger->log(
+            AuditLogger::superAdminActor(),
+            'tenant.extend_trial',
+            $organization,
+            [
+                'reason' => $validated['reason'],
+                'days_added' => (int) $validated['days'],
+                'previous_trial_ends_at' => $previousTrialEndsAt?->toDateTimeString(),
+                'new_trial_ends_at' => $newTrialEnd->toDateTimeString(),
+            ]
+        );
 
         $this->metrics->invalidate();
 
         return response()->json([
             'message' => 'Trial extended successfully.',
-            'subscription' => $result,
+            'subscription' => $subscription,
         ]);
     }
 }
