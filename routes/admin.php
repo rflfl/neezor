@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Admin\AuditLogController;
+use App\Http\Controllers\Admin\Billing\CollectionsController;
 use App\Http\Controllers\Admin\Billing\InvoiceController;
 use App\Http\Controllers\Admin\Billing\PlanController;
 use App\Http\Controllers\Admin\Billing\SubscriptionController;
@@ -27,6 +28,7 @@ Route::prefix('billing')->name('admin.billing.')->group(function () {
     Route::get('/plans', [PlanController::class, 'index'])->name('plans.index');
     Route::get('/subscriptions', [SubscriptionController::class, 'index'])->name('subscriptions.index');
     Route::get('/invoices', [InvoiceController::class, 'index'])->name('invoices.index');
+    Route::get('/collections', [CollectionsController::class, 'index'])->name('collections.index');
 });
 
 Route::get('/impersonation/{token}/consume', [ImpersonationController::class, 'consume'])
