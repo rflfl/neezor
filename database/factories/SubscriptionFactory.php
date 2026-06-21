@@ -5,6 +5,7 @@ namespace Database\Factories;
 use App\Models\Organization;
 use App\Models\Plan;
 use App\Models\Subscription;
+use App\Models\User;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
 class SubscriptionFactory extends Factory
@@ -22,6 +23,9 @@ class SubscriptionFactory extends Factory
             'current_period_end' => now()->addMonth(),
             'provider' => 'manual',
             'provider_subscription_id' => null,
+            'cancel_at_period_end' => false,
+            'cancel_scheduled_at' => null,
+            'plan_changed_by_user_id' => null,
         ];
     }
 
@@ -37,6 +41,21 @@ class SubscriptionFactory extends Factory
     {
         return $this->state(fn (array $attributes) => [
             'status' => 'canceled',
+        ]);
+    }
+
+    public function withScheduledCancellation(): static
+    {
+        return $this->state(fn (array $attributes) => [
+            'cancel_at_period_end' => true,
+            'cancel_scheduled_at' => now(),
+        ]);
+    }
+
+    public function withPlanChangedBy(User $user): static
+    {
+        return $this->state(fn (array $attributes) => [
+            'plan_changed_by_user_id' => $user->id,
         ]);
     }
 }

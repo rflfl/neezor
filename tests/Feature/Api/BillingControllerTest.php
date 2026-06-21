@@ -128,8 +128,6 @@ class BillingControllerTest extends TestCase
             'organization_id' => $org->id,
             'plan_id' => $this->basicPlan->id,
             'status' => 'active',
-            'cancel_at_period_end' => false,
-            'cancel_scheduled_at' => null,
         ]);
 
         TenantManager::setCurrentTenant($org);
