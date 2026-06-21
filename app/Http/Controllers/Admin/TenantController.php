@@ -207,33 +207,29 @@ class TenantController extends Controller
 
         $validated = $request->validated();
 
-        $result = DB::transaction(function () use ($organization, $validated) {
-            $previousStatus = $organization->status;
+        $previousStatus = $organization->status;
 
-            $subscription = $this->billing->setStatus(
-                $organization,
-                OrganizationStatus::from($validated['status'])->toSubscriptionStatus(),
-            );
+        $subscription = $this->billing->setStatus(
+            $organization,
+            OrganizationStatus::from($validated['status'])->toSubscriptionStatus(),
+        );
 
-            $this->auditLogger->log(
-                AuditLogger::superAdminActor(),
-                'tenant.change_status',
-                $organization,
-                [
-                    'reason' => $validated['reason'],
-                    'previous_status' => $previousStatus,
-                    'new_status' => $validated['status'],
-                ]
-            );
-
-            return $subscription;
-        });
+        $this->auditLogger->log(
+            AuditLogger::superAdminActor(),
+            'tenant.change_status',
+            $organization,
+            [
+                'reason' => $validated['reason'],
+                'previous_status' => $previousStatus,
+                'new_status' => $validated['status'],
+            ]
+        );
 
         $this->metrics->invalidate();
 
         return response()->json([
             'message' => 'Status changed successfully.',
-            'subscription' => $result,
+            'subscription' => $subscription,
         ]);
     }
 
