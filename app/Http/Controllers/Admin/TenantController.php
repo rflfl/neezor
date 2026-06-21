@@ -181,7 +181,7 @@ class TenantController extends Controller
         $result = DB::transaction(function () use ($organization, $plan, $validated) {
             $previousPlan = $organization->plan;
 
-            $subscription = $this->billing->changePlan($organization, $plan);
+            $subscription = $this->billing->changePlan($organization, $plan, auth()->user());
 
             $this->auditLogger->log(
                 AuditLogger::superAdminActor(),
