@@ -22,7 +22,6 @@ use BadMethodCallException;
 use Carbon\Carbon;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Config;
-use Illuminate\Support\Facades\Schema;
 use Tests\TestCase;
 
 class ManualBillingProviderTest extends TestCase
@@ -190,10 +189,6 @@ class ManualBillingProviderTest extends TestCase
 
     public function test_change_plan_persists_plan_changed_by_user_id_when_actor_provided()
     {
-        if (! Schema::hasColumn('subscriptions', 'plan_changed_by_user_id')) {
-            $this->markTestSkipped('subscriptions.plan_changed_by_user_id column is added by an out-of-band migration (review-002 issue 010); the actor-write path is exercised by the BillingController integration test once that migration lands.');
-        }
-
         $newPlan = Plan::factory()->create(['slug' => 'enterprise', 'price_cents' => 49900]);
         $subscription = Subscription::factory()->create([
             'organization_id' => $this->organization->id,

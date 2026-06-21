@@ -13,7 +13,6 @@ use App\Models\User;
 use App\Services\Admin\AuditLogger;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Schema;
 
 class ManualBillingProvider implements BillingProvider
 {
@@ -88,7 +87,7 @@ class ManualBillingProvider implements BillingProvider
                 'plan_id' => $plan->id,
             ]);
 
-            if ($actor !== null && Schema::hasColumn('subscriptions', 'plan_changed_by_user_id')) {
+            if ($actor !== null) {
                 $subscription->forceFill(['plan_changed_by_user_id' => $actor->id])->save();
             }
 
