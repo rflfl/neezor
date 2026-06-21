@@ -178,30 +178,26 @@ class TenantController extends Controller
         $validated = $request->validated();
         $plan = Plan::findOrFail($validated['plan_id']);
 
-        $result = DB::transaction(function () use ($organization, $plan, $validated) {
-            $previousPlan = $organization->plan;
+        $previousPlan = $organization->plan;
 
-            $subscription = $this->billing->changePlan($organization, $plan, auth()->user());
+        $subscription = $this->billing->changePlan($organization, $plan, auth()->user());
 
-            $this->auditLogger->log(
-                AuditLogger::superAdminActor(),
-                'tenant.change_plan',
-                $organization,
-                [
-                    'reason' => $validated['reason'],
-                    'previous_plan' => $previousPlan,
-                    'new_plan' => $plan->slug,
-                ]
-            );
-
-            return $subscription;
-        });
+        $this->auditLogger->log(
+            AuditLogger::superAdminActor(),
+            'tenant.change_plan',
+            $organization,
+            [
+                'reason' => $validated['reason'],
+                'previous_plan' => $previousPlan,
+                'new_plan' => $plan->slug,
+            ]
+        );
 
         $this->metrics->invalidate();
 
         return response()->json([
             'message' => 'Plan changed successfully.',
-            'subscription' => $result,
+            'subscription' => $subscription,
         ]);
     }
 
