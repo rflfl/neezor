@@ -2,7 +2,9 @@
 
 namespace App\Services\Admin;
 
+use App\Models\AuditLog;
 use App\Models\Organization;
+use App\Models\Plan;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -26,6 +28,18 @@ class PlatformMetricsService
      */
     private const CUSTOM_KEYS_TTL_SECONDS = 3600;
 
+    /**
+     * Number of recent plan-change rows surfaced on the platform dashboard.
+     * Matches the PRD F7 "recent plan changes" widget cap.
+     */
+    private const RECENT_PLAN_CHANGES_LIMIT = 10;
+
+    /**
+     * Number of pending-collection rows surfaced on the platform dashboard.
+     * Matches the PRD F7 "Cobranças pendentes" tile preview cap.
+     */
+    private const COLLECTIONS_PREVIEW_LIMIT = 5;
+
     public function snapshot(string $range): array
     {
         $rangeKey = $this->normalizeRange($range);
@@ -43,6 +57,8 @@ class PlatformMetricsService
                 'acquisition_chart' => $this->computeAcquisitionChart($startDate),
                 'per_tenant' => $this->computePerTenantHealth($startDate),
                 'least_active' => $this->computeLeastActiveTenants(),
+                'recent_plan_changes' => $this->computeRecentPlanChanges(),
+                'collections_preview' => $this->computeCollectionsPreview(),
             ];
         });
     }
@@ -275,5 +291,90 @@ class PlatformMetricsService
                 'last_activity' => $tenant->last_activity,
             ];
         })->toArray();
+    }
+
+    /**
+     * Build the "recent plan changes" widget payload.
+     *
+     * Returns the latest `RECENT_PLAN_CHANGES_LIMIT` rows from
+     * `audit_logs` whose action is either a tenant-initiated
+     * (`subscription.plan_changed_by_tenant`) or founder-initiated
+     * (`tenant.change_plan`) plan change, joined to the actor and
+     * target organization so the dashboard can render the
+     * `self_service` badge without a follow-up round-trip.
+     */
+    private function computeRecentPlanChanges(): array
+    {
+        $logs = AuditLog::query()
+            ->whereIn('action', ['subscription.plan_changed_by_tenant', 'tenant.change_plan'])
+            ->with(['actor:id,name', 'target'])
+            ->orderByDesc('created_at')
+            ->limit(self::RECENT_PLAN_CHANGES_LIMIT)
+            ->get();
+
+        return $logs->map(function (AuditLog $log): array {
+            $target = $log->target;
+            $metadata = is_array($log->metadata) ? $log->metadata : [];
+
+            return [
+                'id' => $log->id,
+                'at' => optional($log->created_at)->toIso8601String(),
+                'action' => $log->action,
+                'source' => $metadata['source'] ?? 'admin',
+                'from_plan' => $metadata['from_plan'] ?? null,
+                'to_plan' => $metadata['to_plan'] ?? null,
+                'payment_status' => $metadata['payment_status'] ?? null,
+                'actor_name' => $log->actor?->name ?? 'Sistema',
+                'organization_id' => $target?->getKey(),
+                'organization_name' => $target?->name,
+            ];
+        })->all();
+    }
+
+    /**
+     * Build the "Cobranças pendentes" tile payload.
+     *
+     * Mirrors the query in `Admin\Billing\CollectionsController` but
+     * caps the result to `COLLECTIONS_PREVIEW_LIMIT` rows for the
+     * dashboard tile. The full list lives at `/admin/billing/collections`.
+     */
+    private function computeCollectionsPreview(): array
+    {
+        $logs = AuditLog::query()
+            ->where('action', 'subscription.plan_changed_by_tenant')
+            ->where('metadata->source', 'self_service')
+            ->where('metadata->payment_status', 'pending_manual')
+            ->with(['actor:id,name', 'target'])
+            ->orderByDesc('created_at')
+            ->limit(self::COLLECTIONS_PREVIEW_LIMIT)
+            ->get();
+
+        $planSlugs = $logs
+            ->map(fn (AuditLog $log) => is_array($log->metadata) ? ($log->metadata['to_plan'] ?? null) : null)
+            ->filter()
+            ->unique()
+            ->values()
+            ->all();
+
+        $planPriceBySlug = Plan::query()
+            ->whereIn('slug', $planSlugs)
+            ->pluck('price_cents', 'slug')
+            ->all();
+
+        return $logs->map(function (AuditLog $log) use ($planPriceBySlug): array {
+            $target = $log->target;
+            $planSlug = is_array($log->metadata) ? ($log->metadata['to_plan'] ?? null) : null;
+            $priceCents = $planSlug !== null ? (int) ($planPriceBySlug[$planSlug] ?? 0) : 0;
+
+            return [
+                'id' => $log->id,
+                'at' => optional($log->created_at)->toIso8601String(),
+                'organization_id' => $target?->getKey(),
+                'organization_name' => $target?->name,
+                'plan_slug' => $planSlug,
+                'price_cents' => $priceCents,
+                'actor_name' => $log->actor?->name ?? 'Sistema',
+            ];
+        })->all();
     }
 }
