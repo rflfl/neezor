@@ -224,3 +224,47 @@ Para uma checagem mais profunda (incluindo a flag `runInBackground` e o lock TTL
 ### Referência arquitetural
 
 Esta seção é a metade operator-facing do [**ADR-003: Trial-Expiration Scheduler**](../../.compozy/tasks/billing-foundation/adrs/adr-003.md). Para o rationale completo das escolhas (timezone helper, `withoutOverlapping`, cross-tenant via `withoutGlobalScope`, alternativas rejeitadas), consulte o ADR.
+
+---
+
+## 8. Scheduler de finalização de cancelamentos agendados
+
+Cancelamentos solicitados pelo tenant que ficaram agendados para o fim do período corrente (`cancel_at_period_end = true` e `current_period_end < now()`) são transicionados para `canceled` (e o `Organization.status` espelhado para `suspended`) pelo comando artisan **`subscriptions:finalize-cancellations`** (implementado em `app/Console/Commands/FinalizeCancellationsCommand.php` e registrado em `routes/console.php:18-22`). O comando segue o mesmo padrão do `subscriptions:expire-trials` — varre todas as assinaturas cross-tenant via `Subscription::withoutGlobalScope('organization')` e processa cada linha em uma transação por linha que combina `BillingProvider::setStatus(...)` (que já abre a sua própria transação), o reset das flags de cancelamento (`cancel_at_period_end = false`, `cancel_scheduled_at = null`) e a escrita do audit log com `action='subscription.cancellation_finalized'`.
+
+### Cadência e cron
+
+- **Cadência:** `dailyAt('03:05')` no timezone `America/Sao_Paulo` (03:05 BRT, todos os dias — 5 minutos após o `subscriptions:expire-trials` para evitar contenção, conforme PRD F4). Configurado com `->withoutOverlapping(3600)` (lock de 1h, process-level, no cache store padrão) e `->runInBackground()`.
+- **Cron do host:** a entrada cron de minuto em minuto que já roda `php artisan schedule:run` na produção (a mesma que cobre os outros três comandos) **dispensa nova linha de cron** — o novo comando entra no mesmo `schedule:run`:
+
+```cron
+* * * * * cd /home/rafael/Cactos/neezor && php artisan schedule:run >> /dev/null 2>&1
+```
+
+### Execução manual (escape hatch)
+
+Se o cron estiver pausado, falhando, ou se você quiser forçar a finalização sob demanda (ex.: catch-up após deploy ou incidente), dispare o comando direto:
+
+```bash
+php artisan subscriptions:finalize-cancellations
+```
+
+O comando é **idempotente**: na segunda chamada no mesmo dia, o filtro `where('cancel_at_period_end', true)` já não casa as linhas que foram finalizadas (a flag foi limpa na primeira run) e nenhum audit log novo é gerado. Exit code `0` em sucesso, `1` se alguma transação por linha falhou (ver `storage/logs/laravel.log` para `[subscriptions:finalize-cancellations] Failed`).
+
+### Verificação manual pós-deploy
+
+Após um deploy que toque este comando, confirme que o scheduler enxerga a nova entrada e que as flags críticas estão corretas:
+
+```bash
+php artisan schedule:list
+```
+
+A saída deve listar **quatro** entradas (não três):
+
+| Comando | Expressão | Descrição |
+|---------|-----------|-----------|
+| `app:send-appointment-reminders` | `0 8 * * *` | Comando existente (não alterado) |
+| `app:send-monthly-report` | `0 8 1 * *` | Comando existente (não alterado) |
+| `subscriptions:expire-trials` | `0 3 * * *` | Scheduler de expiração de trial (existente) |
+| `subscriptions:finalize-cancellations` | `0 3 5 * *` | Novo scheduler (verificar que aparece) |
+
+A coluna "Without Overlapping" deve mostrar `3600` (em segundos) para o novo comando. Para uma checagem mais profunda (incluindo `runInBackground` e o lock TTL), use `php artisan schedule:list --json` e valide que o JSON contém a chave `command = "subscriptions:finalize-cancellations"` e `timezone = "America/Sao_Paulo"`. Como o JSON exibe o cron no **timezone de display** (`config('app.timezone')` = UTC), a `expression` para o comando BRT-registrado aparece como a conversão UTC equivalente — o que é esperado.

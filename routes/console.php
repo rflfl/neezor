@@ -15,3 +15,9 @@ Schedule::command('subscriptions:expire-trials')
     ->timezone('America/Sao_Paulo')
     ->withoutOverlapping(3600)
     ->runInBackground();
+
+Schedule::command('subscriptions:finalize-cancellations')
+    ->dailyAt('03:05')
+    ->timezone('America/Sao_Paulo')
+    ->withoutOverlapping(3600)
+    ->runInBackground();
