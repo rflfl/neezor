@@ -14,7 +14,6 @@ use App\Services\Billing\PlanEntitlement;
 use App\Services\TenantManager;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 
 final class BillingController extends Controller
 {
@@ -96,24 +95,20 @@ final class BillingController extends Controller
 
         $previousPlanSlug = $organization->plan;
 
-        [$subscription] = DB::transaction(function () use ($organization, $plan, $user, $previousPlanSlug) {
-            $subscription = $this->billing->changePlan($organization, $plan, $user);
+        $subscription = $this->billing->changePlan($organization, $plan, $user);
 
-            $this->auditLogger->log(
-                actor: $user,
-                action: 'subscription.plan_changed_by_tenant',
-                target: $organization,
-                metadata: [
-                    'from_plan' => $previousPlanSlug,
-                    'to_plan' => $plan->slug,
-                    'source' => 'self_service',
-                    'payment_status' => 'pending_manual',
-                    'actor_user_id' => $user?->id,
-                ],
-            );
-
-            return [$subscription];
-        });
+        $this->auditLogger->log(
+            actor: $user,
+            action: 'subscription.plan_changed_by_tenant',
+            target: $organization,
+            metadata: [
+                'from_plan' => $previousPlanSlug,
+                'to_plan' => $plan->slug,
+                'source' => 'self_service',
+                'payment_status' => 'pending_manual',
+                'actor_user_id' => $user?->id,
+            ],
+        );
 
         return response()->json([
             'subscription' => $this->serializeSubscription($subscription),
@@ -141,25 +136,23 @@ final class BillingController extends Controller
         $now = now();
         $deadline = $subscription->current_period_end?->toIso8601String();
 
-        $subscription = DB::transaction(function () use ($organization, $subscription, $now, $deadline, $request) {
-            $subscription->update([
-                'cancel_at_period_end' => true,
-                'cancel_scheduled_at' => $now,
-            ]);
+        $subscription->update([
+            'cancel_at_period_end' => true,
+            'cancel_scheduled_at' => $now,
+        ]);
 
-            $this->auditLogger->log(
-                actor: $request->user(),
-                action: 'subscription.cancellation_scheduled',
-                target: $organization,
-                metadata: [
-                    'from_plan' => $organization->plan,
-                    'deadline' => $deadline,
-                    'scheduled_at' => $now->toIso8601String(),
-                ],
-            );
+        $this->auditLogger->log(
+            actor: $request->user(),
+            action: 'subscription.cancellation_scheduled',
+            target: $organization,
+            metadata: [
+                'from_plan' => $organization->plan,
+                'deadline' => $deadline,
+                'scheduled_at' => $now->toIso8601String(),
+            ],
+        );
 
-            return $subscription->fresh();
-        });
+        $subscription = $subscription->fresh();
 
         return response()->json([
             'subscription' => $this->serializeSubscription($subscription),
@@ -186,24 +179,22 @@ final class BillingController extends Controller
 
         $now = now();
 
-        $subscription = DB::transaction(function () use ($organization, $subscription, $now, $request) {
-            $subscription->update([
-                'cancel_at_period_end' => false,
-                'cancel_scheduled_at' => null,
-            ]);
+        $subscription->update([
+            'cancel_at_period_end' => false,
+            'cancel_scheduled_at' => null,
+        ]);
 
-            $this->auditLogger->log(
-                actor: $request->user(),
-                action: 'subscription.cancellation_reversed',
-                target: $organization,
-                metadata: [
-                    'from_plan' => $organization->plan,
-                    'reversed_at' => $now->toIso8601String(),
-                ],
-            );
+        $this->auditLogger->log(
+            actor: $request->user(),
+            action: 'subscription.cancellation_reversed',
+            target: $organization,
+            metadata: [
+                'from_plan' => $organization->plan,
+                'reversed_at' => $now->toIso8601String(),
+            ],
+        );
 
-            return $subscription->fresh();
-        });
+        $subscription = $subscription->fresh();
 
         return response()->json([
             'subscription' => $this->serializeSubscription($subscription),

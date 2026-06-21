@@ -82,19 +82,21 @@ class ManualBillingProvider implements BillingProvider
             throw new NoActiveSubscriptionException;
         }
 
-        $subscription->update([
-            'plan_id' => $plan->id,
-        ]);
+        return DB::transaction(function () use ($subscription, $plan, $actor, $organization) {
+            $subscription->update([
+                'plan_id' => $plan->id,
+            ]);
 
-        if ($actor !== null) {
-            $subscription->forceFill(['plan_changed_by_user_id' => $actor->id])->save();
-        }
+            if ($actor !== null) {
+                $subscription->forceFill(['plan_changed_by_user_id' => $actor->id])->save();
+            }
 
-        $organization->update([
-            'plan' => $plan->slug,
-        ]);
+            $organization->update([
+                'plan' => $plan->slug,
+            ]);
 
-        return $subscription->fresh();
+            return $subscription->fresh();
+        });
     }
 
     public function cancel(Organization $organization): Subscription

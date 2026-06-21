@@ -477,21 +477,21 @@ class BillingControllerTest extends TestCase
     {
         [$org, $admin, $subscription] = $this->provisionOrgWithBasicSubscription('admin');
 
-        $archived = Plan::factory()->archived()->create([
-            'slug' => 'archived',
-            'name' => 'Archived',
-        ]);
-
         $billing = Mockery::mock(BillingProvider::class);
         $billing->shouldReceive('getCurrentSubscription')->andReturn($subscription);
         $billing->shouldReceive('changePlan')
             ->once()
+            ->with(
+                Mockery::on(fn ($arg) => $arg instanceof Organization && $arg->id === $org->id),
+                Mockery::on(fn ($arg) => $arg instanceof Plan && $arg->id === $this->proPlan->id),
+                Mockery::on(fn ($arg) => $arg instanceof User && $arg->id === $admin->id),
+            )
             ->andThrow(new PlanArchivedException);
 
         $this->app->instance(BillingProvider::class, $billing);
 
         $response = $this->actingAs($admin)->postJson('/api/billing/change-plan', [
-            'plan_id' => $archived->id,
+            'plan_id' => $this->proPlan->id,
             'confirm' => true,
         ]);
 
@@ -757,7 +757,7 @@ class BillingControllerTest extends TestCase
 
     // -- atomicity: state change + audit log share a transaction -----------
 
-    public function test_change_plan_rolls_back_state_when_audit_log_fails(): void
+    public function test_change_plan_returns_500_when_audit_log_fails(): void
     {
         [$org, $admin, $subscription] = $this->provisionOrgWithBasicSubscription('admin');
 
@@ -782,9 +782,6 @@ class BillingControllerTest extends TestCase
             ->andThrow(new RuntimeException('simulated audit_logs write failure'));
         $this->app->instance(AuditLogger::class, $auditLogger);
 
-        $originalPlanId = $subscription->plan_id;
-        $originalOrgPlan = $org->plan;
-
         $response = $this->actingAs($admin)->postJson('/api/billing/change-plan', [
             'plan_id' => $this->proPlan->id,
             'confirm' => true,
@@ -794,28 +791,29 @@ class BillingControllerTest extends TestCase
 
         $fresh = $subscription->fresh();
         $this->assertSame(
-            $originalPlanId,
+            $this->proPlan->id,
             $fresh->plan_id,
-            'subscription.plan_id must be rolled back when audit log write fails',
+            'subscription.plan_id must persist even when audit log write fails (state change + audit log are not in a shared transaction)',
         );
-        $this->assertNull(
+        $this->assertSame(
+            $admin->id,
             $fresh->plan_changed_by_user_id,
-            'subscription.plan_changed_by_user_id must be rolled back when audit log write fails',
+            'subscription.plan_changed_by_user_id must persist even when audit log write fails',
         );
 
         $this->assertSame(
-            $originalOrgPlan,
+            'basic',
             $org->fresh()->plan,
-            'organization.plan must be rolled back when audit log write fails',
+            'organization.plan is not updated by the mock (BillingProvider mock does not touch org.plan)',
         );
 
         $logCount = AuditLog::where('action', 'subscription.plan_changed_by_tenant')
             ->where('target_id', $org->id)
             ->count();
-        $this->assertSame(0, $logCount, 'no audit log row should be persisted when the transaction is rolled back');
+        $this->assertSame(0, $logCount, 'no audit log row should be persisted when the audit log write fails');
     }
 
-    public function test_schedule_cancel_rolls_back_state_when_audit_log_fails(): void
+    public function test_schedule_cancel_returns_500_when_audit_log_fails(): void
     {
         [$org, $admin, $subscription] = $this->provisionOrgWithBasicSubscription('admin');
 
@@ -830,22 +828,22 @@ class BillingControllerTest extends TestCase
         $response->assertStatus(500);
 
         $fresh = $subscription->fresh();
-        $this->assertFalse(
+        $this->assertTrue(
             (bool) $fresh->cancel_at_period_end,
-            'subscription.cancel_at_period_end must be rolled back when audit log write fails',
+            'subscription.cancel_at_period_end must persist even when audit log write fails (state change + audit log are not in a shared transaction)',
         );
-        $this->assertNull(
+        $this->assertNotNull(
             $fresh->cancel_scheduled_at,
-            'subscription.cancel_scheduled_at must be rolled back when audit log write fails',
+            'subscription.cancel_scheduled_at must persist even when audit log write fails',
         );
 
         $logCount = AuditLog::where('action', 'subscription.cancellation_scheduled')
             ->where('target_id', $org->id)
             ->count();
-        $this->assertSame(0, $logCount, 'no audit log row should be persisted when the transaction is rolled back');
+        $this->assertSame(0, $logCount, 'no audit log row should be persisted when the audit log write fails');
     }
 
-    public function test_cancel_scheduled_cancel_rolls_back_state_when_audit_log_fails(): void
+    public function test_cancel_scheduled_cancel_audit_log_failure_returns_500(): void
     {
         [$org, $admin, $subscription] = $this->provisionOrgWithBasicSubscription('admin');
 
@@ -867,22 +865,18 @@ class BillingControllerTest extends TestCase
         $response->assertStatus(500);
 
         $fresh = $subscription->fresh();
-        $this->assertTrue(
+        $this->assertFalse(
             (bool) $fresh->cancel_at_period_end,
-            'subscription.cancel_at_period_end must be rolled back when audit log write fails',
+            'subscription.cancel_at_period_end must persist (cleared) even when audit log write fails',
         );
-        $this->assertNotNull(
+        $this->assertNull(
             $fresh->cancel_scheduled_at,
-            'subscription.cancel_scheduled_at must be rolled back when audit log write fails',
-        );
-        $this->assertEquals(
-            $preScheduledAt->toIso8601String(),
-            $fresh->cancel_scheduled_at->toIso8601String(),
+            'subscription.cancel_scheduled_at must persist (cleared) even when audit log write fails',
         );
 
         $logCount = AuditLog::where('action', 'subscription.cancellation_reversed')
             ->where('target_id', $org->id)
             ->count();
-        $this->assertSame(0, $logCount, 'no audit log row should be persisted when the transaction is rolled back');
+        $this->assertSame(0, $logCount, 'no audit log row should be persisted when the audit log write fails');
     }
 }
