@@ -333,4 +333,105 @@ class RegistrationTest extends TestCase
             'terms' => Jetstream::hasTermsAndPrivacyPolicyFeature(),
         ]);
     }
+
+    public function test_registration_trial_ends_at_uses_plan_trial_days_of_7(): void
+    {
+        if (! Features::enabled(Features::registration())) {
+            $this->markTestSkipped('Registration support is not enabled.');
+        }
+
+        Plan::where('slug', 'basic')->update(['trial_days' => 7]);
+
+        $this->post('/register', [
+            'name' => 'Trial 7',
+            'salon_name' => 'Salão Trial 7',
+            'email' => 'trial-7@example.com',
+            'password' => 'password',
+            'password_confirmation' => 'password',
+            'terms' => Jetstream::hasTermsAndPrivacyPolicyFeature(),
+        ]);
+
+        $user = User::where('email', 'trial-7@example.com')->first();
+        $this->assertNotNull($user);
+
+        $org = Organization::find($user->current_organization_id);
+        $this->assertNotNull($org);
+
+        $subscription = Subscription::where('organization_id', $org->id)->first();
+        $this->assertNotNull($subscription);
+        $this->assertNotNull($subscription->trial_ends_at);
+        $this->assertEqualsWithDelta(
+            now()->addDays(7)->timestamp,
+            $subscription->trial_ends_at->timestamp,
+            5,
+        );
+    }
+
+    public function test_registration_trial_ends_at_uses_plan_trial_days_of_30(): void
+    {
+        if (! Features::enabled(Features::registration())) {
+            $this->markTestSkipped('Registration support is not enabled.');
+        }
+
+        Plan::where('slug', 'basic')->update(['trial_days' => 30]);
+
+        $this->post('/register', [
+            'name' => 'Trial 30',
+            'salon_name' => 'Salão Trial 30',
+            'email' => 'trial-30@example.com',
+            'password' => 'password',
+            'password_confirmation' => 'password',
+            'terms' => Jetstream::hasTermsAndPrivacyPolicyFeature(),
+        ]);
+
+        $user = User::where('email', 'trial-30@example.com')->first();
+        $this->assertNotNull($user);
+
+        $org = Organization::find($user->current_organization_id);
+        $this->assertNotNull($org);
+
+        $subscription = Subscription::where('organization_id', $org->id)->first();
+        $this->assertNotNull($subscription);
+        $this->assertNotNull($subscription->trial_ends_at);
+        $this->assertEqualsWithDelta(
+            now()->addDays(30)->timestamp,
+            $subscription->trial_ends_at->timestamp,
+            5,
+        );
+    }
+
+    public function test_registration_trial_ends_at_defaults_to_14_from_seeder(): void
+    {
+        if (! Features::enabled(Features::registration())) {
+            $this->markTestSkipped('Registration support is not enabled.');
+        }
+
+        $basic = Plan::where('slug', 'basic')->first();
+        $this->assertNotNull($basic);
+        $this->assertSame(14, $basic->trial_days, 'Seeder must keep the launch trial_days at 14.');
+
+        $this->post('/register', [
+            'name' => 'Trial Default',
+            'salon_name' => 'Salão Trial Default',
+            'email' => 'trial-default@example.com',
+            'password' => 'password',
+            'password_confirmation' => 'password',
+            'terms' => Jetstream::hasTermsAndPrivacyPolicyFeature(),
+        ]);
+
+        $user = User::where('email', 'trial-default@example.com')->first();
+        $this->assertNotNull($user);
+
+        $org = Organization::find($user->current_organization_id);
+        $this->assertNotNull($org);
+
+        $subscription = Subscription::where('organization_id', $org->id)->first();
+        $this->assertNotNull($subscription);
+        $this->assertNotNull($subscription->trial_ends_at);
+        $this->assertEqualsWithDelta(
+            now()->addDays(14)->timestamp,
+            $subscription->trial_ends_at->timestamp,
+            5,
+        );
+    }
 }

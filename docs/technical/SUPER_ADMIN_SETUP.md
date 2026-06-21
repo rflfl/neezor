@@ -161,3 +161,66 @@ Decisões arquiteturais documentadas em `.compozy/tasks/super-admin-dashboard/ad
 - **ADR-004** — Billing pluggável: interface `BillingProvider` + `ManualBillingProvider` (MVP) + stubs Asaas/Stripe
 
 PRD, TechSpec e task files em `.compozy/tasks/super-admin-dashboard/`.
+
+---
+
+## 7. Scheduler de expiração de trial
+
+Trials com `trial_ends_at` no passado são transicionados de `trialing` para `suspended` pelo comando artisan **`subscriptions:expire-trials`** (implementado em `app/Console/Commands/ExpireTrialsCommand.php` e registrado em `routes/console.php:13-17`). O comando varre todas as assinaturas cross-tenant via `Subscription::withoutGlobalScope('organization')` — o mesmo padrão do `app:send-monthly-report` — e escreve a transição + audit log em transação por linha, usando a interface `BillingProvider`.
+
+### Cadência e cron
+
+- **Cadência:** `dailyAt('03:00')` no timezone `America/Sao_Paulo` (03:00 BRT, todos os dias). Configurado com `->withoutOverlapping(3600)` (lock de 1h, process-level, no cache store padrão) e `->runInBackground()`.
+- **Cron do host:** a entrada cron de minuto em minuto que já roda `php artisan schedule:run` na produção (a mesma que serve os outros dois comandos do projeto, `app:send-appointment-reminders` e `app:send-monthly-report`) **dispensa nova linha de cron** — o novo comando entra no mesmo `schedule:run`:
+
+```cron
+* * * * * cd /home/rafael/Cactos/neezor && php artisan schedule:run >> /dev/null 2>&1
+```
+
+Se o host ainda não tem essa entrada no `crontab -e`, adicione-a uma única vez. O Laravel decide se a tick atual é "03:00 São Paulo" antes de disparar o comando.
+
+### Execução manual (escape hatch)
+
+Se o cron estiver pausado, falhando, ou se você quiser rodar a expiração sob demanda (ex.: catch-up após deploy ou incidente), dispare o comando direto:
+
+```bash
+php artisan subscriptions:expire-trials
+```
+
+O comando é **idempotente**: linhas já `suspended` não são selecionadas (o filtro é `where('status', 'trialing')`). Rodar duas vezes no mesmo dia é no-op na segunda chamada. Exit code `0` em sucesso, `1` se alguma transação por linha falhou (ver `storage/logs/laravel.log` para `subscription.trial_expired.failed`).
+
+### Lock travado (`withoutOverlapping`)
+
+O `withoutOverlapping(3600)` cria um cache lock enquanto o processo roda. Em falha normal (crash do PHP, timeout), o lock é liberado imediatamente — o lock só persiste se o processo morrer sem soltar o handle. Se um operador ver que o comando está "preso" há horas (logs não avançam, próxima run do scheduler é bloqueada), o lock pode ser removido manualmente:
+
+```bash
+ls -la storage/framework/cache/data/ | grep '^l.*schedule-'
+# Identifica o arquivo do lock (formato: laravel_cache_<hash>)
+rm -f storage/framework/cache/data/laravel_cache_<hash>
+```
+
+> Atenção: só remova o lock se tiver certeza de que **nenhum** processo `php artisan subscriptions:expire-trials` está rodando naquele momento (cheque com `ps aux | grep expire-trials`). Remover o lock com um processo vivo pode levar a duas execuções concorrentes e entradas duplicadas no audit log.
+
+### Verificação manual pós-deploy
+
+Após um deploy, confirme que o scheduler enxerga o novo comando e que as flags críticas estão corretas:
+
+```bash
+php artisan schedule:list
+```
+
+A saída deve listar **três** entradas (não duas):
+
+| Comando | Expressão | Descrição |
+|---------|-----------|-----------|
+| `app:send-appointment-reminders` | `0 8 * * *` | Comando existente (não alterado) |
+| `app:send-monthly-report` | `0 8 1 * *` | Comando existente (não alterado) |
+| `subscriptions:expire-trials` | `0 3 * * *` | Novo comando (verificar que aparece) |
+
+A coluna "Without Overlapping" deve mostrar `3600` (em segundos) para o novo comando. **Os dois comandos existentes devem aparecer byte-idênticos** — `routes/console.php:11-12` não foi tocado por esta task.
+
+Para uma checagem mais profunda (incluindo a flag `runInBackground` e o lock TTL), use `php artisan schedule:list --json` e valide que o JSON contém a chave `command = "subscriptions:expire-trials"` e `timezone = "America/Sao_Paulo"`. Lembre-se: o JSON exibe o cron no **timezone de display** (`config('app.timezone')` = UTC), então a `expression` para o comando BRT-registrado aparece como a conversão UTC equivalente — o que é esperado.
+
+### Referência arquitetural
+
+Esta seção é a metade operator-facing do [**ADR-003: Trial-Expiration Scheduler**](../../.compozy/tasks/billing-foundation/adrs/adr-003.md). Para o rationale completo das escolhas (timezone helper, `withoutOverlapping`, cross-tenant via `withoutGlobalScope`, alternativas rejeitadas), consulte o ADR.

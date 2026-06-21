@@ -62,7 +62,7 @@ class CreateNewUser implements CreatesNewUsers
             ]);
 
             $plan = Plan::where('slug', 'basic')->firstOrFail();
-            $trialEndsAt = now()->addDays(14);
+            $trialEndsAt = now()->addDays($plan->trial_days);
             $this->billing->startTrial($organization, $plan, $trialEndsAt);
 
             $user->organizations()->attach($organization, ['role' => 'admin']);

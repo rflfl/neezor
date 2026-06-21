@@ -10,3 +10,8 @@ Artisan::command('inspire', function () {
 
 Schedule::command('app:send-appointment-reminders')->dailyAt('08:00');
 Schedule::command('app:send-monthly-report')->monthlyOn(1, '08:00');
+Schedule::command('subscriptions:expire-trials')
+    ->dailyAt('03:00')
+    ->timezone('America/Sao_Paulo')
+    ->withoutOverlapping(3600)
+    ->runInBackground();
