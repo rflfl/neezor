@@ -4,8 +4,6 @@ namespace Tests\Feature\Api;
 
 use App\Exceptions\Billing\OrganizationSuspendedException;
 use App\Exceptions\Billing\PlanArchivedException;
-use App\Http\Controllers\Api\BillingController;
-use App\Http\Middleware\TenantMiddleware;
 use App\Models\AuditLog;
 use App\Models\Customer;
 use App\Models\Organization;
@@ -19,7 +17,6 @@ use App\Services\Billing\BillingProvider;
 use App\Services\TenantManager;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Route;
 use Mockery;
 use RuntimeException;
 use Tests\TestCase;
@@ -27,10 +24,9 @@ use Tests\TestCase;
 /**
  * Integration tests for `App\Http\Controllers\Api\BillingController` (4 endpoints).
  *
- * Routes are registered locally inside the test (mirroring `Task06SmokeTest`)
- * to keep these tests independent of `routes/api.php` ordering. The provider
- * is mocked via `Mockery::mock(BillingProvider::class)` per the TechSpec's
- * "Testing Approach" section.
+ * The provider is mocked via `Mockery::mock(BillingProvider::class)` per the
+ * TechSpec's "Testing Approach" section. Routes are registered globally in
+ * `routes/api.php`.
  */
 class BillingControllerTest extends TestCase
 {
@@ -84,15 +80,6 @@ class BillingControllerTest extends TestCase
                 'max_services' => 5000,
             ],
         ]);
-
-        Route::middleware(['auth', TenantMiddleware::class, 'throttle:120,1'])
-            ->prefix('api/billing')
-            ->group(function () {
-                Route::get('/snapshot', [BillingController::class, 'snapshot']);
-                Route::post('/change-plan', [BillingController::class, 'changePlan']);
-                Route::post('/schedule-cancel', [BillingController::class, 'scheduleCancel']);
-                Route::post('/cancel-scheduled-cancel', [BillingController::class, 'cancelScheduledCancel']);
-            });
     }
 
     protected function tearDown(): void
