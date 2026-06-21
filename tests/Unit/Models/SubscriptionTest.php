@@ -5,6 +5,7 @@ namespace Tests\Unit\Models;
 use App\Models\Organization;
 use App\Models\Plan;
 use App\Models\Subscription;
+use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -94,5 +95,79 @@ class SubscriptionTest extends TestCase
                 ->get()
                 ->isEmpty()
         );
+    }
+
+    public function test_cancellation_columns_are_mass_assignable_via_update()
+    {
+        $org = Organization::factory()->create();
+        $subscription = Subscription::factory()->create([
+            'organization_id' => $org->id,
+        ]);
+
+        $now = now();
+
+        $subscription->update([
+            'cancel_at_period_end' => true,
+            'cancel_scheduled_at' => $now,
+        ]);
+
+        $fresh = $subscription->fresh();
+
+        $this->assertTrue(
+            (bool) $fresh->cancel_at_period_end,
+            'cancel_at_period_end must round-trip as a real bool, not 0/1',
+        );
+        $this->assertNotNull(
+            $fresh->cancel_scheduled_at,
+            'cancel_scheduled_at must round-trip as a Carbon instance',
+        );
+        $this->assertTrue(
+            $fresh->cancel_scheduled_at->equalTo($now->copy()->startOfSecond()),
+            'cancel_scheduled_at must round-trip the same timestamp (Carbon equality)',
+        );
+    }
+
+    public function test_cancellation_columns_can_be_cleared_via_update()
+    {
+        $org = Organization::factory()->create();
+        $subscription = Subscription::factory()->create([
+            'organization_id' => $org->id,
+            'cancel_at_period_end' => true,
+            'cancel_scheduled_at' => now(),
+        ]);
+
+        $subscription->update([
+            'cancel_at_period_end' => false,
+            'cancel_scheduled_at' => null,
+        ]);
+
+        $fresh = $subscription->fresh();
+
+        $this->assertFalse((bool) $fresh->cancel_at_period_end);
+        $this->assertNull($fresh->cancel_scheduled_at);
+    }
+
+    public function test_plan_changed_by_user_belongs_to_relation_returns_user()
+    {
+        $org = Organization::factory()->create();
+        $actor = User::factory()->create();
+        $subscription = Subscription::factory()->create([
+            'organization_id' => $org->id,
+            'plan_changed_by_user_id' => $actor->id,
+        ]);
+
+        $this->assertInstanceOf(User::class, $subscription->planChangedByUser);
+        $this->assertTrue($subscription->planChangedByUser->is($actor));
+    }
+
+    public function test_plan_changed_by_user_belongs_to_relation_returns_null_when_unset()
+    {
+        $org = Organization::factory()->create();
+        $subscription = Subscription::factory()->create([
+            'organization_id' => $org->id,
+            'plan_changed_by_user_id' => null,
+        ]);
+
+        $this->assertNull($subscription->planChangedByUser);
     }
 }
