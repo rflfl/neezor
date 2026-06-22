@@ -229,4 +229,116 @@ class AsaasBillingProviderSubscribeTest extends TestCase
 
         $this->assertSame('cus_persisted', $org->fresh()->provider_customer_id);
     }
+
+    public function test_get_authorization_status_returns_none_when_subscription_missing(): void
+    {
+        $org = Organization::factory()->create(['plan' => 'basic', 'status' => 'trialing']);
+
+        $asaasClient = Mockery::mock(AsaasClient::class);
+        $provider = $this->newProvider($asaasClient);
+
+        $this->assertSame('none', $provider->getAuthorizationStatus($org));
+    }
+
+    public function test_get_authorization_status_returns_awaiting_when_trialing_without_authorization(): void
+    {
+        $org = Organization::factory()->create(['plan' => 'basic', 'status' => 'trialing']);
+
+        Subscription::factory()->create([
+            'organization_id' => $org->id,
+            'plan_id' => $this->plan->id,
+            'status' => 'trialing',
+            'asaas_pix_authorization_id' => null,
+        ]);
+
+        $asaasClient = Mockery::mock(AsaasClient::class);
+        $provider = $this->newProvider($asaasClient);
+
+        $this->assertSame('awaiting_authorization', $provider->getAuthorizationStatus($org));
+    }
+
+    public function test_get_authorization_status_returns_authorized_when_active(): void
+    {
+        $org = Organization::factory()->create(['plan' => 'basic', 'status' => 'active']);
+
+        Subscription::factory()->create([
+            'organization_id' => $org->id,
+            'plan_id' => $this->plan->id,
+            'status' => 'active',
+            'asaas_pix_authorization_id' => 'pix_auto_set',
+        ]);
+
+        $asaasClient = Mockery::mock(AsaasClient::class);
+        $provider = $this->newProvider($asaasClient);
+
+        $this->assertSame('authorized', $provider->getAuthorizationStatus($org));
+    }
+
+    public function test_get_authorization_status_returns_authorized_when_trialing_with_authorization(): void
+    {
+        $org = Organization::factory()->create(['plan' => 'basic', 'status' => 'trialing']);
+
+        Subscription::factory()->create([
+            'organization_id' => $org->id,
+            'plan_id' => $this->plan->id,
+            'status' => 'trialing',
+            'asaas_pix_authorization_id' => 'pix_auto_pending',
+        ]);
+
+        $asaasClient = Mockery::mock(AsaasClient::class);
+        $provider = $this->newProvider($asaasClient);
+
+        $this->assertSame('authorized', $provider->getAuthorizationStatus($org));
+    }
+
+    public function test_get_authorization_status_returns_failed_when_past_due_even_with_authorization(): void
+    {
+        $org = Organization::factory()->create(['plan' => 'basic', 'status' => 'suspended']);
+
+        Subscription::factory()->create([
+            'organization_id' => $org->id,
+            'plan_id' => $this->plan->id,
+            'status' => 'past_due',
+            'asaas_pix_authorization_id' => 'pix_auto_old',
+        ]);
+
+        $asaasClient = Mockery::mock(AsaasClient::class);
+        $provider = $this->newProvider($asaasClient);
+
+        $this->assertSame('failed', $provider->getAuthorizationStatus($org));
+    }
+
+    public function test_get_authorization_status_returns_suspended_when_status_suspended(): void
+    {
+        $org = Organization::factory()->create(['plan' => 'basic', 'status' => 'suspended']);
+
+        Subscription::factory()->create([
+            'organization_id' => $org->id,
+            'plan_id' => $this->plan->id,
+            'status' => 'suspended',
+            'asaas_pix_authorization_id' => 'pix_auto_old',
+        ]);
+
+        $asaasClient = Mockery::mock(AsaasClient::class);
+        $provider = $this->newProvider($asaasClient);
+
+        $this->assertSame('suspended', $provider->getAuthorizationStatus($org));
+    }
+
+    public function test_get_authorization_status_returns_suspended_when_status_canceled(): void
+    {
+        $org = Organization::factory()->create(['plan' => 'basic', 'status' => 'suspended']);
+
+        Subscription::factory()->create([
+            'organization_id' => $org->id,
+            'plan_id' => $this->plan->id,
+            'status' => 'canceled',
+            'asaas_pix_authorization_id' => 'pix_auto_old',
+        ]);
+
+        $asaasClient = Mockery::mock(AsaasClient::class);
+        $provider = $this->newProvider($asaasClient);
+
+        $this->assertSame('suspended', $provider->getAuthorizationStatus($org));
+    }
 }

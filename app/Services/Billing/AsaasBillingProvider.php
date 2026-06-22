@@ -138,8 +138,15 @@ class AsaasBillingProvider implements BillingProvider
     /**
      * Resolve the current Pix Automático authorization status for the modal
      * spinner. Returns one of `awaiting_authorization`, `authorized`,
-     * `expired`, or `failed`. For orgs that have not started the subscribe
+     * `suspended`, or `failed`. For orgs that have not started the subscribe
      * flow, returns `none`.
+     *
+     * The status is derived from {@see SubscriptionStatus} (not from the
+     * presence of `asaas_pix_authorization_id`) so that a subscription that
+     * has been authorized but later transitioned to a non-active state
+     * (e.g. `past_due` after a `PAYMENT_OVERDUE` webhook, or `suspended`/
+     * `canceled` after a `pix/automatic/authorization/revoked` event) still
+     * reports the correct state to the polling front-end.
      */
     public function getAuthorizationStatus(Organization $organization): string
     {
@@ -149,15 +156,19 @@ class AsaasBillingProvider implements BillingProvider
             return 'none';
         }
 
-        if ($subscription->asaas_pix_authorization_id !== null) {
-            return 'authorized';
-        }
+        $status = $subscription->status instanceof SubscriptionStatus
+            ? $subscription->status
+            : SubscriptionStatus::tryFrom((string) $subscription->status);
 
-        if ($subscription->status === 'past_due') {
-            return 'failed';
-        }
-
-        return 'awaiting_authorization';
+        return match ($status) {
+            SubscriptionStatus::PastDue => 'failed',
+            SubscriptionStatus::Suspended, SubscriptionStatus::Canceled => 'suspended',
+            SubscriptionStatus::Active => 'authorized',
+            SubscriptionStatus::Trialing => $subscription->asaas_pix_authorization_id !== null
+                ? 'authorized'
+                : 'awaiting_authorization',
+            default => 'none',
+        };
     }
 
     /**
