@@ -610,6 +610,52 @@ class AsaasWebhookControllerTest extends TestCase
         $this->assertNotNull($row->processed_at);
     }
 
+    public function test_pix_authorization_active_with_event_id_but_no_authorization_id_records_processing_error(): void
+    {
+        [$org, $subscription] = $this->provisionAsaasSubscription('trialing');
+
+        $eventId = 'evt_'.Str::random(16);
+        $row = AsaasWebhookEvent::create([
+            'asaas_event_id' => $eventId,
+            'event_type' => 'pix/automatic/authorization/active',
+            'payload' => [
+                'event' => 'pix/automatic/authorization/active',
+                'id' => $eventId,
+            ],
+        ]);
+
+        $controller = app(AsaasWebhookController::class);
+        $method = new ReflectionMethod($controller, 'handlePixAuthorizationActive');
+        $method->setAccessible(true);
+
+        $payload = [
+            'event' => 'pix/automatic/authorization/active',
+            'id' => $eventId,
+        ];
+        $method->invoke($controller, $row, $subscription, $payload);
+
+        $subscription->refresh();
+        $this->assertNull(
+            $subscription->asaas_pix_authorization_id,
+            'must not store the webhook event ID as the authorization ID when authorization is missing',
+        );
+        $this->assertSame(
+            'trialing',
+            $subscription->status,
+            'missing authorization must not auto-promote trialing to active',
+        );
+
+        $row->refresh();
+        $this->assertSame('missing_authorization_id', $row->processing_error);
+        $this->assertNotNull($row->processed_at);
+
+        $this->assertSame(
+            0,
+            AuditLog::query()->where('action', 'subscription.pix_authorization_active')->count(),
+            'no audit row should be written when the authorization ID cannot be resolved',
+        );
+    }
+
     public function test_pix_authorization_active_supports_flat_authorization_id_fallback(): void
     {
         [$org, $subscription] = $this->provisionAsaasSubscription('trialing');

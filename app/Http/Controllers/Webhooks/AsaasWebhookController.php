@@ -391,7 +391,6 @@ final class AsaasWebhookController extends Controller
         $authId = (string) (
             $payload['authorization']['id']
             ?? $payload['authorizationId']
-            ?? $payload['id']
             ?? ''
         );
 
