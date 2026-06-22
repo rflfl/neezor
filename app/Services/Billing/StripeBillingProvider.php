@@ -22,52 +22,52 @@ class StripeBillingProvider implements BillingProvider
 
     public function listPlans(): array
     {
-        throw new BadMethodCallException('Stripe integration is planned for Phase 2.');
+        throw new BadMethodCallException('Stripe integration is not implemented. Planned for Phase 4+ (see ADR-003).');
     }
 
     public function getCurrentSubscription(Organization $organization): ?Subscription
     {
-        throw new BadMethodCallException('Stripe integration is planned for Phase 2.');
+        throw new BadMethodCallException('Stripe integration is not implemented. Planned for Phase 4+ (see ADR-003).');
     }
 
     public function startTrial(Organization $organization, Plan $plan, Carbon $trialEndsAt, ?User $actor = null): Subscription
     {
-        throw new BadMethodCallException('Stripe integration is planned for Phase 2.');
+        throw new BadMethodCallException('Stripe integration is not implemented. Planned for Phase 4+ (see ADR-003).');
     }
 
     public function changePlan(Organization $organization, Plan $plan, ?User $actor = null): Subscription
     {
-        throw new BadMethodCallException('Stripe integration is planned for Phase 2.');
+        throw new BadMethodCallException('Stripe integration is not implemented. Planned for Phase 4+ (see ADR-003).');
     }
 
     public function cancel(Organization $organization): Subscription
     {
-        throw new BadMethodCallException('Stripe integration is planned for Phase 2.');
+        throw new BadMethodCallException('Stripe integration is not implemented. Planned for Phase 4+ (see ADR-003).');
     }
 
     public function resume(Organization $organization): Subscription
     {
-        throw new BadMethodCallException('Stripe integration is planned for Phase 2.');
+        throw new BadMethodCallException('Stripe integration is not implemented. Planned for Phase 4+ (see ADR-003).');
     }
 
     public function extendTrial(Organization $organization, Carbon $newTrialEnd): Subscription
     {
-        throw new BadMethodCallException('Stripe integration is planned for Phase 2.');
+        throw new BadMethodCallException('Stripe integration is not implemented. Planned for Phase 4+ (see ADR-003).');
     }
 
     public function setStatus(Organization $organization, SubscriptionStatus $status): Subscription
     {
-        throw new BadMethodCallException('Stripe integration is planned for Phase 2.');
+        throw new BadMethodCallException('Stripe integration is not implemented. Planned for Phase 4+ (see ADR-003).');
     }
 
     public function recordManualEvent(Organization $organization, array $payload): void
     {
-        throw new BadMethodCallException('Stripe integration is planned for Phase 2.');
+        throw new BadMethodCallException('Stripe integration is not implemented. Planned for Phase 4+ (see ADR-003).');
     }
 
     public function subscribe(Organization $organization, string $document, string $email, ?User $actor = null): array
     {
-        throw new BadMethodCallException('Stripe integration is planned for Phase 2.');
+        throw new BadMethodCallException('Stripe integration is not implemented. Planned for Phase 4+ (see ADR-003).');
     }
 
     public function getAuthorizationStatus(Organization $organization): string
