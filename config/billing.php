@@ -7,6 +7,8 @@ use App\Services\Billing\StripeBillingProvider;
 return [
     'default' => env('BILLING_DRIVER', 'manual'),
 
+    'default_signup_provider' => env('BILLING_DEFAULT_SIGNUP_PROVIDER', 'asaas'),
+
     'drivers' => [
         'manual' => ManualBillingProvider::class,
         'asaas' => AsaasBillingProvider::class,

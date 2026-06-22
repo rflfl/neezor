@@ -14,6 +14,20 @@ interface BillingProvider
 {
     public function __construct(AuditLogger $auditLogger);
 
+    /**
+     * Resolve the BillingProvider that serves the given organization.
+     *
+     * The lookup is cached per organization for
+     * {@see BillingProviderResolver::CACHE_TTL_SECONDS} seconds; cache must be
+     * invalidated via {@see BillingProviderResolver::forget()} when a code path
+     * changes the subscription's `provider` column.
+     *
+     * Implementations delegate to {@see BillingProviderResolver::for()} so the
+     * resolution lives in exactly one place. ADR-005; see
+     * `.compozy/tasks/subscription-flow-phase-3-asaas/adrs/adr-005.md`.
+     */
+    public static function for(Organization $organization): self;
+
     /** @return Plan[] */
     public function listPlans(): array;
 

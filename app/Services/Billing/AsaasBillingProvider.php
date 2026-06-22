@@ -14,6 +14,11 @@ use LogicException;
 
 class AsaasBillingProvider implements BillingProvider
 {
+    public static function for(Organization $organization): BillingProvider
+    {
+        return BillingProviderResolver::for($organization);
+    }
+
     public function __construct(protected AuditLogger $auditLogger) {}
 
     public function listPlans(): array
