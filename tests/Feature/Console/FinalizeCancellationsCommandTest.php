@@ -6,6 +6,7 @@ use App\Models\AuditLog;
 use App\Models\Organization;
 use App\Models\Subscription;
 use App\Services\Admin\AuditLogger;
+use App\Services\Asaas\AsaasClient;
 use App\Services\Billing\BillingProvider;
 use App\Services\Billing\ManualBillingProvider;
 use App\Services\TenantManager;
@@ -25,6 +26,14 @@ class FinalizeCancellationsCommandTest extends TestCase
         parent::setUp();
 
         TenantManager::clearCurrentTenant();
+    }
+
+    protected function tearDown(): void
+    {
+        TenantManager::clearCurrentTenant();
+
+        Mockery::close();
+        parent::tearDown();
     }
 
     public function test_selects_only_scheduled_cancellations_past_period_end(): void
@@ -134,6 +143,7 @@ class FinalizeCancellationsCommandTest extends TestCase
         $this->assertSame('scheduler', $log->metadata['source']);
         $this->assertSame('active', $log->metadata['previous_status']);
         $this->assertSame('canceled', $log->metadata['new_status']);
+        $this->assertSame('manual', $log->metadata['provider']);
         $this->assertSame(
             $scheduledAt->copy()->toIso8601String(),
             $log->metadata['scheduled_at'],
@@ -279,5 +289,132 @@ class FinalizeCancellationsCommandTest extends TestCase
                 'setStatus was called while a nested transaction was active (level>1). The command must not wrap rows in an outer DB::transaction because setStatus already opens its own.',
             );
         }
+    }
+
+    public function test_asaas_tenant_cancels_asaas_subscription(): void
+    {
+        Log::spy();
+
+        $org = Organization::factory()->create();
+        $subscription = Subscription::factory()->withScheduledCancellation()->create([
+            'organization_id' => $org->id,
+            'current_period_end' => now()->subDay(),
+            'provider' => 'asaas',
+            'provider_subscription_id' => 'sub_remote_1',
+            'asaas_pix_authorization_id' => 'auth_remote_1',
+        ]);
+
+        $asaas = Mockery::mock(AsaasClient::class);
+        $asaas->shouldReceive('cancelPixAutomaticAuthorization')
+            ->once()
+            ->with('auth_remote_1');
+        $asaas->shouldReceive('cancelSubscription')
+            ->once()
+            ->with('sub_remote_1');
+        $this->app->instance(AsaasClient::class, $asaas);
+
+        $this->artisan('subscriptions:finalize-cancellations')->assertSuccessful();
+
+        $this->assertSame('canceled', $subscription->fresh()->status);
+        $this->assertSame('suspended', $org->fresh()->status);
+        $this->assertFalse($subscription->fresh()->cancel_at_period_end);
+
+        Log::shouldHaveReceived('info')
+            ->withArgs(function (string $message, array $context) use ($subscription) {
+                return $message === '[subscriptions:finalize-cancellations] Asaas cancelled'
+                    && $context['subscription_id'] === $subscription->id
+                    && $context['asaas_subscription_id'] === 'sub_remote_1';
+            })
+            ->once();
+    }
+
+    public function test_manual_tenant_does_not_call_asaas(): void
+    {
+        Log::spy();
+
+        $org = Organization::factory()->create();
+        $subscription = Subscription::factory()->withScheduledCancellation()->create([
+            'organization_id' => $org->id,
+            'current_period_end' => now()->subDay(),
+            'provider' => 'manual',
+        ]);
+
+        $asaas = Mockery::mock(AsaasClient::class);
+        $asaas->shouldNotReceive('cancelPixAutomaticAuthorization');
+        $asaas->shouldNotReceive('cancelSubscription');
+        $this->app->instance(AsaasClient::class, $asaas);
+
+        $this->artisan('subscriptions:finalize-cancellations')->assertSuccessful();
+
+        $this->assertSame('canceled', $subscription->fresh()->status);
+
+        Log::shouldNotHaveReceived('info', [
+            '[subscriptions:finalize-cancellations] Asaas cancelled',
+        ]);
+    }
+
+    public function test_asaas_api_failure_does_not_fail_command(): void
+    {
+        Log::spy();
+
+        $org = Organization::factory()->create();
+        $subscription = Subscription::factory()->withScheduledCancellation()->create([
+            'organization_id' => $org->id,
+            'current_period_end' => now()->subDay(),
+            'provider' => 'asaas',
+            'provider_subscription_id' => 'sub_remote_1',
+            'asaas_pix_authorization_id' => 'auth_remote_1',
+        ]);
+
+        $asaas = Mockery::mock(AsaasClient::class);
+        $asaas->shouldReceive('cancelPixAutomaticAuthorization')
+            ->once()
+            ->with('auth_remote_1');
+        $asaas->shouldReceive('cancelSubscription')
+            ->once()
+            ->with('sub_remote_1')
+            ->andThrow(new RuntimeException('Asaas 503 Service Unavailable'));
+        $this->app->instance(AsaasClient::class, $asaas);
+
+        $exitCode = $this->artisan('subscriptions:finalize-cancellations')->run();
+
+        $this->assertSame(0, $exitCode);
+        $this->assertSame('canceled', $subscription->fresh()->status);
+        $this->assertSame('suspended', $org->fresh()->status);
+
+        Log::shouldHaveReceived('error')
+            ->withArgs(function (string $message, array $context) use ($subscription, $org) {
+                return $message === '[subscriptions:finalize-cancellations] Asaas cancel failed'
+                    && $context['subscription_id'] === $subscription->id
+                    && $context['organization_id'] === $org->id
+                    && str_contains($context['exception'], 'Asaas 503 Service Unavailable');
+            })
+            ->once();
+    }
+
+    public function test_audit_log_includes_provider(): void
+    {
+        $org = Organization::factory()->create();
+        Subscription::factory()->withScheduledCancellation()->create([
+            'organization_id' => $org->id,
+            'current_period_end' => now()->subDay(),
+            'provider' => 'asaas',
+            'provider_subscription_id' => 'sub_remote_1',
+            'asaas_pix_authorization_id' => 'auth_remote_1',
+        ]);
+
+        $asaas = Mockery::mock(AsaasClient::class);
+        $asaas->shouldReceive('cancelPixAutomaticAuthorization')->once();
+        $asaas->shouldReceive('cancelSubscription')->once();
+        $this->app->instance(AsaasClient::class, $asaas);
+
+        $this->artisan('subscriptions:finalize-cancellations')->assertSuccessful();
+
+        $log = AuditLog::where('action', 'subscription.cancellation_finalized')
+            ->where('target_id', $org->id)
+            ->first();
+
+        $this->assertNotNull($log);
+        $this->assertSame('asaas', $log->metadata['provider']);
     }
 }
