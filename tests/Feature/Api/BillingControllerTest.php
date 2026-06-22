@@ -1066,7 +1066,7 @@ class BillingControllerTest extends TestCase
         $this->assertSame('pending_manual', $log->metadata['payment_status']);
     }
 
-    public function test_change_plan_audit_uses_asaas_past_due_for_aspaas_tenant_in_retry(): void
+    public function test_change_plan_audit_uses_asaas_past_due_for_asaas_tenant_in_retry(): void
     {
         [$org, $admin, $subscription] = $this->provisionOrgWithBasicSubscription('admin');
 
@@ -1102,7 +1102,7 @@ class BillingControllerTest extends TestCase
         $this->assertSame('asaas_past_due', $log->metadata['payment_status']);
     }
 
-    public function test_change_plan_audit_uses_asaas_suspended_for_suspended_aspaas_tenant(): void
+    public function test_change_plan_audit_uses_asaas_suspended_for_suspended_asaas_tenant(): void
     {
         [$org, $admin, $subscription] = $this->provisionOrgWithBasicSubscription('admin');
 
@@ -1138,7 +1138,7 @@ class BillingControllerTest extends TestCase
         $this->assertSame('asaas_suspended', $log->metadata['payment_status']);
     }
 
-    public function test_change_plan_audit_uses_asaas_suspended_for_canceled_aspaas_tenant(): void
+    public function test_change_plan_audit_uses_asaas_suspended_for_canceled_asaas_tenant(): void
     {
         [$org, $admin, $subscription] = $this->provisionOrgWithBasicSubscription('admin');
 
