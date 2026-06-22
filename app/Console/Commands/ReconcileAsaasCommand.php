@@ -1,0 +1,224 @@
+<?php
+
+namespace App\Console\Commands;
+
+use App\Enums\Billing\SubscriptionStatus;
+use App\Models\Organization;
+use App\Models\Subscription;
+use App\Services\Admin\AuditLogger;
+use App\Services\Asaas\AsaasClient;
+use App\Services\Asaas\Dto\AsaasSubscription;
+use Carbon\Carbon;
+use Illuminate\Console\Command;
+use Illuminate\Support\Facades\Log;
+use Throwable;
+
+final class ReconcileAsaasCommand extends Command
+{
+    protected $signature = 'subscriptions:reconcile-asaas';
+
+    protected $description = 'Reconcile local subscription state against Asaas (status, next charge, last charge).';
+
+    private const RECONCILIABLE_STATUSES = ['active', 'past_due', 'trialing'];
+
+    private const PAST_DUE_GRACE_DAYS = 7;
+
+    public function __construct(
+        private readonly AsaasClient $asaasClient,
+        private readonly AuditLogger $auditLogger,
+    ) {
+        parent::__construct();
+    }
+
+    public function handle(): int
+    {
+        $subscriptions = Subscription::withoutGlobalScope('organization')
+            ->where('provider', 'asaas')
+            ->whereIn('status', self::RECONCILIABLE_STATUSES)
+            ->get();
+
+        $failed = 0;
+        $processed = 0;
+
+        foreach ($subscriptions as $subscription) {
+            try {
+                if (! $subscription->provider_subscription_id) {
+                    Log::warning('[subscriptions:reconcile-asaas] Skipped (no provider_subscription_id)', [
+                        'subscription_id' => $subscription->id,
+                        'organization_id' => $subscription->organization_id,
+                    ]);
+
+                    continue;
+                }
+
+                $remote = $this->asaasClient->getSubscription($subscription->provider_subscription_id);
+
+                $this->applyCosmeticDrift($subscription, $remote);
+
+                $organization = $subscription->organization;
+                if ($organization) {
+                    $this->applyStatusDrift($subscription, $remote, $organization);
+                }
+
+                $processed++;
+
+                Log::info('[subscriptions:reconcile-asaas] Reconciled', [
+                    'subscription_id' => $subscription->id,
+                    'organization_id' => $subscription->organization_id,
+                    'asaas_status' => $remote->status,
+                    'local_status' => $subscription->fresh()->status,
+                ]);
+            } catch (Throwable $e) {
+                $failed++;
+
+                Log::error('[subscriptions:reconcile-asaas] Failed', [
+                    'subscription_id' => $subscription->id,
+                    'organization_id' => $subscription->organization_id,
+                    'exception' => $e->getMessage(),
+                ]);
+
+                continue;
+            }
+        }
+
+        Log::info('[subscriptions:reconcile-asaas] Finalized', [
+            'processed' => $processed,
+            'failed' => $failed,
+        ]);
+
+        return $failed > 0 ? self::FAILURE : self::SUCCESS;
+    }
+
+    /**
+     * Cosmetic drift = changes that do NOT change business state (status,
+     * payment failure) and therefore do not write an audit row. The
+     * `AsaasSubscription` DTO currently exposes `nextDueDate`; the local
+     * `subscriptions.current_period_end` already mirrors that field on
+     * webhook delivery, so we only log a debug-level marker if they diverge.
+     * Once the `subscriptions.next_charge_at` column is added (a future
+     * migration in task_01 follow-up work), this method can be expanded to
+     * actually persist the drift.
+     */
+    private function applyCosmeticDrift(Subscription $local, AsaasSubscription $remote): void
+    {
+        if ($remote->nextDueDate === null) {
+            return;
+        }
+
+        try {
+            $remoteNext = Carbon::parse($remote->nextDueDate);
+        } catch (Throwable) {
+            return;
+        }
+
+        $localNext = $local->current_period_end;
+
+        $drift = $localNext === null
+            || ! $localNext->equalTo($remoteNext);
+
+        if (! $drift) {
+            return;
+        }
+
+        Log::debug('[subscriptions:reconcile-asaas] Cosmetic drift observed (not persisted)', [
+            'subscription_id' => $local->id,
+            'local_next' => $localNext?->toIso8601String(),
+            'remote_next' => $remoteNext->toIso8601String(),
+        ]);
+    }
+
+    private function applyStatusDrift(Subscription $local, AsaasSubscription $remote, Organization $org): void
+    {
+        $previousStatus = $local->status;
+
+        if ($remote->isOverdue() && $local->status === SubscriptionStatus::PastDue->value) {
+            $lastFailure = $local->last_payment_failure_at;
+
+            $beyondGrace = $lastFailure !== null
+                && $lastFailure->lt(now()->subDays(self::PAST_DUE_GRACE_DAYS));
+
+            if ($beyondGrace) {
+                $local->update(['status' => SubscriptionStatus::Suspended->value]);
+                $org->update(['status' => 'suspended']);
+
+                $this->auditLogger->log(
+                    actor: null,
+                    action: 'subscription.suspended_for_nonpayment',
+                    target: $local,
+                    metadata: [
+                        'system' => true,
+                        'source' => 'reconcile_asaas',
+                        'previous_status' => $previousStatus,
+                        'new_status' => SubscriptionStatus::Suspended->value,
+                        'grace_days' => self::PAST_DUE_GRACE_DAYS,
+                        'asaas_status' => $remote->status,
+                    ],
+                );
+
+                Log::info('[subscriptions:reconcile-asaas] Drift detected', [
+                    'subscription_id' => $local->id,
+                    'organization_id' => $local->organization_id,
+                    'previous_status' => $previousStatus,
+                    'new_status' => SubscriptionStatus::Suspended->value,
+                    'reason' => 'overdue_beyond_grace',
+                ]);
+            }
+
+            return;
+        }
+
+        if ($remote->isActive() && $local->status === SubscriptionStatus::PastDue->value) {
+            $local->update(['status' => SubscriptionStatus::Active->value]);
+            $org->update(['status' => 'active']);
+
+            $this->auditLogger->log(
+                actor: null,
+                action: 'subscription.payment_recovered',
+                target: $local,
+                metadata: [
+                    'system' => true,
+                    'source' => 'reconcile_asaas',
+                    'previous_status' => $previousStatus,
+                    'new_status' => SubscriptionStatus::Active->value,
+                    'asaas_status' => $remote->status,
+                ],
+            );
+
+            Log::info('[subscriptions:reconcile-asaas] Drift detected', [
+                'subscription_id' => $local->id,
+                'organization_id' => $local->organization_id,
+                'previous_status' => $previousStatus,
+                'new_status' => SubscriptionStatus::Active->value,
+                'reason' => 'recovered_from_past_due',
+            ]);
+
+            return;
+        }
+
+        if ($remote->isInactive() && $local->status === SubscriptionStatus::Active->value) {
+            $local->update(['status' => SubscriptionStatus::Suspended->value]);
+            $org->update(['status' => 'suspended']);
+
+            $this->auditLogger->log(
+                actor: null,
+                action: 'subscription.asaas_state_drift',
+                target: $local,
+                metadata: [
+                    'system' => true,
+                    'source' => 'reconcile_asaas',
+                    'previous_status' => $previousStatus,
+                    'new_status' => SubscriptionStatus::Suspended->value,
+                    'asaas_status' => $remote->status,
+                ],
+            );
+
+            Log::info('[subscriptions:reconcile-asaas] Drift detected', [
+                'subscription_id' => $local->id,
+                'organization_id' => $local->organization_id,
+                'previous_status' => $previousStatus,
+                'new_status' => SubscriptionStatus::Suspended->value,
+                'reason' => 'inactive_asaas_state',
+            ]);
+        }
+    }
+}

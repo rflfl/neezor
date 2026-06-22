@@ -21,3 +21,9 @@ Schedule::command('subscriptions:finalize-cancellations')
     ->timezone('America/Sao_Paulo')
     ->withoutOverlapping(3600)
     ->runInBackground();
+
+Schedule::command('subscriptions:reconcile-asaas')
+    ->dailyAt('04:00')
+    ->timezone('America/Sao_Paulo')
+    ->withoutOverlapping(3600)
+    ->runInBackground();
