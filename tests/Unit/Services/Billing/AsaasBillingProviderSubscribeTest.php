@@ -358,4 +358,58 @@ class AsaasBillingProviderSubscribeTest extends TestCase
 
         $this->assertSame('none', $provider->getAuthorizationStatus($org));
     }
+
+    public function test_subscribe_reuses_existing_asaas_customer_on_subsequent_calls(): void
+    {
+        $org = Organization::factory()->create([
+            'plan' => 'basic',
+            'status' => 'trialing',
+            'provider_customer_id' => 'cus_existing',
+        ]);
+        User::factory()->create();
+
+        Subscription::factory()->create([
+            'organization_id' => $org->id,
+            'plan_id' => $this->plan->id,
+            'status' => 'trialing',
+            'provider' => 'manual',
+        ]);
+
+        $asaasClient = Mockery::mock(AsaasClient::class);
+        $asaasClient->shouldNotReceive('createCustomer');
+        $asaasClient->shouldReceive('createPixAutomaticAuthorization')
+            ->twice()
+            ->with('cus_existing', 'basic', 7900)
+            ->andReturn(
+                $this->authorizationDto('pix_auto_first'),
+                $this->authorizationDto('pix_auto_second'),
+            );
+
+        $provider = $this->newProvider($asaasClient);
+
+        $first = $provider->subscribe($org, '12345678909', 'owner@salon.test');
+        $second = $provider->subscribe($org, '12345678909', 'owner@salon.test');
+
+        $this->assertSame('pix_auto_first', $first['id']);
+        $this->assertSame('pix_auto_second', $second['id']);
+
+        $this->assertSame(
+            'cus_existing',
+            $org->fresh()->provider_customer_id,
+            'subsequent subscribe() calls must reuse the existing Asaas customer, '
+            .'not re-create or overwrite it (single-customer-per-org invariant)',
+        );
+
+        $auditLogs = AuditLog::where('action', 'subscription.pix_authorization_requested')
+            ->where('target_type', Organization::class)
+            ->where('target_id', $org->id)
+            ->orderBy('id')
+            ->get();
+
+        $this->assertCount(2, $auditLogs, 'one audit log row per subscribe() call');
+        $this->assertSame('cus_existing', $auditLogs[0]->metadata['customer_id']);
+        $this->assertSame('cus_existing', $auditLogs[1]->metadata['customer_id']);
+        $this->assertSame('pix_auto_first', $auditLogs[0]->metadata['authorization_id']);
+        $this->assertSame('pix_auto_second', $auditLogs[1]->metadata['authorization_id']);
+    }
 }

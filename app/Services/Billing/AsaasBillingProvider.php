@@ -112,7 +112,7 @@ class AsaasBillingProvider implements BillingProvider
 
         $authorization = $this->requestPixAuthorization($customerId, $plan, $client);
 
-        $this->persistAuthorizationOnSubscription($organization, $customerId, $authorization);
+        $this->persistAuthorizationOnSubscription($organization, $authorization);
 
         $this->auditLogger->log(
             actor: $actor ?? auth()->user(),
@@ -285,10 +285,16 @@ class AsaasBillingProvider implements BillingProvider
     }
 
     /**
-     * Persist the Asaas identifiers on the local subscription so the polling
-     * endpoint and the webhook handler can correlate events. A no-op when
-     * the org has no subscription (the request reaches `subscribe` from a
-     * trialing/suspended org that has the subscription row already).
+     * Persist the Asaas authorization identifier on the local subscription so
+     * the polling endpoint and the webhook handler can correlate events. A
+     * no-op when the org has no subscription (the request reaches `subscribe`
+     * from a trialing/suspended org that has the subscription row already).
+     *
+     * The customer identifier is not persisted here — it is already stored
+     * on the `Organization::provider_customer_id` column by
+     * {@see ensureAsaasCustomer} and recorded in the audit log written by
+     * `subscribe()`, so duplicating it on the subscription row would be
+     * redundant.
      *
      * Also sets `provider = 'asaas'` on the subscription row so subsequent
      * `BillingProviderResolver::resolveFresh` calls map the org to the
@@ -297,7 +303,7 @@ class AsaasBillingProvider implements BillingProvider
      * `for()` call rebuilds the resolution with the new provider value
      * instead of returning the stale `manual` provider for up to 60s.
      */
-    private function persistAuthorizationOnSubscription(Organization $organization, string $customerId, AsaasPixAuthorization $authorization): void
+    private function persistAuthorizationOnSubscription(Organization $organization, AsaasPixAuthorization $authorization): void
     {
         $subscription = $this->findSubscription($organization);
 
