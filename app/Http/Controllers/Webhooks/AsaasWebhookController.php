@@ -239,8 +239,6 @@ final class AsaasWebhookController extends Controller
                 'status' => SubscriptionStatus::PastDue->value,
             ]);
 
-            $subscription->organization?->update(['status' => 'suspended']);
-
             app(AuditLogger::class)->log(
                 actor: null,
                 action: 'subscription.payment_failed',

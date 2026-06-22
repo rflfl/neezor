@@ -9,6 +9,8 @@ use App\Models\Plan;
 use App\Models\Subscription;
 use App\Models\User;
 use App\Services\Admin\AuditLogger;
+use App\Services\Asaas\AsaasClient;
+use App\Services\Asaas\Dto\AsaasSubscription;
 use App\Services\Billing\BillingProvider;
 use App\Services\TenantManager;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -296,7 +298,7 @@ class AsaasWebhookControllerTest extends TestCase
         $this->assertSame('past_due', $subscription->status);
         $this->assertSame('overdue', $subscription->last_payment_status);
         $this->assertNotNull($subscription->last_payment_failure_at);
-        $this->assertSame('suspended', $org->status);
+        $this->assertSame('active', $org->status);
 
         $this->assertDatabaseHas('audit_logs', [
             'action' => 'subscription.payment_failed',
@@ -699,8 +701,7 @@ class AsaasWebhookControllerTest extends TestCase
         $payload = $this->buildPayload('PAYMENT_OVERDUE');
         $this->postJson('/api/webhooks/asaas', $payload, $this->validAuthHeaders())->assertOk();
 
-        $org->refresh();
-        $org->update(['status' => 'active']);
+        $subscription->refresh();
 
         $response = $this->actingAs($user)->getJson('/api/billing/snapshot');
         $response->assertOk();
@@ -712,6 +713,10 @@ class AsaasWebhookControllerTest extends TestCase
             'PAYMENT_OVERDUE must surface in /billing history under subscription.payment_failed',
         );
         $this->assertSame('asaas_webhook', $row['source']);
+
+        $paymentMethod = $response->json('payment_method');
+        $this->assertSame('failed', $paymentMethod['status']);
+        $this->assertTrue($paymentMethod['show_banner']);
 
         $auditRow = AuditLog::where('action', 'subscription.payment_failed')
             ->where('target_type', Organization::class)
@@ -795,5 +800,98 @@ class AsaasWebhookControllerTest extends TestCase
             ->first();
         $this->assertNotNull($auditRow);
         $this->assertSame($subscription->id, $auditRow->metadata['subscription_id']);
+    }
+
+    // -- 7-day grace window: PAYMENT_OVERDUE -> reconcile-asaas ---------------
+    //
+    // The PRD F3 mandates a 7-day grace window: a single failed charge must
+    // NOT suspend the organization. The org status must remain `active`, the
+    // failed-payment banner must be shown via the snapshot, and only the
+    // reconcile-asaas command (or Asaas's INACTIVE event) can flip the org
+    // to `suspended` once the 7-day window has elapsed.
+
+    public function test_payment_overdue_keeps_org_active_within_grace_window(): void
+    {
+        [$org, $subscription] = $this->provisionAsaasSubscription('active');
+
+        $orgId = $org->id;
+        $user = User::factory()->create();
+        $user->organizations()->attach($org, ['role' => 'admin']);
+        $user->update(['current_organization_id' => $org->id]);
+        TenantManager::setCurrentTenant($org);
+
+        $billing = Mockery::mock(BillingProvider::class);
+        $billing->shouldReceive('getCurrentSubscription')
+            ->with(Mockery::on(fn ($arg) => $arg instanceof Organization && $arg->id === $orgId))
+            ->andReturn($subscription);
+        $this->app->instance(BillingProvider::class, $billing);
+
+        $payload = $this->buildPayload('PAYMENT_OVERDUE');
+        $this->postJson('/api/webhooks/asaas', $payload, $this->validAuthHeaders())->assertOk();
+
+        $subscription->refresh();
+        $org->refresh();
+        $this->assertSame('past_due', $subscription->status);
+        $this->assertSame('overdue', $subscription->last_payment_status);
+        $this->assertSame('active', $org->status);
+
+        $response = $this->actingAs($user)->getJson('/api/billing/snapshot');
+        $response->assertOk();
+
+        $paymentMethod = $response->json('payment_method');
+        $this->assertSame('asaas', $paymentMethod['provider']);
+        $this->assertSame('failed', $paymentMethod['status']);
+        $this->assertTrue($paymentMethod['show_banner']);
+    }
+
+    public function test_payment_overdue_does_not_suspend_org_even_when_failure_is_six_days_old(): void
+    {
+        [$org, $subscription] = $this->provisionAsaasSubscription('past_due');
+        $subscription->update(['last_payment_failure_at' => now()->subDays(6)]);
+
+        $payload = $this->buildPayload('PAYMENT_OVERDUE');
+        $this->postJson('/api/webhooks/asaas', $payload, $this->validAuthHeaders())->assertOk();
+
+        $org->refresh();
+        $this->assertSame('active', $org->status);
+        $this->assertSame('past_due', $subscription->fresh()->status);
+    }
+
+    public function test_reconcile_asaas_suspends_org_after_grace_window_expires(): void
+    {
+        Log::spy();
+
+        $asaasClient = Mockery::mock(AsaasClient::class);
+        $remote = new AsaasSubscription(
+            id: 'sub_remote_1',
+            customer: 'cus_remote_1',
+            status: 'OVERDUE',
+            value: 7900,
+            cycle: 'MONTHLY',
+            nextDueDate: null,
+            externalReference: null,
+        );
+        $asaasClient->shouldReceive('getSubscription')->with('sub_remote_1')->andReturn($remote);
+        $this->app->instance(AsaasClient::class, $asaasClient);
+
+        $org = Organization::factory()->create(['status' => 'active']);
+        $subscription = Subscription::factory()->create([
+            'organization_id' => $org->id,
+            'provider' => 'asaas',
+            'provider_subscription_id' => 'sub_remote_1',
+            'status' => 'past_due',
+            'last_payment_failure_at' => now()->subDays(8),
+        ]);
+
+        $this->artisan('subscriptions:reconcile-asaas')->assertSuccessful();
+
+        $this->assertSame('suspended', $subscription->fresh()->status);
+        $this->assertSame('suspended', $org->fresh()->status);
+
+        $this->assertDatabaseHas('audit_logs', [
+            'action' => 'subscription.suspended_for_nonpayment',
+            'target_type' => Organization::class,
+            'target_id' => $org->id,
+        ]);
     }
 }
