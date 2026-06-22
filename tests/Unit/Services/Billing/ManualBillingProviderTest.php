@@ -22,6 +22,7 @@ use BadMethodCallException;
 use Carbon\Carbon;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Config;
+use LogicException;
 use Tests\TestCase;
 
 class ManualBillingProviderTest extends TestCase
@@ -566,6 +567,8 @@ class ManualBillingProviderTest extends TestCase
     public function test_asaas_provider_list_plans_throws()
     {
         $this->expectException(BadMethodCallException::class);
+        $this->expectExceptionMessageMatches('/AsaasBillingProvider::listPl/');
+        $this->expectExceptionMessageMatches('/Phase 3/');
 
         (new AsaasBillingProvider($this->auditLogger))->listPlans();
     }
@@ -573,6 +576,8 @@ class ManualBillingProviderTest extends TestCase
     public function test_asaas_provider_get_current_subscription_throws()
     {
         $this->expectException(BadMethodCallException::class);
+        $this->expectExceptionMessageMatches('/AsaasBillingProvider::getCurrentSubscription/');
+        $this->expectExceptionMessageMatches('/Phase 3/');
 
         (new AsaasBillingProvider($this->auditLogger))->getCurrentSubscription($this->organization);
     }
@@ -580,6 +585,8 @@ class ManualBillingProviderTest extends TestCase
     public function test_asaas_provider_start_trial_throws()
     {
         $this->expectException(BadMethodCallException::class);
+        $this->expectExceptionMessageMatches('/AsaasBillingProvider::startTrial/');
+        $this->expectExceptionMessageMatches('/Phase 3/');
 
         (new AsaasBillingProvider($this->auditLogger))->startTrial($this->organization, $this->plan, Carbon::now());
     }
@@ -587,6 +594,8 @@ class ManualBillingProviderTest extends TestCase
     public function test_asaas_provider_change_plan_throws()
     {
         $this->expectException(BadMethodCallException::class);
+        $this->expectExceptionMessageMatches('/AsaasBillingProvider::changePlan/');
+        $this->expectExceptionMessageMatches('/Phase 3/');
 
         (new AsaasBillingProvider($this->auditLogger))->changePlan($this->organization, $this->plan);
     }
@@ -594,6 +603,8 @@ class ManualBillingProviderTest extends TestCase
     public function test_asaas_provider_cancel_throws()
     {
         $this->expectException(BadMethodCallException::class);
+        $this->expectExceptionMessageMatches('/AsaasBillingProvider::cancel/');
+        $this->expectExceptionMessageMatches('/Phase 3/');
 
         (new AsaasBillingProvider($this->auditLogger))->cancel($this->organization);
     }
@@ -601,6 +612,8 @@ class ManualBillingProviderTest extends TestCase
     public function test_asaas_provider_resume_throws()
     {
         $this->expectException(BadMethodCallException::class);
+        $this->expectExceptionMessageMatches('/AsaasBillingProvider::resume/');
+        $this->expectExceptionMessageMatches('/Phase 3/');
 
         (new AsaasBillingProvider($this->auditLogger))->resume($this->organization);
     }
@@ -608,6 +621,8 @@ class ManualBillingProviderTest extends TestCase
     public function test_asaas_provider_extend_trial_throws()
     {
         $this->expectException(BadMethodCallException::class);
+        $this->expectExceptionMessageMatches('/AsaasBillingProvider::extendTrial/');
+        $this->expectExceptionMessageMatches('/Phase 3/');
 
         (new AsaasBillingProvider($this->auditLogger))->extendTrial($this->organization, Carbon::now());
     }
@@ -615,8 +630,34 @@ class ManualBillingProviderTest extends TestCase
     public function test_asaas_provider_record_manual_event_throws()
     {
         $this->expectException(BadMethodCallException::class);
+        $this->expectExceptionMessageMatches('/AsaasBillingProvider::recordManualEvent/');
+        $this->expectExceptionMessageMatches('/Phase 3/');
 
         (new AsaasBillingProvider($this->auditLogger))->recordManualEvent($this->organization, []);
+    }
+
+    public function test_asaas_provider_throws_logic_exception_in_production()
+    {
+        Config::set('app.env', 'production');
+
+        try {
+            (new AsaasBillingProvider($this->auditLogger))->listPlans();
+            $this->fail('Expected LogicException in production environment.');
+        } catch (LogicException $e) {
+            $this->assertStringContainsString('AsaasBillingProvider::listPlans', $e->getMessage());
+            $this->assertStringContainsString('Phase 3', $e->getMessage());
+        } finally {
+            Config::set('app.env', 'testing');
+        }
+    }
+
+    public function test_asaas_provider_does_not_throw_logic_exception_outside_production()
+    {
+        Config::set('app.env', 'testing');
+
+        $this->expectException(BadMethodCallException::class);
+
+        (new AsaasBillingProvider($this->auditLogger))->listPlans();
     }
 
     public function test_stripe_provider_driver_returns_stripe()
