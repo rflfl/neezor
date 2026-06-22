@@ -156,9 +156,7 @@ class AsaasBillingProvider implements BillingProvider
             return 'none';
         }
 
-        $status = $subscription->status instanceof SubscriptionStatus
-            ? $subscription->status
-            : SubscriptionStatus::tryFrom((string) $subscription->status);
+        $status = SubscriptionStatus::tryFrom($subscription->status);
 
         return match ($status) {
             SubscriptionStatus::PastDue => 'failed',

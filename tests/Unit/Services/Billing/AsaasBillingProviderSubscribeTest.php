@@ -341,4 +341,21 @@ class AsaasBillingProviderSubscribeTest extends TestCase
 
         $this->assertSame('suspended', $provider->getAuthorizationStatus($org));
     }
+
+    public function test_get_authorization_status_returns_none_when_status_is_unknown_value(): void
+    {
+        $org = Organization::factory()->create(['plan' => 'basic', 'status' => 'active']);
+
+        Subscription::factory()->create([
+            'organization_id' => $org->id,
+            'plan_id' => $this->plan->id,
+            'status' => 'archived',
+            'asaas_pix_authorization_id' => 'pix_auto_stale',
+        ]);
+
+        $asaasClient = Mockery::mock(AsaasClient::class);
+        $provider = $this->newProvider($asaasClient);
+
+        $this->assertSame('none', $provider->getAuthorizationStatus($org));
+    }
 }
