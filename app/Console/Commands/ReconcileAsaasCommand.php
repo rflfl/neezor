@@ -131,6 +131,42 @@ final class ReconcileAsaasCommand extends Command
     {
         $previousStatus = $local->status;
 
+        if ($remote->isOverdue() && in_array($local->status, [
+            SubscriptionStatus::Active->value,
+            SubscriptionStatus::Trialing->value,
+        ], true)) {
+            $local->update([
+                'last_payment_status' => 'overdue',
+                'last_payment_failure_at' => now(),
+                'status' => SubscriptionStatus::PastDue->value,
+            ]);
+
+            $this->auditLogger->log(
+                actor: null,
+                action: 'subscription.payment_failed',
+                target: $org,
+                metadata: [
+                    'system' => true,
+                    'source' => 'reconcile_asaas',
+                    'previous_status' => $previousStatus,
+                    'new_status' => SubscriptionStatus::PastDue->value,
+                    'asaas_status' => $remote->status,
+                    'subscription_id' => $local->id,
+                    'note' => 'webhook_lost_detected_by_reconciliation',
+                ],
+            );
+
+            Log::info('[subscriptions:reconcile-asaas] Drift detected', [
+                'subscription_id' => $local->id,
+                'organization_id' => $local->organization_id,
+                'previous_status' => $previousStatus,
+                'new_status' => SubscriptionStatus::PastDue->value,
+                'reason' => 'overdue_drift_from_active_or_trialing',
+            ]);
+
+            return;
+        }
+
         if ($remote->isOverdue() && $local->status === SubscriptionStatus::PastDue->value) {
             $lastFailure = $local->last_payment_failure_at;
 
@@ -164,6 +200,36 @@ final class ReconcileAsaasCommand extends Command
                     'reason' => 'overdue_beyond_grace',
                 ]);
             }
+
+            return;
+        }
+
+        if ($remote->isActive() && $local->status === SubscriptionStatus::Trialing->value) {
+            $local->update(['status' => SubscriptionStatus::Active->value]);
+            $org->update(['status' => 'active']);
+
+            $this->auditLogger->log(
+                actor: null,
+                action: 'subscription.payment_recovered',
+                target: $org,
+                metadata: [
+                    'system' => true,
+                    'source' => 'reconcile_asaas',
+                    'previous_status' => $previousStatus,
+                    'new_status' => SubscriptionStatus::Active->value,
+                    'asaas_status' => $remote->status,
+                    'subscription_id' => $local->id,
+                    'note' => 'trial_conversion_detected_by_reconciliation',
+                ],
+            );
+
+            Log::info('[subscriptions:reconcile-asaas] Drift detected', [
+                'subscription_id' => $local->id,
+                'organization_id' => $local->organization_id,
+                'previous_status' => $previousStatus,
+                'new_status' => SubscriptionStatus::Active->value,
+                'reason' => 'recovered_from_trialing',
+            ]);
 
             return;
         }

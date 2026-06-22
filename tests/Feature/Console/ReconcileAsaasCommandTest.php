@@ -246,6 +246,149 @@ class ReconcileAsaasCommandTest extends TestCase
         $this->assertSame('INACTIVE', $log->metadata['asaas_status']);
     }
 
+    public function test_reconcile_detects_overdue_drift_from_active_local(): void
+    {
+        Log::spy();
+
+        $org = Organization::factory()->create(['status' => 'active']);
+        $subscription = Subscription::factory()->create([
+            'organization_id' => $org->id,
+            'provider' => 'asaas',
+            'provider_subscription_id' => 'sub_remote_1',
+            'status' => 'active',
+            'last_payment_status' => null,
+            'last_payment_failure_at' => null,
+        ]);
+
+        $this->bindAsaasClient([
+            'sub_remote_1' => $this->asaasSubscription('OVERDUE'),
+        ]);
+
+        $this->artisan('subscriptions:reconcile-asaas')->assertSuccessful();
+
+        $fresh = $subscription->fresh();
+        $this->assertSame('past_due', $fresh->status);
+        $this->assertSame('overdue', $fresh->last_payment_status);
+        $this->assertNotNull($fresh->last_payment_failure_at);
+
+        $log = AuditLog::where('action', 'subscription.payment_failed')
+            ->where('target_type', Organization::class)
+            ->where('target_id', $org->id)
+            ->first();
+
+        $this->assertNotNull($log);
+        $this->assertNull($log->actor_id);
+        $this->assertTrue($log->metadata['system']);
+        $this->assertSame('reconcile_asaas', $log->metadata['source']);
+        $this->assertSame('active', $log->metadata['previous_status']);
+        $this->assertSame('past_due', $log->metadata['new_status']);
+        $this->assertSame('OVERDUE', $log->metadata['asaas_status']);
+        $this->assertSame($subscription->id, $log->metadata['subscription_id']);
+        $this->assertSame('webhook_lost_detected_by_reconciliation', $log->metadata['note']);
+    }
+
+    public function test_reconcile_detects_overdue_drift_from_trialing_local(): void
+    {
+        Log::spy();
+
+        $org = Organization::factory()->create(['status' => 'trial']);
+        $subscription = Subscription::factory()->trialing()->create([
+            'organization_id' => $org->id,
+            'provider' => 'asaas',
+            'provider_subscription_id' => 'sub_remote_1',
+            'last_payment_status' => null,
+            'last_payment_failure_at' => null,
+        ]);
+
+        $this->bindAsaasClient([
+            'sub_remote_1' => $this->asaasSubscription('OVERDUE'),
+        ]);
+
+        $this->artisan('subscriptions:reconcile-asaas')->assertSuccessful();
+
+        $fresh = $subscription->fresh();
+        $this->assertSame('past_due', $fresh->status);
+        $this->assertSame('overdue', $fresh->last_payment_status);
+        $this->assertNotNull($fresh->last_payment_failure_at);
+
+        $log = AuditLog::where('action', 'subscription.payment_failed')
+            ->where('target_type', Organization::class)
+            ->where('target_id', $org->id)
+            ->first();
+
+        $this->assertNotNull($log);
+        $this->assertSame('trialing', $log->metadata['previous_status']);
+        $this->assertSame('past_due', $log->metadata['new_status']);
+        $this->assertSame('OVERDUE', $log->metadata['asaas_status']);
+        $this->assertSame('reconcile_asaas', $log->metadata['source']);
+    }
+
+    public function test_reconcile_detects_trial_conversion_drift_to_active(): void
+    {
+        Log::spy();
+
+        $org = Organization::factory()->create(['status' => 'trial']);
+        $subscription = Subscription::factory()->trialing()->create([
+            'organization_id' => $org->id,
+            'provider' => 'asaas',
+            'provider_subscription_id' => 'sub_remote_1',
+        ]);
+
+        $this->bindAsaasClient([
+            'sub_remote_1' => $this->asaasSubscription('ACTIVE'),
+        ]);
+
+        $this->artisan('subscriptions:reconcile-asaas')->assertSuccessful();
+
+        $this->assertSame('active', $subscription->fresh()->status);
+        $this->assertSame('active', $org->fresh()->status);
+
+        $log = AuditLog::where('action', 'subscription.payment_recovered')
+            ->where('target_type', Organization::class)
+            ->where('target_id', $org->id)
+            ->first();
+
+        $this->assertNotNull($log);
+        $this->assertSame('trialing', $log->metadata['previous_status']);
+        $this->assertSame('active', $log->metadata['new_status']);
+        $this->assertSame('ACTIVE', $log->metadata['asaas_status']);
+        $this->assertSame('reconcile_asaas', $log->metadata['source']);
+        $this->assertSame('trial_conversion_detected_by_reconciliation', $log->metadata['note']);
+    }
+
+    public function test_overdue_drift_is_idempotent_on_second_run(): void
+    {
+        Log::spy();
+
+        $org = Organization::factory()->create(['status' => 'active']);
+        $subscription = Subscription::factory()->create([
+            'organization_id' => $org->id,
+            'provider' => 'asaas',
+            'provider_subscription_id' => 'sub_remote_1',
+            'status' => 'active',
+            'last_payment_status' => null,
+            'last_payment_failure_at' => null,
+        ]);
+
+        $this->bindAsaasClient([
+            'sub_remote_1' => $this->asaasSubscription('OVERDUE'),
+        ]);
+
+        $this->artisan('subscriptions:reconcile-asaas')->assertSuccessful();
+        $firstFailure = $subscription->fresh()->last_payment_failure_at;
+
+        $this->artisan('subscriptions:reconcile-asaas')->assertSuccessful();
+
+        $this->assertSame('past_due', $subscription->fresh()->status);
+        $this->assertSame(1, AuditLog::where('action', 'subscription.payment_failed')
+            ->where('target_id', $org->id)
+            ->count());
+        $this->assertSame(
+            $firstFailure->toIso8601String(),
+            $subscription->fresh()->last_payment_failure_at->toIso8601String(),
+        );
+    }
+
     public function test_network_error_on_one_row_others_proceed_and_returns_failure(): void
     {
         Log::spy();
