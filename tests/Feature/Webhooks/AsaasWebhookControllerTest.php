@@ -261,6 +261,58 @@ class AsaasWebhookControllerTest extends TestCase
         ]);
     }
 
+    public function test_payment_received_recovers_suspended_subscription_to_active(): void
+    {
+        [$org, $subscription] = $this->provisionAsaasSubscription('suspended');
+        $org->update(['status' => 'suspended']);
+
+        $payload = $this->buildPayload('PAYMENT_RECEIVED');
+
+        $this->postJson('/api/webhooks/asaas', $payload, $this->validAuthHeaders())->assertOk();
+
+        $subscription->refresh();
+        $org->refresh();
+        $this->assertSame('active', $subscription->status);
+        $this->assertSame('active', $org->status);
+
+        $log = AuditLog::where('action', 'subscription.payment_recovered')
+            ->where('target_type', Organization::class)
+            ->where('target_id', $org->id)
+            ->first();
+
+        $this->assertNotNull($log);
+        $this->assertSame('suspended', $log->metadata['previous_status']);
+        $this->assertSame('post_grace', $log->metadata['recovery_window']);
+        $this->assertSame('asaas_webhook', $log->metadata['source']);
+        $this->assertSame($subscription->id, $log->metadata['subscription_id']);
+    }
+
+    public function test_payment_received_recovers_canceled_subscription_to_active(): void
+    {
+        [$org, $subscription] = $this->provisionAsaasSubscription('canceled');
+        $org->update(['status' => 'suspended']);
+
+        $payload = $this->buildPayload('PAYMENT_RECEIVED');
+
+        $this->postJson('/api/webhooks/asaas', $payload, $this->validAuthHeaders())->assertOk();
+
+        $subscription->refresh();
+        $org->refresh();
+        $this->assertSame('active', $subscription->status);
+        $this->assertSame('active', $org->status);
+
+        $log = AuditLog::where('action', 'subscription.payment_recovered')
+            ->where('target_type', Organization::class)
+            ->where('target_id', $org->id)
+            ->first();
+
+        $this->assertNotNull($log);
+        $this->assertSame('canceled', $log->metadata['previous_status']);
+        $this->assertSame('post_grace', $log->metadata['recovery_window']);
+        $this->assertSame('asaas_webhook', $log->metadata['source']);
+        $this->assertSame($subscription->id, $log->metadata['subscription_id']);
+    }
+
     public function test_payment_confirmed_is_handled_like_payment_received(): void
     {
         [$org, $subscription] = $this->provisionAsaasSubscription('active');

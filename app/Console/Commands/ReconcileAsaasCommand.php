@@ -20,7 +20,7 @@ final class ReconcileAsaasCommand extends Command
 
     protected $description = 'Reconcile local subscription state against Asaas (status, next charge, last charge).';
 
-    private const RECONCILIABLE_STATUSES = ['active', 'past_due', 'trialing'];
+    private const RECONCILIABLE_STATUSES = ['active', 'past_due', 'trialing', 'suspended', 'canceled'];
 
     private const PAST_DUE_GRACE_DAYS = 7;
 
@@ -298,6 +298,41 @@ final class ReconcileAsaasCommand extends Command
                 'previous_status' => $previousStatus,
                 'new_status' => SubscriptionStatus::Suspended->value,
                 'reason' => 'inactive_asaas_state',
+            ]);
+
+            return;
+        }
+
+        if ($remote->isActive() && in_array($local->status, [
+            SubscriptionStatus::Suspended->value,
+            SubscriptionStatus::Canceled->value,
+        ], true)) {
+            DB::transaction(function () use ($local, $org, $previousStatus, $remote) {
+                $local->update(['status' => SubscriptionStatus::Active->value]);
+                $org->update(['status' => 'active']);
+
+                $this->auditLogger->log(
+                    actor: null,
+                    action: 'subscription.payment_recovered',
+                    target: $org,
+                    metadata: [
+                        'system' => true,
+                        'source' => 'reconcile_asaas',
+                        'previous_status' => $previousStatus,
+                        'new_status' => SubscriptionStatus::Active->value,
+                        'recovery_window' => 'post_grace',
+                        'asaas_status' => $remote->status,
+                        'subscription_id' => $local->id,
+                    ],
+                );
+            });
+
+            Log::info('[subscriptions:reconcile-asaas] Drift detected', [
+                'subscription_id' => $local->id,
+                'organization_id' => $local->organization_id,
+                'previous_status' => $previousStatus,
+                'new_status' => SubscriptionStatus::Active->value,
+                'reason' => 'recovered_from_suspended_or_canceled',
             ]);
         }
     }

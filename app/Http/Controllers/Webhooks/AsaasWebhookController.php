@@ -202,6 +202,26 @@ final class AsaasWebhookController extends Controller
                     metadata: [
                         'asaas_event_id' => $payload['id'] ?? null,
                         'previous_status' => $previousStatus,
+                        'recovery_window' => 'within_grace',
+                        'source' => 'asaas_webhook',
+                        'subscription_id' => $subscription->id,
+                    ],
+                );
+            } elseif (in_array($previousStatus, [
+                SubscriptionStatus::Suspended->value,
+                SubscriptionStatus::Canceled->value,
+            ], true)) {
+                $subscription->update(['status' => SubscriptionStatus::Active->value]);
+                $subscription->organization?->update(['status' => 'active']);
+
+                app(AuditLogger::class)->log(
+                    actor: null,
+                    action: 'subscription.payment_recovered',
+                    target: $subscription->organization,
+                    metadata: [
+                        'asaas_event_id' => $payload['id'] ?? null,
+                        'previous_status' => $previousStatus,
+                        'recovery_window' => 'post_grace',
                         'source' => 'asaas_webhook',
                         'subscription_id' => $subscription->id,
                     ],
