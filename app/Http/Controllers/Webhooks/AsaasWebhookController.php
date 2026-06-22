@@ -146,6 +146,14 @@ final class AsaasWebhookController extends Controller
                     ->where('organization_id', $organization->id)
                     ->orderByDesc('id')
                     ->first();
+
+                if ($subscription && $subscriptionId && (string) $subscription->provider_subscription_id !== (string) $subscriptionId) {
+                    DB::transaction(function () use ($subscription, $subscriptionId) {
+                        $subscription->update([
+                            'provider_subscription_id' => (string) $subscriptionId,
+                        ]);
+                    });
+                }
             }
         }
 

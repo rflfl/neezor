@@ -677,6 +677,77 @@ class AsaasWebhookControllerTest extends TestCase
         $this->assertSame('unknown_subscription', $row->processing_error);
     }
 
+    public function test_customer_id_fallback_persists_provider_subscription_id(): void
+    {
+        $org = Organization::factory()->create([
+            'plan' => 'basic',
+            'status' => 'active',
+            'provider_customer_id' => 'cus_12345',
+        ]);
+
+        $subscription = Subscription::factory()->create([
+            'organization_id' => $org->id,
+            'plan_id' => $this->plan->id,
+            'status' => 'active',
+            'provider' => 'asaas',
+            'provider_subscription_id' => null,
+        ]);
+
+        $payload = $this->buildPayload('PAYMENT_RECEIVED', [
+            'subscription' => 'sub_99999',
+            'customer' => 'cus_12345',
+        ]);
+
+        $this->postJson('/api/webhooks/asaas', $payload, $this->validAuthHeaders())
+            ->assertOk()
+            ->assertJson(['ok' => true]);
+
+        $subscription->refresh();
+        $this->assertSame(
+            'sub_99999',
+            $subscription->provider_subscription_id,
+            'Customer-id fallback must persist the Asaas subscription ID back to the local Subscription row.',
+        );
+        $this->assertSame('paid', $subscription->last_payment_status);
+    }
+
+    public function test_customer_id_fallback_persist_is_idempotent(): void
+    {
+        $org = Organization::factory()->create([
+            'plan' => 'basic',
+            'status' => 'active',
+            'provider_customer_id' => 'cus_12345',
+        ]);
+
+        $subscription = Subscription::factory()->create([
+            'organization_id' => $org->id,
+            'plan_id' => $this->plan->id,
+            'status' => 'active',
+            'provider' => 'asaas',
+            'provider_subscription_id' => null,
+        ]);
+
+        $payload = $this->buildPayload('PAYMENT_RECEIVED', [
+            'subscription' => 'sub_99999',
+            'customer' => 'cus_12345',
+        ]);
+
+        $this->postJson('/api/webhooks/asaas', $payload, $this->validAuthHeaders())->assertOk();
+        $this->postJson(
+            '/api/webhooks/asaas',
+            array_merge($payload, ['id' => 'evt_'.Str::random(16)]),
+            $this->validAuthHeaders(),
+        )->assertOk();
+
+        $subscription->refresh();
+        $this->assertSame('sub_99999', $subscription->provider_subscription_id);
+
+        $this->assertSame(
+            2,
+            AuditLog::query()->where('action', 'subscription.payment_succeeded')->count(),
+        );
+    }
+
     public function test_malformed_json_returns_200_with_processing_error(): void
     {
         $response = $this->postJson(
