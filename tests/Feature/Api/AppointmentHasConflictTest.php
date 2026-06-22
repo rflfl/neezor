@@ -7,13 +7,12 @@ use App\Models\Customer;
 use App\Models\Organization;
 use App\Models\Professional;
 use App\Models\Service;
-use App\Models\ServicePackagePurchase;
-use App\Models\ServicePackageTemplate;
 use App\Models\User;
 use App\Services\TenantManager;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use PHPUnit\Framework\Attributes\Test;
 use Tests\TestCase;
 
@@ -39,16 +38,9 @@ class AppointmentHasConflictTest extends TestCase
         $this->service = Service::factory()->create();
     }
 
-    private function makePackage(int $sessionsTotal = 4): ServicePackagePurchase
+    private function makeSeries(?string $seriesId = null): string
     {
-        $template = ServicePackageTemplate::factory()->create();
-
-        return ServicePackagePurchase::factory()->create([
-            'customer_id' => $this->customer->id,
-            'package_template_id' => $template->id,
-            'sessions_total' => $sessionsTotal,
-            'sessions_remaining' => $sessionsTotal,
-        ]);
+        return $seriesId ?? (string) Str::orderedUuid();
     }
 
     private function makeAppointment(array $overrides = []): Appointment
@@ -61,9 +53,9 @@ class AppointmentHasConflictTest extends TestCase
     }
 
     #[Test]
-    public function test_has_conflict_is_false_for_non_package_appointment(): void
+    public function test_has_conflict_is_false_for_non_series_appointment(): void
     {
-        $appointment = $this->makeAppointment(['package_purchase_id' => null]);
+        $appointment = $this->makeAppointment();
 
         $this->assertFalse($appointment->has_conflict);
     }
@@ -71,9 +63,9 @@ class AppointmentHasConflictTest extends TestCase
     #[Test]
     public function test_has_conflict_is_false_when_no_other_appointment_shares_the_slot(): void
     {
-        $package = $this->makePackage();
+        $seriesId = $this->makeSeries();
         $appointment = $this->makeAppointment([
-            'package_purchase_id' => $package->id,
+            'series_id' => $seriesId,
             'appointment_date' => '2026-06-01',
             'starts_at' => '10:00',
         ]);
@@ -84,7 +76,7 @@ class AppointmentHasConflictTest extends TestCase
     #[Test]
     public function test_has_conflict_is_true_when_another_appointment_shares_professional_date_time(): void
     {
-        $package = $this->makePackage();
+        $seriesId = $this->makeSeries();
 
         $this->makeAppointment([
             'appointment_date' => '2026-06-08',
@@ -92,19 +84,19 @@ class AppointmentHasConflictTest extends TestCase
             'status' => 'scheduled',
         ]);
 
-        $packageAppointment = $this->makeAppointment([
-            'package_purchase_id' => $package->id,
+        $seriesAppointment = $this->makeAppointment([
+            'series_id' => $seriesId,
             'appointment_date' => '2026-06-08',
             'starts_at' => '10:00',
         ]);
 
-        $this->assertTrue($packageAppointment->has_conflict);
+        $this->assertTrue($seriesAppointment->has_conflict);
     }
 
     #[Test]
     public function test_has_conflict_is_false_for_different_professional(): void
     {
-        $package = $this->makePackage();
+        $seriesId = $this->makeSeries();
         $otherProfessional = Professional::factory()->create();
 
         $this->makeAppointment([
@@ -113,38 +105,38 @@ class AppointmentHasConflictTest extends TestCase
             'starts_at' => '10:00',
         ]);
 
-        $packageAppointment = $this->makeAppointment([
-            'package_purchase_id' => $package->id,
+        $seriesAppointment = $this->makeAppointment([
+            'series_id' => $seriesId,
             'appointment_date' => '2026-06-08',
             'starts_at' => '10:00',
         ]);
 
-        $this->assertFalse($packageAppointment->has_conflict);
+        $this->assertFalse($seriesAppointment->has_conflict);
     }
 
     #[Test]
     public function test_has_conflict_is_false_for_different_time(): void
     {
-        $package = $this->makePackage();
+        $seriesId = $this->makeSeries();
 
         $this->makeAppointment([
             'appointment_date' => '2026-06-08',
             'starts_at' => '11:00',
         ]);
 
-        $packageAppointment = $this->makeAppointment([
-            'package_purchase_id' => $package->id,
+        $seriesAppointment = $this->makeAppointment([
+            'series_id' => $seriesId,
             'appointment_date' => '2026-06-08',
             'starts_at' => '10:00',
         ]);
 
-        $this->assertFalse($packageAppointment->has_conflict);
+        $this->assertFalse($seriesAppointment->has_conflict);
     }
 
     #[Test]
     public function test_has_conflict_ignores_cancelled_and_no_show_status(): void
     {
-        $package = $this->makePackage();
+        $seriesId = $this->makeSeries();
 
         $this->makeAppointment([
             'appointment_date' => '2026-06-08',
@@ -157,19 +149,19 @@ class AppointmentHasConflictTest extends TestCase
             'status' => 'no_show',
         ]);
 
-        $packageAppointment = $this->makeAppointment([
-            'package_purchase_id' => $package->id,
+        $seriesAppointment = $this->makeAppointment([
+            'series_id' => $seriesId,
             'appointment_date' => '2026-06-08',
             'starts_at' => '10:00',
         ]);
 
-        $this->assertFalse($packageAppointment->has_conflict);
+        $this->assertFalse($seriesAppointment->has_conflict);
     }
 
     #[Test]
     public function test_compute_has_conflict_ignores_soft_deleted_appointments(): void
     {
-        $package = $this->makePackage();
+        $seriesId = $this->makeSeries();
 
         $softDeleted = $this->makeAppointment([
             'appointment_date' => '2026-06-08',
@@ -178,14 +170,14 @@ class AppointmentHasConflictTest extends TestCase
         ]);
         $softDeleted->delete();
 
-        $packageAppointment = $this->makeAppointment([
-            'package_purchase_id' => $package->id,
+        $seriesAppointment = $this->makeAppointment([
+            'series_id' => $seriesId,
             'appointment_date' => '2026-06-08',
             'starts_at' => '10:00',
         ]);
 
         $this->assertFalse(
-            $packageAppointment->computeHasConflict(),
+            $seriesAppointment->computeHasConflict(),
             'A soft-deleted appointment must not count as a conflict.',
         );
     }
@@ -193,7 +185,7 @@ class AppointmentHasConflictTest extends TestCase
     #[Test]
     public function test_to_array_includes_has_conflict_key(): void
     {
-        $appointment = $this->makeAppointment(['package_purchase_id' => null]);
+        $appointment = $this->makeAppointment();
         $array = $appointment->toArray();
 
         $this->assertArrayHasKey('has_conflict', $array);
@@ -201,9 +193,9 @@ class AppointmentHasConflictTest extends TestCase
     }
 
     #[Test]
-    public function test_to_array_includes_true_has_conflict_for_overlapping_package_appointment(): void
+    public function test_to_array_includes_true_has_conflict_for_overlapping_series_appointment(): void
     {
-        $package = $this->makePackage();
+        $seriesId = $this->makeSeries();
 
         $this->makeAppointment([
             'appointment_date' => '2026-06-15',
@@ -211,14 +203,14 @@ class AppointmentHasConflictTest extends TestCase
             'status' => 'scheduled',
         ]);
 
-        $packageAppointment = $this->makeAppointment([
-            'package_purchase_id' => $package->id,
+        $seriesAppointment = $this->makeAppointment([
+            'series_id' => $seriesId,
             'appointment_date' => '2026-06-15',
             'starts_at' => '10:00',
             'status' => 'scheduled',
         ]);
 
-        $array = $packageAppointment->toArray();
+        $array = $seriesAppointment->toArray();
 
         $this->assertTrue($array['has_conflict']);
     }
@@ -237,10 +229,10 @@ class AppointmentHasConflictTest extends TestCase
     }
 
     #[Test]
-    public function test_load_has_conflict_skips_non_package_appointments(): void
+    public function test_load_has_conflict_skips_non_series_appointments(): void
     {
-        $this->makeAppointment(['package_purchase_id' => null]);
-        $this->makeAppointment(['package_purchase_id' => null]);
+        $this->makeAppointment();
+        $this->makeAppointment();
 
         $result = Appointment::all();
         $result->loadHasConflict();
@@ -253,7 +245,7 @@ class AppointmentHasConflictTest extends TestCase
     #[Test]
     public function test_load_has_conflict_bulk_assigns_conflict_flags(): void
     {
-        $package = $this->makePackage(sessionsTotal: 3);
+        $seriesId = $this->makeSeries();
 
         $this->makeAppointment([
             'appointment_date' => '2026-06-15',
@@ -262,19 +254,19 @@ class AppointmentHasConflictTest extends TestCase
         ]);
 
         $a1 = $this->makeAppointment([
-            'package_purchase_id' => $package->id,
+            'series_id' => $seriesId,
             'appointment_date' => '2026-06-01',
             'starts_at' => '09:00',
             'status' => 'scheduled',
         ]);
         $a2 = $this->makeAppointment([
-            'package_purchase_id' => $package->id,
+            'series_id' => $seriesId,
             'appointment_date' => '2026-06-15',
             'starts_at' => '10:00',
             'status' => 'scheduled',
         ]);
         $a3 = $this->makeAppointment([
-            'package_purchase_id' => $package->id,
+            'series_id' => $seriesId,
             'appointment_date' => '2026-06-22',
             'starts_at' => '11:00',
             'status' => 'scheduled',
@@ -290,13 +282,13 @@ class AppointmentHasConflictTest extends TestCase
     }
 
     #[Test]
-    public function test_load_has_conflict_uses_no_more_than_one_query_for_package_appointments(): void
+    public function test_load_has_conflict_uses_no_more_than_one_query_for_series_appointments(): void
     {
-        $package = $this->makePackage(sessionsTotal: 5);
+        $seriesId = $this->makeSeries();
 
         for ($i = 1; $i <= 5; $i++) {
             $this->makeAppointment([
-                'package_purchase_id' => $package->id,
+                'series_id' => $seriesId,
                 'appointment_date' => sprintf('2026-07-%02d', $i),
                 'starts_at' => '10:00',
             ]);
@@ -317,10 +309,10 @@ class AppointmentHasConflictTest extends TestCase
     #[Test]
     public function test_load_has_conflict_does_not_leak_across_organizations(): void
     {
-        $package = $this->makePackage();
+        $seriesId = $this->makeSeries();
 
         $this->makeAppointment([
-            'package_purchase_id' => $package->id,
+            'series_id' => $seriesId,
             'appointment_date' => '2026-06-01',
             'starts_at' => '10:00',
         ]);
@@ -348,12 +340,12 @@ class AppointmentHasConflictTest extends TestCase
     }
 
     #[Test]
-    public function test_load_has_conflict_does_not_leak_across_organizations_for_package_appointment(): void
+    public function test_load_has_conflict_does_not_leak_across_organizations_for_series_appointment(): void
     {
-        $package = $this->makePackage();
+        $seriesId = $this->makeSeries();
 
-        $packageAppointment = $this->makeAppointment([
-            'package_purchase_id' => $package->id,
+        $seriesAppointment = $this->makeAppointment([
+            'series_id' => $seriesId,
             'appointment_date' => '2026-06-01',
             'starts_at' => '10:00',
             'status' => 'scheduled',
@@ -375,15 +367,15 @@ class AppointmentHasConflictTest extends TestCase
 
         $byId = $result->keyBy('id');
         $this->assertFalse(
-            $byId[$packageAppointment->id]->getAttributes()['has_conflict'],
-            'A package appointment must not be flagged as conflicting with another tenant\'s appointment.',
+            $byId[$seriesAppointment->id]->getAttributes()['has_conflict'],
+            'A series appointment must not be flagged as conflicting with another tenant\'s appointment.',
         );
     }
 
     #[Test]
     public function test_index_endpoint_includes_has_conflict_per_appointment(): void
     {
-        $package = $this->makePackage();
+        $seriesId = $this->makeSeries();
 
         $this->makeAppointment([
             'appointment_date' => '2026-06-15',
@@ -392,7 +384,7 @@ class AppointmentHasConflictTest extends TestCase
         ]);
 
         $this->makeAppointment([
-            'package_purchase_id' => $package->id,
+            'series_id' => $seriesId,
             'appointment_date' => '2026-06-15',
             'starts_at' => '10:00',
             'status' => 'scheduled',
@@ -414,7 +406,7 @@ class AppointmentHasConflictTest extends TestCase
     #[Test]
     public function test_show_endpoint_includes_has_conflict(): void
     {
-        $package = $this->makePackage();
+        $seriesId = $this->makeSeries();
 
         $this->makeAppointment([
             'appointment_date' => '2026-06-15',
@@ -422,15 +414,15 @@ class AppointmentHasConflictTest extends TestCase
             'status' => 'scheduled',
         ]);
 
-        $packageAppointment = $this->makeAppointment([
-            'package_purchase_id' => $package->id,
+        $seriesAppointment = $this->makeAppointment([
+            'series_id' => $seriesId,
             'appointment_date' => '2026-06-15',
             'starts_at' => '10:00',
             'status' => 'scheduled',
         ]);
 
         $response = $this->actingAs($this->user)
-            ->getJson("/api/appointments/{$packageAppointment->id}");
+            ->getJson("/api/appointments/{$seriesAppointment->id}");
 
         $response->assertOk();
         $this->assertTrue($response->json('has_conflict'));

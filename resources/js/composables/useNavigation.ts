@@ -6,7 +6,6 @@ import {
   PhUsers,
   PhUserCircle,
   PhScissors,
-  PhPackage,
   PhWallet,
   PhArrowUp,
   PhArrowDown,
@@ -62,7 +61,6 @@ export function useNavigation(): NavigationConfig {
         items: [
           { name: 'Profissionais', href: '/profissionais', icon: PhUserCircle },
           { name: 'Serviços', href: '/servicos', icon: PhScissors },
-          { name: 'Pacotes', href: '/pacotes', icon: PhPackage },
           { name: 'Categorias de Serviços', href: '/categorias-servicos', icon: PhTag },
           { name: 'Categorias de Despesas', href: '/categorias-despesas', icon: PhReceipt },
         ],
