@@ -287,7 +287,7 @@ class AsaasWebhookControllerTest extends TestCase
         $this->assertSame($subscription->id, $log->metadata['subscription_id']);
     }
 
-    public function test_payment_received_recovers_canceled_subscription_to_active(): void
+    public function test_payment_received_does_not_recover_canceled_subscription(): void
     {
         [$org, $subscription] = $this->provisionAsaasSubscription('canceled');
         $org->update(['status' => 'suspended']);
@@ -298,19 +298,31 @@ class AsaasWebhookControllerTest extends TestCase
 
         $subscription->refresh();
         $org->refresh();
-        $this->assertSame('active', $subscription->status);
-        $this->assertSame('active', $org->status);
+        $this->assertSame('canceled', $subscription->status);
+        $this->assertSame('suspended', $org->status);
 
-        $log = AuditLog::where('action', 'subscription.payment_recovered')
+        $recovered = AuditLog::where('action', 'subscription.payment_recovered')
             ->where('target_type', Organization::class)
             ->where('target_id', $org->id)
             ->first();
 
-        $this->assertNotNull($log);
-        $this->assertSame('canceled', $log->metadata['previous_status']);
-        $this->assertSame('post_grace', $log->metadata['recovery_window']);
-        $this->assertSame('asaas_webhook', $log->metadata['source']);
-        $this->assertSame($subscription->id, $log->metadata['subscription_id']);
+        $this->assertNull(
+            $recovered,
+            'A user-canceled subscription must not be resurrected by a late PAYMENT_RECEIVED webhook.',
+        );
+
+        $succeeded = AuditLog::where('action', 'subscription.payment_succeeded')
+            ->where('target_type', Organization::class)
+            ->where('target_id', $org->id)
+            ->first();
+
+        $this->assertNotNull(
+            $succeeded,
+            'Late PAYMENT_RECEIVED on a canceled subscription should still write a forensic payment_succeeded audit row.',
+        );
+        $this->assertSame('canceled', $succeeded->metadata['previous_status']);
+        $this->assertSame('asaas_webhook', $succeeded->metadata['source']);
+        $this->assertSame($subscription->id, $succeeded->metadata['subscription_id']);
     }
 
     public function test_payment_received_else_branch_metadata_includes_previous_status(): void

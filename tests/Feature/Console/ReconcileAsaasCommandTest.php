@@ -480,7 +480,7 @@ class ReconcileAsaasCommandTest extends TestCase
         $this->assertSame('active', Subscription::where('organization_id', $manualOrg->id)->first()->status);
     }
 
-    public function test_canceled_subscriptions_are_reconciled_against_asaas(): void
+    public function test_canceled_subscriptions_are_not_reconciled_against_asaas(): void
     {
         Log::spy();
 
@@ -491,13 +491,33 @@ class ReconcileAsaasCommandTest extends TestCase
             'provider_subscription_id' => 'sub_canceled',
         ]);
 
-        $this->bindAsaasClient([
-            'sub_canceled' => $this->asaasSubscription('INACTIVE', null, 'sub_canceled'),
-        ]);
+        $client = Mockery::mock(AsaasClient::class);
+        $client->shouldNotReceive('getSubscription');
+        $this->app->instance(AsaasClient::class, $client);
 
         $this->artisan('subscriptions:reconcile-asaas')->assertSuccessful();
 
         $this->assertSame('canceled', $subscription->fresh()->status);
+    }
+
+    public function test_reconcile_asaas_does_not_iterate_canceled_subscriptions(): void
+    {
+        Log::spy();
+
+        $org = Organization::factory()->create();
+        Subscription::factory()->canceled()->create([
+            'organization_id' => $org->id,
+            'provider' => 'asaas',
+            'provider_subscription_id' => 'sub_canceled_1',
+        ]);
+
+        $client = Mockery::mock(AsaasClient::class);
+        $client->shouldNotReceive('getSubscription');
+        $this->app->instance(AsaasClient::class, $client);
+
+        $this->artisan('subscriptions:reconcile-asaas')->assertSuccessful();
+
+        $this->assertSame('canceled', Subscription::where('organization_id', $org->id)->first()->status);
     }
 
     public function test_uses_without_global_scope_organization_across_tenants(): void
@@ -772,7 +792,7 @@ class ReconcileAsaasCommandTest extends TestCase
         $this->assertSame($subscription->id, $log->metadata['subscription_id']);
     }
 
-    public function test_recover_from_canceled_when_remote_is_active(): void
+    public function test_does_not_recover_canceled_when_remote_is_active(): void
     {
         Log::spy();
 
@@ -789,21 +809,17 @@ class ReconcileAsaasCommandTest extends TestCase
 
         $this->artisan('subscriptions:reconcile-asaas')->assertSuccessful();
 
-        $this->assertSame('active', $subscription->fresh()->status);
-        $this->assertSame('active', $org->fresh()->status);
+        $this->assertSame('canceled', $subscription->fresh()->status);
+        $this->assertSame('suspended', $org->fresh()->status);
 
         $log = AuditLog::where('action', 'subscription.payment_recovered')
             ->where('target_type', Organization::class)
             ->where('target_id', $org->id)
             ->first();
 
-        $this->assertNotNull($log);
-        $this->assertTrue($log->metadata['system']);
-        $this->assertSame('reconcile_asaas', $log->metadata['source']);
-        $this->assertSame('canceled', $log->metadata['previous_status']);
-        $this->assertSame('active', $log->metadata['new_status']);
-        $this->assertSame('post_grace', $log->metadata['recovery_window']);
-        $this->assertSame('ACTIVE', $log->metadata['asaas_status']);
-        $this->assertSame($subscription->id, $log->metadata['subscription_id']);
+        $this->assertNull(
+            $log,
+            'A user-canceled local subscription must not be resurrected by reconcile-asaas.',
+        );
     }
 }

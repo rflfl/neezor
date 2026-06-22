@@ -20,7 +20,7 @@ final class ReconcileAsaasCommand extends Command
 
     protected $description = 'Reconcile local subscription state against Asaas (status, next charge, last charge).';
 
-    private const RECONCILIABLE_STATUSES = ['active', 'past_due', 'trialing', 'suspended', 'canceled'];
+    private const RECONCILIABLE_STATUSES = ['active', 'past_due', 'trialing', 'suspended'];
 
     private const PAST_DUE_GRACE_DAYS = 7;
 
@@ -303,10 +303,7 @@ final class ReconcileAsaasCommand extends Command
             return;
         }
 
-        if ($remote->isActive() && in_array($local->status, [
-            SubscriptionStatus::Suspended->value,
-            SubscriptionStatus::Canceled->value,
-        ], true)) {
+        if ($remote->isActive() && $local->status === SubscriptionStatus::Suspended->value) {
             DB::transaction(function () use ($local, $org, $previousStatus, $remote) {
                 $local->update(['status' => SubscriptionStatus::Active->value]);
                 $org->update(['status' => 'active']);
@@ -332,7 +329,7 @@ final class ReconcileAsaasCommand extends Command
                 'organization_id' => $local->organization_id,
                 'previous_status' => $previousStatus,
                 'new_status' => SubscriptionStatus::Active->value,
-                'reason' => 'recovered_from_suspended_or_canceled',
+                'reason' => 'recovered_from_suspended',
             ]);
         }
     }

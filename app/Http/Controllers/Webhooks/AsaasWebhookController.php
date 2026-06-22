@@ -208,10 +208,7 @@ final class AsaasWebhookController extends Controller
                         'subscription_id' => $subscription->id,
                     ],
                 );
-            } elseif (in_array($previousStatus, [
-                SubscriptionStatus::Suspended->value,
-                SubscriptionStatus::Canceled->value,
-            ], true)) {
+            } elseif ($previousStatus === SubscriptionStatus::Suspended->value) {
                 $subscription->update(['status' => SubscriptionStatus::Active->value]);
                 $subscription->organization?->update(['status' => 'active']);
 
