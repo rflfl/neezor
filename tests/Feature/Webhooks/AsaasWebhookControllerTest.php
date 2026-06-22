@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Webhooks;
 
+use App\Http\Controllers\Webhooks\AsaasWebhookController;
 use App\Models\AsaasWebhookEvent;
 use App\Models\AuditLog;
 use App\Models\Organization;
@@ -18,6 +19,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use Mockery;
+use ReflectionMethod;
 use Tests\TestCase;
 
 class AsaasWebhookControllerTest extends TestCase
@@ -407,19 +409,34 @@ class AsaasWebhookControllerTest extends TestCase
 
     // -- Pix Automático -----------------------------------------------------
 
-    public function test_pix_authorization_active_persists_id(): void
+    public function test_pix_authorization_active_persists_authorization_id_not_event_id(): void
     {
         [$org, $subscription] = $this->provisionAsaasSubscription('trialing');
 
-        $this->postJson(
-            '/api/webhooks/asaas',
-            $this->buildPayload('pix/automatic/authorization/active'),
-            $this->validAuthHeaders(),
-        )->assertOk();
+        $authorizationId = 'aut_'.Str::random(16);
+        $payload = $this->buildPayload('pix/automatic/authorization/active', [
+            'authorization' => [
+                'id' => $authorizationId,
+                'status' => 'ACTIVE',
+                'subscription' => 'sub_12345',
+            ],
+        ]);
+
+        $this->postJson('/api/webhooks/asaas', $payload, $this->validAuthHeaders())
+            ->assertOk();
 
         $subscription->refresh();
         $this->assertSame($subscription->provider_subscription_id, 'sub_12345');
-        $this->assertNotNull($subscription->asaas_pix_authorization_id);
+        $this->assertSame(
+            $authorizationId,
+            $subscription->asaas_pix_authorization_id,
+            'asaas_pix_authorization_id must hold the authorization ID, not the webhook event ID',
+        );
+        $this->assertNotSame(
+            $payload['id'],
+            $subscription->asaas_pix_authorization_id,
+            'event ID must never be stored as the authorization ID',
+        );
         $this->assertSame('active', $subscription->status);
 
         $this->assertDatabaseHas('audit_logs', [
@@ -427,6 +444,72 @@ class AsaasWebhookControllerTest extends TestCase
             'target_type' => Organization::class,
             'target_id' => $org->id,
         ]);
+
+        $auditRow = AuditLog::where('action', 'subscription.pix_authorization_active')
+            ->where('target_type', Organization::class)
+            ->where('target_id', $org->id)
+            ->first();
+        $this->assertNotNull($auditRow);
+        $this->assertSame($authorizationId, $auditRow->metadata['authorization_id']);
+        $this->assertSame($payload['id'], $auditRow->metadata['asaas_event_id']);
+        $this->assertNotSame(
+            $auditRow->metadata['authorization_id'],
+            $auditRow->metadata['asaas_event_id'],
+            'authorization_id and asaas_event_id must be distinct values',
+        );
+    }
+
+    public function test_pix_authorization_active_missing_authorization_id_records_processing_error(): void
+    {
+        [$org, $subscription] = $this->provisionAsaasSubscription('trialing');
+
+        $eventId = 'evt_'.Str::random(16);
+        $row = AsaasWebhookEvent::create([
+            'asaas_event_id' => $eventId,
+            'event_type' => 'pix/automatic/authorization/active',
+            'payload' => ['event' => 'pix/automatic/authorization/active'],
+        ]);
+
+        $controller = app(AsaasWebhookController::class);
+        $method = new ReflectionMethod($controller, 'handlePixAuthorizationActive');
+        $method->setAccessible(true);
+
+        $payload = [
+            'event' => 'pix/automatic/authorization/active',
+        ];
+        $method->invoke($controller, $row, $subscription, $payload);
+
+        $subscription->refresh();
+        $this->assertNull(
+            $subscription->asaas_pix_authorization_id,
+            'must not write into asaas_pix_authorization_id when no authorization id is present',
+        );
+        $this->assertSame(
+            'trialing',
+            $subscription->status,
+            'missing authorization must not auto-promote trialing to active',
+        );
+
+        $row->refresh();
+        $this->assertSame('missing_authorization_id', $row->processing_error);
+        $this->assertNotNull($row->processed_at);
+    }
+
+    public function test_pix_authorization_active_supports_flat_authorization_id_fallback(): void
+    {
+        [$org, $subscription] = $this->provisionAsaasSubscription('trialing');
+
+        $authorizationId = 'aut_flat_'.Str::random(8);
+        $payload = $this->buildPayload('pix/automatic/authorization/active', [
+            'authorizationId' => $authorizationId,
+        ]);
+
+        $this->postJson('/api/webhooks/asaas', $payload, $this->validAuthHeaders())
+            ->assertOk();
+
+        $subscription->refresh();
+        $this->assertSame($authorizationId, $subscription->asaas_pix_authorization_id);
+        $this->assertSame('active', $subscription->status);
     }
 
     public function test_pix_authorization_revoked_transitions_to_past_due(): void
@@ -741,8 +824,18 @@ class AsaasWebhookControllerTest extends TestCase
             ->andReturn($subscription);
         $this->app->instance(BillingProvider::class, $billing);
 
-        $payload = $this->buildPayload('pix/automatic/authorization/active');
+        $authorizationId = 'aut_'.Str::random(16);
+        $payload = $this->buildPayload('pix/automatic/authorization/active', [
+            'authorization' => [
+                'id' => $authorizationId,
+                'status' => 'ACTIVE',
+                'subscription' => 'sub_12345',
+            ],
+        ]);
         $this->postJson('/api/webhooks/asaas', $payload, $this->validAuthHeaders())->assertOk();
+
+        $subscription->refresh();
+        $this->assertSame($authorizationId, $subscription->asaas_pix_authorization_id);
 
         $response = $this->actingAs($user)->getJson('/api/billing/snapshot');
         $response->assertOk();
@@ -760,6 +853,8 @@ class AsaasWebhookControllerTest extends TestCase
             ->first();
         $this->assertNotNull($auditRow);
         $this->assertSame($subscription->id, $auditRow->metadata['subscription_id']);
+        $this->assertSame($authorizationId, $auditRow->metadata['authorization_id']);
+        $this->assertSame($payload['id'], $auditRow->metadata['asaas_event_id']);
     }
 
     public function test_subscription_deleted_round_trip_surfaces_in_billing_snapshot_history(): void

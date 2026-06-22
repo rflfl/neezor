@@ -358,7 +358,26 @@ final class AsaasWebhookController extends Controller
 
     private function handlePixAuthorizationActive(AsaasWebhookEvent $row, Subscription $subscription, array $payload): void
     {
-        $authId = (string) ($payload['id'] ?? '');
+        $authId = (string) (
+            $payload['authorization']['id']
+            ?? $payload['authorizationId']
+            ?? $payload['id']
+            ?? ''
+        );
+
+        if ($authId === '') {
+            $row->update([
+                'processed_at' => now(),
+                'processing_error' => 'missing_authorization_id',
+            ]);
+
+            Log::warning('[asaas.webhook] pix_authorization_active missing authorization id', [
+                'asaas_event_id' => $payload['id'] ?? null,
+                'subscription_id' => $subscription->id,
+            ]);
+
+            return;
+        }
 
         DB::transaction(function () use ($subscription, $authId, $payload) {
             $updates = [
