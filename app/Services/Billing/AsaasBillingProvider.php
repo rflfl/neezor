@@ -120,6 +120,7 @@ class AsaasBillingProvider implements BillingProvider
             target: $organization,
             metadata: [
                 'plan' => $plan->slug,
+                'provider' => 'asaas',
                 'customer_id' => $customerId,
                 'authorization_id' => $authorization->id,
                 'source' => 'subscribe_flow',
@@ -279,6 +280,13 @@ class AsaasBillingProvider implements BillingProvider
      * endpoint and the webhook handler can correlate events. A no-op when
      * the org has no subscription (the request reaches `subscribe` from a
      * trialing/suspended org that has the subscription row already).
+     *
+     * Also sets `provider = 'asaas'` on the subscription row so subsequent
+     * `BillingProviderResolver::resolveFresh` calls map the org to the
+     * Asaas driver instead of the `manual` driver that `startTrial` wrote at
+     * signup. The `BillingProviderResolver` cache is invalidated so the next
+     * `for()` call rebuilds the resolution with the new provider value
+     * instead of returning the stale `manual` provider for up to 60s.
      */
     private function persistAuthorizationOnSubscription(Organization $organization, string $customerId, AsaasPixAuthorization $authorization): void
     {
@@ -289,9 +297,11 @@ class AsaasBillingProvider implements BillingProvider
         }
 
         $subscription->update([
-            'provider_subscription_id' => $subscription->provider_subscription_id,
+            'provider' => 'asaas',
             'asaas_pix_authorization_id' => $authorization->id,
         ]);
+
+        BillingProviderResolver::forget($organization);
     }
 
     /**
