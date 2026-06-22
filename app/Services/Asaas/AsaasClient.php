@@ -22,12 +22,24 @@ class AsaasClient
 
         $sandbox = (bool) ($config['sandbox'] ?? true);
         $baseUrl = $sandbox
-            ? 'https://sandbox.asaas.com/api/v3'
-            : 'https://api.asaas.com/v3';
+            ? (string) ($config['base_url_sandbox'] ?? 'https://sandbox.asaas.com/api/v3')
+            : (string) ($config['base_url_production'] ?? 'https://api.asaas.com/v3');
+
+        $timeout = (int) ($config['timeout'] ?? 15);
+        if ($timeout < 1) {
+            $timeout = 15;
+        }
+
+        $maxRetries = (int) ($config['retry_attempts'] ?? 3);
+        if ($maxRetries < 0) {
+            $maxRetries = 0;
+        }
 
         return new self(
             baseUrl: $baseUrl,
             accessToken: (string) ($config['api_key'] ?? ''),
+            timeout: $timeout,
+            maxRetries: $maxRetries,
         );
     }
 
