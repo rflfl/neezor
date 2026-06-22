@@ -15,9 +15,6 @@ use App\Http\Controllers\Api\ReconsentController;
 use App\Http\Controllers\Api\ReportsController;
 use App\Http\Controllers\Api\ServiceCategoryController;
 use App\Http\Controllers\Api\ServiceController;
-use App\Http\Controllers\Api\ServicePackagePurchaseController;
-use App\Http\Controllers\Api\ServicePackageTemplateController;
-use App\Http\Controllers\Api\UsePackageSessionController;
 use App\Http\Middleware\TenantMiddleware;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
@@ -46,9 +43,6 @@ Route::middleware(['auth', TenantMiddleware::class, 'throttle:120,1'])->group(fu
 
     Route::apiResource('customers', CustomerController::class);
 
-    Route::get('/customers/{customer}/packages', [CustomerController::class, 'packages']);
-    Route::post('/customers/{customer}/use-package', [UsePackageSessionController::class, 'use']);
-
     // Rotas específicas DEVEM vir antes dos apiResource para evitar conflito
     Route::get('/service-categories/list/all', [ServiceCategoryController::class, 'listAll']);
     Route::apiResource('service-categories', ServiceCategoryController::class);
@@ -74,12 +68,6 @@ Route::middleware(['auth', TenantMiddleware::class, 'throttle:120,1'])->group(fu
 
     // Reports
     Route::get('/reports', ReportsController::class);
-
-    // Service Package Templates
-    Route::apiResource('service-package-templates', ServicePackageTemplateController::class);
-
-    // Service Package Purchases
-    Route::apiResource('service-package-purchases', ServicePackagePurchaseController::class);
 
     // Consent
     Route::post('/consent/reconsent', [ReconsentController::class, 'store'])->name('consent.reconsent');

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref, reactive, onMounted } from 'vue';
 import { router } from '@inertiajs/vue3';
-import { PhUsers, PhPlus, PhMagnifyingGlass, PhX, PhPencil, PhTrash, PhPhone, PhEnvelope, PhCalendar, PhCake, PhEye } from '@phosphor-icons/vue';
+import { PhUsers, PhPlus, PhMagnifyingGlass, PhX, PhPencil, PhTrash, PhPhone, PhEnvelope, PhCalendar, PhCake, PhEye, PhCaretLeft, PhCaretRight } from '@phosphor-icons/vue';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import PlanCapLimitErrorBanner from '@/Components/PlanCapLimitErrorBanner.vue';
 import { useApi } from '@/composables/useApi';
@@ -16,6 +16,9 @@ const customers = ref([]);
 const search = ref('');
 const showModal = ref(false);
 const editingCustomer = ref(null);
+const currentPage = ref(1);
+const lastPage = ref(1);
+const total = ref(0);
 
 const initialState = {
   name: '',
@@ -42,11 +45,30 @@ onMounted(() => {
 
 async function fetchCustomers() {
   try {
-    const data = await api.get(`/customers?search=${search.value}&active=${statusFilter.value === 'all' ? '' : statusFilter.value}`);
+    const data = await api.get(`/customers?search=${search.value}&active=${statusFilter.value === 'all' ? '' : statusFilter.value}&page=${currentPage.value}`);
     customers.value = data.data || [];
+    currentPage.value = data.current_page || 1;
+    lastPage.value = data.last_page || 1;
+    total.value = data.total || 0;
   } catch (e) {
     console.error('Erro ao buscar clientes:', e);
   }
+}
+
+function goToPage(page: number) {
+  if (page < 1 || page > lastPage.value || page === currentPage.value) return;
+  currentPage.value = page;
+  fetchCustomers();
+}
+
+function onSearchInput() {
+  currentPage.value = 1;
+  fetchCustomers();
+}
+
+function onStatusFilterChange() {
+  currentPage.value = 1;
+  fetchCustomers();
 }
 
 function openModal(customer = null) {
@@ -136,7 +158,7 @@ async function deleteCustomer(customer: any) {
           <PhMagnifyingGlass class="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-muted" />
           <input
             v-model="search"
-            @input="fetchCustomers"
+            @input="onSearchInput"
             type="text"
             placeholder="Buscar por nome ou telefone..."
             class="w-full pl-10 pr-4 py-2 bg-white dark:bg-zinc-800 border border-border/50 rounded-xl focus:border-teal-600 focus:ring-2 focus:ring-teal-600/20 transition-all outline-none"
@@ -144,7 +166,7 @@ async function deleteCustomer(customer: any) {
         </div>
         <select
           v-model="statusFilter"
-          @change="fetchCustomers"
+          @change="onStatusFilterChange"
           class="px-4 py-2 bg-white dark:bg-zinc-800 border border-border/50 rounded-xl focus:border-teal-600 focus:ring-2 focus:ring-teal-600/20 outline-none"
         >
           <option v-for="opt in statusOptions" :key="opt.value" :value="opt.value">{{ opt.label }}</option>
@@ -203,6 +225,53 @@ async function deleteCustomer(customer: any) {
           <p>Nenhum cliente encontrado</p>
           <button @click="openModal()" class="mt-4 text-teal-600 hover:underline">
             Cadastrar primeiro cliente
+          </button>
+        </div>
+      </div>
+
+      <!-- Pagination -->
+      <div v-if="lastPage > 1" class="flex flex-col sm:flex-row items-center justify-between gap-3 pt-2">
+        <p class="text-sm text-muted">
+          Página {{ currentPage }} de {{ lastPage }} — {{ total }} cliente{{ total === 1 ? '' : 's' }}
+        </p>
+        <div class="flex items-center gap-1">
+          <button
+            :disabled="currentPage <= 1"
+            @click="goToPage(currentPage - 1)"
+            class="p-2 rounded-lg border border-border/50 text-muted hover:text-teal-600 hover:border-teal-600 transition-colors disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:text-muted disabled:hover:border-border/50"
+            aria-label="Página anterior"
+            title="Página anterior"
+          >
+            <PhCaretLeft class="w-4 h-4" />
+          </button>
+          <template v-for="page in lastPage" :key="page">
+            <button
+              v-if="page === 1 || page === lastPage || (page >= currentPage - 1 && page <= currentPage + 1)"
+              @click="goToPage(page)"
+              :class="[
+                'min-w-[36px] h-9 px-3 rounded-lg border text-sm font-medium transition-colors',
+                page === currentPage
+                  ? 'bg-teal-600 text-white border-teal-600'
+                  : 'border-border/50 text-muted hover:text-teal-600 hover:border-teal-600'
+              ]"
+            >
+              {{ page }}
+            </button>
+            <span
+              v-else-if="page === currentPage - 2 || page === currentPage + 2"
+              class="px-1 text-muted"
+            >
+              …
+            </span>
+          </template>
+          <button
+            :disabled="currentPage >= lastPage"
+            @click="goToPage(currentPage + 1)"
+            class="p-2 rounded-lg border border-border/50 text-muted hover:text-teal-600 hover:border-teal-600 transition-colors disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:text-muted disabled:hover:border-border/50"
+            aria-label="Próxima página"
+            title="Próxima página"
+          >
+            <PhCaretRight class="w-4 h-4" />
           </button>
         </div>
       </div>

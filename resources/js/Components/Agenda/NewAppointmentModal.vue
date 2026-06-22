@@ -27,13 +27,6 @@ interface Professional {
   name: string;
 }
 
-interface PackagePurchase {
-  id: number;
-  sessions_total: number | string;
-  sessions_remaining: number | string;
-  template?: { name?: string | null } | null;
-}
-
 interface EditingAppointment {
   id: number;
   customer_id: number;
@@ -41,7 +34,8 @@ interface EditingAppointment {
   service_id: number;
   appointment_date: string;
   starts_at: string;
-  package_purchase_id?: number | null;
+  series_id?: string | null;
+  session_number?: number | null;
   has_conflict?: boolean;
 }
 
@@ -70,11 +64,10 @@ const emit = defineEmits<{
 
 const api = useApi();
 
-const usePackageSession = ref(false);
-const availablePackages = ref<PackagePurchase[]>([]);
-const selectedPackageId = ref<number | ''>('');
-const packageSeriesSessions = ref<Appointment[]>([]);
-const seriesConflicts = ref<SeriesConflict[]>([]);
+const useMultiSession = ref(false);
+const sessionsCount = ref<number>(1);
+const seriesSessions = ref<Appointment[]>([]);
+const conflicts = ref<SeriesConflict[]>([]);
 const appointmentDateInput = ref<HTMLInputElement | null>(null);
 const saveSummary = ref<{ created: number; conflictIndexes: number[] } | null>(null);
 const pendingSavedResponse = ref<SaveResponse | null>(null);
@@ -86,8 +79,7 @@ const initialState = {
   service_id: '' as number | '',
   appointment_date: props.defaultDate,
   starts_at: props.defaultStartTime,
-  package_purchase_id: '' as number | '',
-  auto_schedule: false,
+  sessions_count: 1 as number,
 };
 const form = reactive({ ...initialState });
 const errors = ref<Record<string, string[]>>({});
@@ -101,8 +93,7 @@ function buildInitialState() {
     service_id: '' as number | '',
     appointment_date: props.defaultDate,
     starts_at: props.defaultStartTime,
-    package_purchase_id: '' as number | '',
-    auto_schedule: false,
+    sessions_count: 1 as number,
   };
 }
 
@@ -110,11 +101,10 @@ function resetForm() {
   Object.assign(form, buildInitialState());
   errors.value = {};
   serviceSearch.value = '';
-  usePackageSession.value = false;
-  selectedPackageId.value = '';
-  availablePackages.value = [];
-  packageSeriesSessions.value = [];
-  seriesConflicts.value = [];
+  useMultiSession.value = false;
+  sessionsCount.value = 1;
+  seriesSessions.value = [];
+  conflicts.value = [];
   saveSummary.value = null;
   pendingSavedResponse.value = null;
   if (summaryDismissTimer) {
@@ -136,14 +126,6 @@ watch(
       form.service_id = appointment.service_id;
       form.appointment_date = appointment.appointment_date;
       form.starts_at = appointment.starts_at ? appointment.starts_at.substring(0, 5) : props.defaultStartTime;
-      form.package_purchase_id = appointment.package_purchase_id || '';
-      form.auto_schedule = false;
-    }
-    if (form.customer_id) {
-      fetchAvailablePackages(form.customer_id);
-    }
-    if (appointment?.package_purchase_id) {
-      fetchPackageSeriesSessions(appointment.package_purchase_id);
     }
     void nextTick(() => {
       resetting = false;
@@ -155,77 +137,29 @@ watch(
   { immediate: true },
 );
 
-watch(() => form.customer_id, (newId) => {
-  if (resetting) return;
-  fetchAvailablePackages(newId);
-  selectedPackageId.value = '';
-  if (usePackageSession.value) {
-    usePackageSession.value = false;
-    form.package_purchase_id = '';
-    form.auto_schedule = false;
-  }
-  packageSeriesSessions.value = [];
-});
-
-async function fetchAvailablePackages(customerId: number | '') {
-  if (!customerId) {
-    availablePackages.value = [];
-    return;
-  }
-  try {
-    const data = await api.get(`/service-package-purchases?customer_id=${customerId}&active=true`);
-    availablePackages.value = (data.data || []) as PackagePurchase[];
-  } catch (e) {
-    console.error('Erro ao carregar pacotes do cliente:', e);
-    availablePackages.value = [];
-  }
-}
-
-async function fetchPackageSeriesSessions(packagePurchaseId: number | '' | null | undefined) {
-  if (!packagePurchaseId) {
-    packageSeriesSessions.value = [];
-    return;
-  }
-  try {
-    const data = await api.get(`/appointments?package_purchase_id=${packagePurchaseId}`);
-    const all: Appointment[] = (data.data || []) as Appointment[];
-    packageSeriesSessions.value = all
-      .slice()
-      .sort((a, b) => String(a.appointment_date).localeCompare(String(b.appointment_date)));
-  } catch (e) {
-    console.error('Erro ao carregar sessoes do pacote:', e);
-    packageSeriesSessions.value = [];
-  }
-}
-
 function selectService(service: Service) {
   form.service_id = service.id;
 }
 
-function enablePackageSession() {
-  if (availablePackages.value.length === 0) return;
-  if (!selectedPackageId.value) {
-    const def = availablePackages.value
-      .slice()
-      .sort((a, b) => Number(b.sessions_remaining) - Number(a.sessions_remaining))[0];
-    selectedPackageId.value = def ? def.id : '';
+function setMultiSession(enabled: boolean) {
+  useMultiSession.value = enabled;
+  if (enabled) {
+    form.sessions_count = sessionsCount.value > 1 ? sessionsCount.value : 2;
+    sessionsCount.value = form.sessions_count;
+  } else {
+    form.sessions_count = 1;
+    sessionsCount.value = 1;
+    conflicts.value = [];
   }
-  usePackageSession.value = true;
-  form.package_purchase_id = selectedPackageId.value;
-  form.auto_schedule = true;
 }
 
-function disablePackageSession() {
-  usePackageSession.value = false;
-  form.package_purchase_id = '';
-  form.auto_schedule = false;
-  seriesConflicts.value = [];
-  packageSeriesSessions.value = [];
-}
-
-function onPackageChange() {
-  if (usePackageSession.value) {
-    form.package_purchase_id = selectedPackageId.value;
+function onSessionsCountChange() {
+  const value = Math.max(1, Math.min(52, Math.floor(Number(sessionsCount.value) || 1)));
+  sessionsCount.value = value;
+  form.sessions_count = value;
+  if (value <= 1 && useMultiSession.value) {
+    useMultiSession.value = false;
+    conflicts.value = [];
   }
 }
 
@@ -234,10 +168,9 @@ async function saveAppointment() {
   errors.value = {};
   try {
     const payload: Record<string, unknown> = { ...form };
-    if (!usePackageSession.value) {
-      delete payload.package_purchase_id;
-      delete payload.auto_schedule;
-    }
+    payload.sessions_count = useMultiSession.value
+      ? Math.max(1, Math.min(52, Math.floor(Number(sessionsCount.value) || 1)))
+      : 1;
 
     let response: SaveResponse;
     if (props.appointment) {
@@ -246,10 +179,10 @@ async function saveAppointment() {
       response = await api.post('/appointments', payload);
     }
 
-    if (usePackageSession.value && response && Array.isArray(response.data)) {
-      seriesConflicts.value = Array.isArray(response.conflicts) ? response.conflicts : [];
+    if (!props.appointment && response && Array.isArray(response.data)) {
+      conflicts.value = Array.isArray(response.conflicts) ? response.conflicts : [];
       const created = response.data.length;
-      const conflictIndexes = seriesConflicts.value
+      const conflictIndexes = conflicts.value
         .filter((c) => c.has_conflict)
         .map((c) => Number(c.session_index))
         .filter((n) => Number.isFinite(n) && n > 0)
@@ -264,8 +197,8 @@ async function saveAppointment() {
     if (e.response?.data?.errors) {
       errors.value = e.response.data.errors;
     }
-    if (usePackageSession.value && e?.response?.data?.conflicts) {
-      seriesConflicts.value = e.response.data.conflicts;
+    if (useMultiSession.value && e?.response?.data?.conflicts) {
+      conflicts.value = e.response.data.conflicts;
     }
     console.error('Erro ao salvar agendamento:', e);
   } finally {
@@ -422,17 +355,10 @@ const selectedServiceSummary = computed(() => {
   };
 });
 
-const selectedPackage = computed(() => {
-  if (!selectedPackageId.value) return null;
-  return availablePackages.value.find((p) => String(p.id) === String(selectedPackageId.value)) || null;
-});
-
 const previewSessions = computed(() => {
-  if (!usePackageSession.value) return [];
-  const pkg = selectedPackage.value;
-  if (!pkg) return [];
-  const total = Number(pkg.sessions_total) || 0;
-  if (total <= 0) return [];
+  if (!useMultiSession.value) return [];
+  const total = Math.max(1, Math.min(52, Math.floor(Number(sessionsCount.value) || 1)));
+  if (total <= 1) return [];
   if (!form.appointment_date) return [];
   const base = new Date(`${form.appointment_date}T00:00:00`);
   if (Number.isNaN(base.getTime())) return [];
@@ -459,7 +385,7 @@ const previewSessions = computed(() => {
     const d = new Date(base);
     d.setDate(d.getDate() + 7 * (i - 1));
     const dateStr = localDateStr(d);
-    const conflict = seriesConflicts.value.find((c) => Number(c.session_index) === i);
+    const conflict = conflicts.value.find((c) => Number(c.session_index) === i);
     out.push({
       index: i,
       date: dateStr,
@@ -475,12 +401,12 @@ const previewSessions = computed(() => {
 });
 
 const seriesRescheduleWarning = computed<string | null>(() => {
-  if (!props.appointment?.package_purchase_id) return null;
+  if (!props.appointment?.series_id) return null;
   if (!form.appointment_date) return null;
   if (form.appointment_date === props.appointment.appointment_date) return null;
   const currentId = String(props.appointment.id);
   const currentDate = form.appointment_date;
-  const others = packageSeriesSessions.value.filter((a) => String(a.id) !== currentId);
+  const others = seriesSessions.value.filter((a) => String(a.id) !== currentId);
   if (others.length === 0) return null;
 
   const current = new Date(`${currentDate}T00:00:00`);
@@ -496,14 +422,14 @@ const seriesRescheduleWarning = computed<string | null>(() => {
         : a.sessions_total
           ? `próxima/${a.sessions_total}`
           : 'próxima';
-      return `Reagendamentos não cascateiam: a sessão ${label} do pacote está em ${a.appointment_date} (${Math.round(diffDays)} dia(s) de diferença).`;
+      return `Reagendamentos não cascateiam: a sessão ${label} da série está em ${a.appointment_date} (${Math.round(diffDays)} dia(s) de diferença).`;
     }
   }
   return null;
 });
 
 const seriesCascadeNote = computed<string | null>(() => {
-  if (!props.appointment?.package_purchase_id) return null;
+  if (!props.appointment?.series_id) return null;
   return 'Reagendamentos de uma sessão não movem as demais. O intervalo de 7 dias pode ser quebrado.';
 });
 </script>
@@ -595,41 +521,41 @@ const seriesCascadeNote = computed<string | null>(() => {
             <option v-for="c in customers" :key="c.id" :value="c.id">{{ c.name }}</option>
           </select>
         </div>
-        <div v-if="availablePackages.length > 0 && !appointment" class="p-3 rounded-xl border border-teal-600/30 bg-teal-50/50 dark:bg-teal-900/10 space-y-2" data-testid="package-toggle-block">
+        <div v-if="!appointment" class="p-3 rounded-xl border border-teal-600/30 bg-teal-50/50 dark:bg-teal-900/10 space-y-2" data-testid="multi-session-toggle-block">
           <div class="flex items-center justify-between gap-2">
             <label class="flex items-center gap-2 text-sm font-medium text-text dark:text-white cursor-pointer">
               <input
                 type="checkbox"
-                v-model="usePackageSession"
-                data-testid="package-toggle"
-                @change="usePackageSession ? enablePackageSession() : disablePackageSession()"
+                :checked="useMultiSession"
+                data-testid="multi-session-toggle"
+                @change="setMultiSession(($event.target as HTMLInputElement).checked)"
                 class="w-4 h-4 rounded border-border/60 text-teal-600 focus:ring-teal-600/30"
               />
-              <span>Usar sessão de pacote</span>
+              <span>Múltiplas sessões</span>
               <span
                 class="relative inline-flex items-center"
-                :title="'O sistema cria as N sessões restantes com intervalo de 7 dias. Conflitos são sinalizados em vermelho; você poderá reagendar.'"
+                :title="'O sistema cria N agendamentos com intervalo de 7 dias. Conflitos são sinalizados em vermelho; você poderá reagendar.'"
               >
                 <PhInfo class="w-4 h-4 text-muted cursor-help" />
               </span>
             </label>
           </div>
-          <div v-if="usePackageSession" class="space-y-2">
-            <div v-if="availablePackages.length > 1">
-              <label class="block text-xs font-medium text-muted mb-1">Pacote</label>
-              <select
-                v-model="selectedPackageId"
-                data-testid="package-selector"
-                @change="onPackageChange"
+          <div v-if="useMultiSession" class="space-y-2">
+            <div>
+              <label class="block text-xs font-medium text-muted mb-1">Quantidade de sessões (1 a 52)</label>
+              <input
+                v-model.number="sessionsCount"
+                type="number"
+                min="2"
+                max="52"
+                step="1"
+                data-testid="sessions-count-input"
+                @input="onSessionsCountChange"
                 class="w-full px-3 py-2 text-sm bg-white dark:bg-zinc-800 border border-border/50 rounded-xl focus:border-teal-600 focus:ring-2 focus:ring-teal-600/20 outline-none"
-              >
-                <option v-for="p in availablePackages" :key="p.id" :value="p.id">
-                  {{ p.template?.name || ('Pacote #' + p.id) }} - {{ p.sessions_remaining }}/{{ p.sessions_total }} restantes
-                </option>
-              </select>
+              />
             </div>
-            <p class="text-xs text-muted" v-if="selectedPackage">
-              Pacote: <span class="font-medium text-text dark:text-white">{{ selectedPackage.template?.name || ('Pacote #' + selectedPackage.id) }}</span> · {{ selectedPackage.sessions_remaining }} de {{ selectedPackage.sessions_total }} sessões restantes
+            <p class="text-xs text-muted">
+              <span class="font-medium text-text dark:text-white">{{ sessionsCount }} sessões</span> serão criadas, com intervalo de 7 dias entre cada.
             </p>
           </div>
         </div>
@@ -711,9 +637,9 @@ const seriesCascadeNote = computed<string | null>(() => {
             <input v-model="form.starts_at" type="time" required class="w-full px-4 py-2 bg-secondary/30 dark:bg-zinc-800 border border-border/50 rounded-xl focus:border-teal-600 focus:ring-2 focus:ring-teal-600/20 outline-none" />
           </div>
         </div>
-        <div v-if="usePackageSession" class="space-y-2" data-testid="autoschedule-preview">
+        <div v-if="useMultiSession" class="space-y-2" data-testid="autoschedule-preview">
           <div class="flex items-center justify-between">
-            <h4 class="text-sm font-medium text-text dark:text-white">Preview do auto-agendamento</h4>
+            <h4 class="text-sm font-medium text-text dark:text-white">Preview das sessões</h4>
             <span class="text-xs text-muted">{{ previewSessions.length }} sessões a cada 7 dias</span>
           </div>
           <ol class="space-y-1 max-h-40 overflow-y-auto p-1 rounded-xl border border-border/50 bg-secondary/20 dark:bg-zinc-800/50">
@@ -744,7 +670,7 @@ const seriesCascadeNote = computed<string | null>(() => {
               </span>
             </li>
             <li v-if="previewSessions.length === 0" class="p-2 text-xs text-muted">
-              Selecione um pacote e uma data para visualizar as sessões.
+              Preencha a data para visualizar as sessões.
             </li>
           </ol>
         </div>

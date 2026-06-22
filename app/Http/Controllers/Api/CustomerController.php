@@ -25,6 +25,10 @@ class CustomerController extends Controller
             $query->where('active', $request->boolean('active'));
         }
 
+        if ($request->boolean('all')) {
+            return $query->get();
+        }
+
         return $query->paginate(20);
     }
 
@@ -55,47 +59,16 @@ class CustomerController extends Controller
     {
         $this->authorize('view', $customer);
 
-        $purchases = $customer->servicePackagePurchases()
-            ->with('template')
-            ->orderByRaw('CASE WHEN sessions_remaining > 0 THEN 0 ELSE 1 END')
-            ->orderByDesc('purchase_date')
-            ->get()
-            ->map(fn ($purchase) => [
-                'id' => $purchase->id,
-                'template_name' => $purchase->template->name ?? 'N/A',
-                'sessions_total' => $purchase->sessions_total,
-                'sessions_remaining' => $purchase->sessions_remaining,
-                'sessions_used' => $purchase->sessions_total - $purchase->sessions_remaining,
-                'purchase_date' => $purchase->purchase_date,
-                'status' => $purchase->sessions_remaining > 0 ? 'ativo' : 'concluido',
-            ]);
-
-        return response()->json([
-            ...$customer->load(['appointments', 'dailyServiceEntries'])->toArray(),
-            'service_package_purchases' => $purchases,
-        ]);
+        return response()->json(
+            $customer->load(['appointments', 'dailyServiceEntries'])->toArray(),
+        );
     }
 
     public function packages(Customer $customer)
     {
         $this->authorize('view', $customer);
 
-        $purchases = $customer->servicePackagePurchases()
-            ->with('template')
-            ->orderByRaw('CASE WHEN sessions_remaining > 0 THEN 0 ELSE 1 END')
-            ->orderByDesc('purchase_date')
-            ->get()
-            ->map(fn ($purchase) => [
-                'id' => $purchase->id,
-                'template_name' => $purchase->template->name ?? 'N/A',
-                'sessions_total' => $purchase->sessions_total,
-                'sessions_remaining' => $purchase->sessions_remaining,
-                'sessions_used' => $purchase->sessions_total - $purchase->sessions_remaining,
-                'purchase_date' => $purchase->purchase_date,
-                'status' => $purchase->sessions_remaining > 0 ? 'ativo' : 'concluido',
-            ]);
-
-        return response()->json(['packages' => $purchases]);
+        return response()->json(['packages' => []]);
     }
 
     public function update(Request $request, Customer $customer)
