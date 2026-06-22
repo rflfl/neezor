@@ -195,7 +195,6 @@ final class AsaasWebhookController extends Controller
                 $subscription->update(['status' => SubscriptionStatus::Active->value]);
                 $subscription->organization?->update(['status' => 'active']);
 
-                AuditLogger::class;
                 app(AuditLogger::class)->log(
                     actor: null,
                     action: 'subscription.payment_recovered',
