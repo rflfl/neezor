@@ -144,7 +144,7 @@ final class ReconcileAsaasCommand extends Command
                 $this->auditLogger->log(
                     actor: null,
                     action: 'subscription.suspended_for_nonpayment',
-                    target: $local,
+                    target: $org,
                     metadata: [
                         'system' => true,
                         'source' => 'reconcile_asaas',
@@ -152,6 +152,7 @@ final class ReconcileAsaasCommand extends Command
                         'new_status' => SubscriptionStatus::Suspended->value,
                         'grace_days' => self::PAST_DUE_GRACE_DAYS,
                         'asaas_status' => $remote->status,
+                        'subscription_id' => $local->id,
                     ],
                 );
 
@@ -174,13 +175,14 @@ final class ReconcileAsaasCommand extends Command
             $this->auditLogger->log(
                 actor: null,
                 action: 'subscription.payment_recovered',
-                target: $local,
+                target: $org,
                 metadata: [
                     'system' => true,
                     'source' => 'reconcile_asaas',
                     'previous_status' => $previousStatus,
                     'new_status' => SubscriptionStatus::Active->value,
                     'asaas_status' => $remote->status,
+                    'subscription_id' => $local->id,
                 ],
             );
 
@@ -202,13 +204,14 @@ final class ReconcileAsaasCommand extends Command
             $this->auditLogger->log(
                 actor: null,
                 action: 'subscription.asaas_state_drift',
-                target: $local,
+                target: $org,
                 metadata: [
                     'system' => true,
                     'source' => 'reconcile_asaas',
                     'previous_status' => $previousStatus,
                     'new_status' => SubscriptionStatus::Suspended->value,
                     'asaas_status' => $remote->status,
+                    'subscription_id' => $local->id,
                 ],
             );
 

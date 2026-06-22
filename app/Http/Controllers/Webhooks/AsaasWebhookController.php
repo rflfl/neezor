@@ -199,22 +199,24 @@ final class AsaasWebhookController extends Controller
                 app(AuditLogger::class)->log(
                     actor: null,
                     action: 'subscription.payment_recovered',
-                    target: $subscription,
+                    target: $subscription->organization,
                     metadata: [
                         'asaas_event_id' => $payload['id'] ?? null,
                         'previous_status' => $previousStatus,
                         'source' => 'asaas_webhook',
+                        'subscription_id' => $subscription->id,
                     ],
                 );
             } else {
                 app(AuditLogger::class)->log(
                     actor: null,
                     action: 'subscription.payment_succeeded',
-                    target: $subscription,
+                    target: $subscription->organization,
                     metadata: [
                         'asaas_event_id' => $payload['id'] ?? null,
                         'amount' => $payload['payment']['value'] ?? null,
                         'source' => 'asaas_webhook',
+                        'subscription_id' => $subscription->id,
                     ],
                 );
             }
@@ -242,11 +244,12 @@ final class AsaasWebhookController extends Controller
             app(AuditLogger::class)->log(
                 actor: null,
                 action: 'subscription.payment_failed',
-                target: $subscription,
+                target: $subscription->organization,
                 metadata: [
                     'asaas_event_id' => $payload['id'] ?? null,
                     'source_event' => $eventName,
                     'source' => 'asaas_webhook',
+                    'subscription_id' => $subscription->id,
                 ],
             );
         });
@@ -267,10 +270,11 @@ final class AsaasWebhookController extends Controller
             app(AuditLogger::class)->log(
                 actor: null,
                 action: 'subscription.charge_refunded',
-                target: $subscription,
+                target: $subscription->organization,
                 metadata: [
                     'asaas_event_id' => $payload['id'] ?? null,
                     'source' => 'asaas_webhook',
+                    'subscription_id' => $subscription->id,
                 ],
             );
         });
@@ -287,11 +291,12 @@ final class AsaasWebhookController extends Controller
             app(AuditLogger::class)->log(
                 actor: null,
                 action: 'subscription.charge_chargeback',
-                target: $subscription,
+                target: $subscription->organization,
                 metadata: [
                     'asaas_event_id' => $payload['id'] ?? null,
                     'source_event' => $payload['event'] ?? null,
                     'source' => 'asaas_webhook',
+                    'subscription_id' => $subscription->id,
                 ],
             );
         });
@@ -313,10 +318,11 @@ final class AsaasWebhookController extends Controller
             app(AuditLogger::class)->log(
                 actor: null,
                 action: 'subscription.cancellation_finalized',
-                target: $subscription,
+                target: $subscription->organization,
                 metadata: [
                     'asaas_event_id' => $payload['id'] ?? null,
                     'source' => 'asaas_webhook',
+                    'subscription_id' => $subscription->id,
                 ],
             );
         });
@@ -338,10 +344,11 @@ final class AsaasWebhookController extends Controller
             app(AuditLogger::class)->log(
                 actor: null,
                 action: 'subscription.suspended_by_asaas',
-                target: $subscription,
+                target: $subscription->organization,
                 metadata: [
                     'asaas_event_id' => $payload['id'] ?? null,
                     'source' => 'asaas_webhook',
+                    'subscription_id' => $subscription->id,
                 ],
             );
         });
@@ -370,11 +377,12 @@ final class AsaasWebhookController extends Controller
             app(AuditLogger::class)->log(
                 actor: null,
                 action: 'subscription.pix_authorization_active',
-                target: $subscription,
+                target: $subscription->organization,
                 metadata: [
                     'asaas_event_id' => $payload['id'] ?? null,
                     'authorization_id' => $authId,
                     'source' => 'asaas_webhook',
+                    'subscription_id' => $subscription->id,
                 ],
             );
         });
@@ -397,10 +405,11 @@ final class AsaasWebhookController extends Controller
             app(AuditLogger::class)->log(
                 actor: null,
                 action: 'subscription.pix_authorization_revoked',
-                target: $subscription,
+                target: $subscription->organization,
                 metadata: [
                     'asaas_event_id' => $payload['id'] ?? null,
                     'source' => 'asaas_webhook',
+                    'subscription_id' => $subscription->id,
                 ],
             );
         });

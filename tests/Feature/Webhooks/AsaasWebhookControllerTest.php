@@ -7,12 +7,15 @@ use App\Models\AuditLog;
 use App\Models\Organization;
 use App\Models\Plan;
 use App\Models\Subscription;
+use App\Models\User;
 use App\Services\Admin\AuditLogger;
+use App\Services\Billing\BillingProvider;
 use App\Services\TenantManager;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
+use Mockery;
 use Tests\TestCase;
 
 class AsaasWebhookControllerTest extends TestCase
@@ -40,6 +43,7 @@ class AsaasWebhookControllerTest extends TestCase
     protected function tearDown(): void
     {
         TenantManager::clearCurrentTenant();
+        Mockery::close();
         parent::tearDown();
     }
 
@@ -122,7 +126,7 @@ class AsaasWebhookControllerTest extends TestCase
     {
         Log::shouldReceive('warning')
             ->once()
-            ->with('[asaas.webhook] Auth failed', \Mockery::on(function ($context) {
+            ->with('[asaas.webhook] Auth failed', Mockery::on(function ($context) {
                 return is_array($context)
                     && array_key_exists('ip', $context)
                     && array_key_exists('has_header', $context)
@@ -227,8 +231,8 @@ class AsaasWebhookControllerTest extends TestCase
 
         $this->assertDatabaseHas('audit_logs', [
             'action' => 'subscription.payment_succeeded',
-            'target_type' => Subscription::class,
-            'target_id' => $subscription->id,
+            'target_type' => Organization::class,
+            'target_id' => $org->id,
         ]);
     }
 
@@ -248,8 +252,8 @@ class AsaasWebhookControllerTest extends TestCase
 
         $this->assertDatabaseHas('audit_logs', [
             'action' => 'subscription.payment_recovered',
-            'target_type' => Subscription::class,
-            'target_id' => $subscription->id,
+            'target_type' => Organization::class,
+            'target_id' => $org->id,
         ]);
     }
 
@@ -296,8 +300,8 @@ class AsaasWebhookControllerTest extends TestCase
 
         $this->assertDatabaseHas('audit_logs', [
             'action' => 'subscription.payment_failed',
-            'target_type' => Subscription::class,
-            'target_id' => $subscription->id,
+            'target_type' => Organization::class,
+            'target_id' => $org->id,
         ]);
     }
 
@@ -312,7 +316,8 @@ class AsaasWebhookControllerTest extends TestCase
         $this->assertSame('past_due', $subscription->status);
         $this->assertDatabaseHas('audit_logs', [
             'action' => 'subscription.payment_failed',
-            'target_id' => $subscription->id,
+            'target_type' => Organization::class,
+            'target_id' => $org->id,
         ]);
     }
 
@@ -331,7 +336,8 @@ class AsaasWebhookControllerTest extends TestCase
 
         $this->assertDatabaseHas('audit_logs', [
             'action' => 'subscription.charge_refunded',
-            'target_id' => $subscription->id,
+            'target_type' => Organization::class,
+            'target_id' => $org->id,
         ]);
     }
 
@@ -349,7 +355,8 @@ class AsaasWebhookControllerTest extends TestCase
         $this->assertSame('active', $subscription->status);
         $this->assertDatabaseHas('audit_logs', [
             'action' => 'subscription.charge_chargeback',
-            'target_id' => $subscription->id,
+            'target_type' => Organization::class,
+            'target_id' => $org->id,
         ]);
     }
 
@@ -369,7 +376,8 @@ class AsaasWebhookControllerTest extends TestCase
 
         $this->assertDatabaseHas('audit_logs', [
             'action' => 'subscription.cancellation_finalized',
-            'target_id' => $subscription->id,
+            'target_type' => Organization::class,
+            'target_id' => $org->id,
         ]);
     }
 
@@ -390,7 +398,8 @@ class AsaasWebhookControllerTest extends TestCase
 
         $this->assertDatabaseHas('audit_logs', [
             'action' => 'subscription.suspended_by_asaas',
-            'target_id' => $subscription->id,
+            'target_type' => Organization::class,
+            'target_id' => $org->id,
         ]);
     }
 
@@ -413,7 +422,8 @@ class AsaasWebhookControllerTest extends TestCase
 
         $this->assertDatabaseHas('audit_logs', [
             'action' => 'subscription.pix_authorization_active',
-            'target_id' => $subscription->id,
+            'target_type' => Organization::class,
+            'target_id' => $org->id,
         ]);
     }
 
@@ -433,7 +443,8 @@ class AsaasWebhookControllerTest extends TestCase
 
         $this->assertDatabaseHas('audit_logs', [
             'action' => 'subscription.pix_authorization_revoked',
-            'target_id' => $subscription->id,
+            'target_type' => Organization::class,
+            'target_id' => $org->id,
         ]);
     }
 
@@ -494,7 +505,7 @@ class AsaasWebhookControllerTest extends TestCase
     {
         [$org, $subscription] = $this->provisionAsaasSubscription('active');
 
-        $mock = \Mockery::mock(AuditLogger::class);
+        $mock = Mockery::mock(AuditLogger::class);
         $mock->shouldReceive('log')->andThrow(new \RuntimeException('boom-from-test'));
         $this->app->instance(AuditLogger::class, $mock);
 
@@ -542,7 +553,8 @@ class AsaasWebhookControllerTest extends TestCase
 
         $this->assertDatabaseHas('audit_logs', [
             'action' => 'subscription.payment_failed',
-            'target_id' => $subscription->id,
+            'target_type' => Organization::class,
+            'target_id' => $org->id,
         ]);
     }
 
@@ -618,5 +630,170 @@ class AsaasWebhookControllerTest extends TestCase
             $this->postJson('/api/webhooks/asaas', $payload, $this->validAuthHeaders())
                 ->assertOk();
         }
+    }
+
+    // -- Round-trip: webhook -> audit log -> /api/billing/snapshot history --
+    //
+    // The Asaas webhook handlers write audit rows that MUST surface in the
+    // tenant's `/billing` history. The `BillingController::snapshot` filter
+    // hard-requires `target_type = Organization::class` and
+    // `target_id = $organization->id`, so the webhook must target the
+    // organization, not the subscription. These tests pin that contract.
+
+    public function test_payment_received_round_trip_surfaces_in_billing_snapshot_history(): void
+    {
+        [$org, $subscription] = $this->provisionAsaasSubscription('active');
+
+        $user = User::factory()->create();
+        $user->organizations()->attach($org, ['role' => 'admin']);
+        $user->update(['current_organization_id' => $org->id]);
+        TenantManager::setCurrentTenant($org);
+
+        $billing = Mockery::mock(BillingProvider::class);
+        $billing->shouldReceive('getCurrentSubscription')
+            ->with(Mockery::on(fn ($arg) => $arg instanceof Organization && $arg->id === $org->id))
+            ->andReturn($subscription);
+        $this->app->instance(BillingProvider::class, $billing);
+
+        $payload = $this->buildPayload('PAYMENT_RECEIVED');
+        $this->postJson('/api/webhooks/asaas', $payload, $this->validAuthHeaders())->assertOk();
+
+        $response = $this->actingAs($user)->getJson('/api/billing/snapshot');
+        $response->assertOk();
+
+        $history = $response->json('history');
+        $this->assertIsArray($history);
+
+        $row = collect($history)->firstWhere('action', 'subscription.payment_succeeded');
+        $this->assertNotNull(
+            $row,
+            'PAYMENT_RECEIVED must surface in /billing history under subscription.payment_succeeded',
+        );
+        $this->assertSame('Sistema', $row['by']);
+        $this->assertSame('asaas_webhook', $row['source']);
+
+        $auditRow = AuditLog::where('action', 'subscription.payment_succeeded')
+            ->where('target_type', Organization::class)
+            ->where('target_id', $org->id)
+            ->first();
+        $this->assertNotNull($auditRow);
+        $this->assertSame($subscription->id, $auditRow->metadata['subscription_id']);
+    }
+
+    public function test_payment_overdue_round_trip_surfaces_in_billing_snapshot_history(): void
+    {
+        [$org, $subscription] = $this->provisionAsaasSubscription('active');
+
+        $orgId = $org->id;
+        $user = User::factory()->create();
+        $user->organizations()->attach($org, ['role' => 'admin']);
+        $user->update(['current_organization_id' => $org->id]);
+        TenantManager::setCurrentTenant($org);
+
+        $billing = Mockery::mock(BillingProvider::class);
+        $billing->shouldReceive('getCurrentSubscription')
+            ->with(Mockery::on(fn ($arg) => $arg instanceof Organization && $arg->id === $orgId))
+            ->andReturn($subscription);
+        $this->app->instance(BillingProvider::class, $billing);
+
+        $payload = $this->buildPayload('PAYMENT_OVERDUE');
+        $this->postJson('/api/webhooks/asaas', $payload, $this->validAuthHeaders())->assertOk();
+
+        $org->refresh();
+        $org->update(['status' => 'active']);
+
+        $response = $this->actingAs($user)->getJson('/api/billing/snapshot');
+        $response->assertOk();
+
+        $history = $response->json('history');
+        $row = collect($history)->firstWhere('action', 'subscription.payment_failed');
+        $this->assertNotNull(
+            $row,
+            'PAYMENT_OVERDUE must surface in /billing history under subscription.payment_failed',
+        );
+        $this->assertSame('asaas_webhook', $row['source']);
+
+        $auditRow = AuditLog::where('action', 'subscription.payment_failed')
+            ->where('target_type', Organization::class)
+            ->where('target_id', $org->id)
+            ->first();
+        $this->assertNotNull($auditRow);
+        $this->assertSame($subscription->id, $auditRow->metadata['subscription_id']);
+    }
+
+    public function test_pix_authorization_active_round_trip_surfaces_in_billing_snapshot_history(): void
+    {
+        [$org, $subscription] = $this->provisionAsaasSubscription('trialing');
+
+        $user = User::factory()->create();
+        $user->organizations()->attach($org, ['role' => 'admin']);
+        $user->update(['current_organization_id' => $org->id]);
+        TenantManager::setCurrentTenant($org);
+
+        $billing = Mockery::mock(BillingProvider::class);
+        $billing->shouldReceive('getCurrentSubscription')
+            ->with(Mockery::on(fn ($arg) => $arg instanceof Organization && $arg->id === $org->id))
+            ->andReturn($subscription);
+        $this->app->instance(BillingProvider::class, $billing);
+
+        $payload = $this->buildPayload('pix/automatic/authorization/active');
+        $this->postJson('/api/webhooks/asaas', $payload, $this->validAuthHeaders())->assertOk();
+
+        $response = $this->actingAs($user)->getJson('/api/billing/snapshot');
+        $response->assertOk();
+
+        $history = $response->json('history');
+        $row = collect($history)->firstWhere('action', 'subscription.pix_authorization_active');
+        $this->assertNotNull(
+            $row,
+            'pix_authorization_active must surface in /billing history',
+        );
+
+        $auditRow = AuditLog::where('action', 'subscription.pix_authorization_active')
+            ->where('target_type', Organization::class)
+            ->where('target_id', $org->id)
+            ->first();
+        $this->assertNotNull($auditRow);
+        $this->assertSame($subscription->id, $auditRow->metadata['subscription_id']);
+    }
+
+    public function test_subscription_deleted_round_trip_surfaces_in_billing_snapshot_history(): void
+    {
+        [$org, $subscription] = $this->provisionAsaasSubscription('active');
+
+        $orgId = $org->id;
+        $user = User::factory()->create();
+        $user->organizations()->attach($org, ['role' => 'admin']);
+        $user->update(['current_organization_id' => $org->id]);
+        TenantManager::setCurrentTenant($org);
+
+        $billing = Mockery::mock(BillingProvider::class);
+        $billing->shouldReceive('getCurrentSubscription')
+            ->with(Mockery::on(fn ($arg) => $arg instanceof Organization && $arg->id === $orgId))
+            ->andReturn($subscription);
+        $this->app->instance(BillingProvider::class, $billing);
+
+        $payload = $this->buildPayload('SUBSCRIPTION_DELETED');
+        $this->postJson('/api/webhooks/asaas', $payload, $this->validAuthHeaders())->assertOk();
+
+        $org->refresh();
+        $org->update(['status' => 'active']);
+
+        $response = $this->actingAs($user)->getJson('/api/billing/snapshot');
+        $response->assertOk();
+
+        $history = $response->json('history');
+        $row = collect($history)->firstWhere('action', 'subscription.cancellation_finalized');
+        $this->assertNotNull(
+            $row,
+            'SUBSCRIPTION_DELETED must surface in /billing history under subscription.cancellation_finalized',
+        );
+
+        $auditRow = AuditLog::where('action', 'subscription.cancellation_finalized')
+            ->where('target_type', Organization::class)
+            ->where('target_id', $org->id)
+            ->first();
+        $this->assertNotNull($auditRow);
+        $this->assertSame($subscription->id, $auditRow->metadata['subscription_id']);
     }
 }

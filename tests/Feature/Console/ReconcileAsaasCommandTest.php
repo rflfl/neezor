@@ -120,8 +120,8 @@ class ReconcileAsaasCommandTest extends TestCase
         $this->assertSame('suspended', $org->fresh()->status);
 
         $log = AuditLog::where('action', 'subscription.suspended_for_nonpayment')
-            ->where('target_type', Subscription::class)
-            ->where('target_id', $subscription->id)
+            ->where('target_type', Organization::class)
+            ->where('target_id', $org->id)
             ->first();
 
         $this->assertNotNull($log);
@@ -203,8 +203,8 @@ class ReconcileAsaasCommandTest extends TestCase
         $this->assertSame('active', $org->fresh()->status);
 
         $log = AuditLog::where('action', 'subscription.payment_recovered')
-            ->where('target_type', Subscription::class)
-            ->where('target_id', $subscription->id)
+            ->where('target_type', Organization::class)
+            ->where('target_id', $org->id)
             ->first();
 
         $this->assertNotNull($log);
@@ -236,8 +236,8 @@ class ReconcileAsaasCommandTest extends TestCase
         $this->assertSame('suspended', $org->fresh()->status);
 
         $log = AuditLog::where('action', 'subscription.asaas_state_drift')
-            ->where('target_type', Subscription::class)
-            ->where('target_id', $subscription->id)
+            ->where('target_type', Organization::class)
+            ->where('target_id', $org->id)
             ->first();
 
         $this->assertNotNull($log);
@@ -409,7 +409,7 @@ class ReconcileAsaasCommandTest extends TestCase
 
         $this->assertSame('suspended', $subscription->fresh()->status);
         $this->assertSame(1, AuditLog::where('action', 'subscription.suspended_for_nonpayment')
-            ->where('target_id', $subscription->id)
+            ->where('target_id', $org->id)
             ->count());
     }
 
