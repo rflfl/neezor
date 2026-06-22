@@ -15,9 +15,13 @@ use App\Services\Billing\AsaasBillingProvider;
 use App\Services\Billing\BillingProviderResolver;
 use App\Services\Billing\ManualBillingProvider;
 use App\Services\TenantManager;
+use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Config;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
+use LogicException;
 use Mockery;
 use Mockery\MockInterface;
 use Tests\TestCase;
@@ -411,5 +415,140 @@ class AsaasBillingProviderSubscribeTest extends TestCase
         $this->assertSame('cus_existing', $auditLogs[1]->metadata['customer_id']);
         $this->assertSame('pix_auto_first', $auditLogs[0]->metadata['authorization_id']);
         $this->assertSame('pix_auto_second', $auditLogs[1]->metadata['authorization_id']);
+    }
+
+    /**
+     * Regression: issue_004 — partial-failure window.
+     *
+     * If `Organization::update` throws inside `DB::transaction`, the
+     * transaction must roll back and the local `provider_customer_id`
+     * must stay `null` (so the next `subscribe()` retry cannot
+     * accidentally reuse a "phantom" cached ID). The remote
+     * `createCustomer` was already invoked, but the Asaas side has its
+     * own 24h idempotency story (out of scope here) — what we are
+     * guaranteeing is that the local org row is not left half-written.
+     *
+     * The local update is forced to fail by a one-shot
+     * `eloquent.updating: App\Models\Organization` listener registered
+     * via the named `Event::listen` API so it can be cleanly
+     * unregistered via `Event::forget` in `finally` and never leak to
+     * other tests.
+     */
+    public function test_ensure_asaas_customer_rolls_back_when_local_update_throws(): void
+    {
+        $eventKey = 'eloquent.updating: '.Organization::class;
+
+        Event::listen($eventKey, function (Organization $organization) {
+            if ($organization->isDirty('provider_customer_id')
+                && $organization->getOriginal('provider_customer_id') === null
+                && $organization->provider_customer_id !== null) {
+                throw new QueryException(
+                    'sqlite',
+                    'UPDATE organizations SET provider_customer_id = ?',
+                    [$organization->provider_customer_id],
+                    new \Exception('simulated transient DB failure'),
+                );
+            }
+        });
+
+        try {
+            $org = Organization::factory()->create([
+                'plan' => 'basic',
+                'status' => 'trialing',
+                'provider_customer_id' => null,
+            ]);
+
+            $asaasClient = Mockery::mock(AsaasClient::class);
+            $asaasClient->shouldReceive('createCustomer')
+                ->once()
+                ->andReturn($this->customerDto('cus_rollback_1'));
+            $asaasClient->shouldReceive('createPixAutomaticAuthorization')
+                ->never();
+
+            $provider = $this->newProvider($asaasClient);
+
+            $sawThrow = false;
+            try {
+                $provider->subscribe($org, '12345678909', 'owner@salon.test');
+                $this->fail('subscribe() should have thrown because Organization::update was forced to fail inside the transaction');
+            } catch (QueryException $e) {
+                $sawThrow = true;
+            }
+
+            $this->assertTrue($sawThrow, 'subscribe() must surface the simulated local update failure');
+            $this->assertNull(
+                $org->fresh()->provider_customer_id,
+                'rolled-back transaction must not leave provider_customer_id persisted',
+            );
+        } finally {
+            Event::forget($eventKey);
+        }
+    }
+
+    /**
+     * Regression: issue_004 — when the transaction commits but the
+     * post-commit re-read of `Organization::fresh()->provider_customer_id`
+     * is empty (simulating a "remote succeeded, local commit lost"
+     * race), the provider must surface a `LogicException` rather than
+     * silently returning a customer ID the local DB has no record of.
+     * This guarantees the controller returns a 5xx and the tenant
+     * can retry without producing a duplicate Asaas customer.
+     *
+     * The "lost commit" is simulated by a one-shot
+     * `eloquent.updated: App\Models\Organization` listener that
+     * nulls the column out of band (via a raw query) right after the
+     * SQL UPDATE runs. The listener is registered with a named key
+     * so it can be cleanly forgotten in `finally`.
+     */
+    public function test_ensure_asaas_customer_throws_when_post_commit_reread_is_empty(): void
+    {
+        $eventKey = 'eloquent.updated: '.Organization::class;
+
+        Event::listen($eventKey, function (Organization $organization) {
+            if ($organization->wasChanged('provider_customer_id')
+                && $organization->getOriginal('provider_customer_id') === null
+                && $organization->provider_customer_id !== null) {
+                DB::table('organizations')
+                    ->where('id', $organization->id)
+                    ->update(['provider_customer_id' => null]);
+            }
+        });
+
+        try {
+            $org = Organization::factory()->create([
+                'plan' => 'basic',
+                'status' => 'trialing',
+                'provider_customer_id' => null,
+            ]);
+
+            $asaasClient = Mockery::mock(AsaasClient::class);
+            $asaasClient->shouldReceive('createCustomer')
+                ->once()
+                ->andReturn($this->customerDto('cus_lost_1'));
+            $asaasClient->shouldReceive('createPixAutomaticAuthorization')
+                ->never();
+
+            $provider = $this->newProvider($asaasClient);
+
+            $sawThrow = false;
+            try {
+                $provider->subscribe($org, '12345678909', 'owner@salon.test');
+                $this->fail('subscribe() should have thrown LogicException when the post-commit re-read of provider_customer_id is empty');
+            } catch (LogicException $e) {
+                $sawThrow = true;
+                $this->assertStringContainsString(
+                    'Asaas customer was created remotely but could not be persisted',
+                    $e->getMessage(),
+                );
+            }
+
+            $this->assertTrue($sawThrow);
+            $this->assertNull(
+                $org->fresh()->provider_customer_id,
+                'post-commit re-read must observe that the local row is empty',
+            );
+        } finally {
+            Event::forget($eventKey);
+        }
     }
 }
