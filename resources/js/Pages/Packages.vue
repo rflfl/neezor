@@ -74,8 +74,8 @@ async function searchCustomers(query: string) {
     return;
   }
   try {
-    const data = await api.get(`/customers?search=${query}&active=true`);
-    customers.value = data.data || [];
+    const data = await api.get(`/customers?search=${query}&active=true&all=true`);
+    customers.value = Array.isArray(data) ? data : (data.data || []);
   } catch (e) {
     console.error('Erro ao buscar clientes:', e);
   }

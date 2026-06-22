@@ -22,6 +22,10 @@ class CustomerController extends Controller
             $query->where('active', $request->boolean('active'));
         }
 
+        if ($request->boolean('all')) {
+            return $query->get();
+        }
+
         return $query->paginate(20);
     }
 
