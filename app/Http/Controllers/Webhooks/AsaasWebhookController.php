@@ -135,6 +135,8 @@ final class AsaasWebhookController extends Controller
             'PAYMENT_REFUNDED', 'PAYMENT_REFUND_IN_PROGRESS',
             'PAYMENT_CHARGEBACK_REQUESTED', 'PAYMENT_CHARGEBACK_DISPUTE',
             'SUBSCRIPTION_DELETED', 'SUBSCRIPTION_INACTIVATED',
+            'pix/automatic/authorization/active',
+            'pix/automatic/authorization/revoked',
         ], true) && ! empty($payload['customer'])) {
             $organization = Organization::query()
                 ->where('provider_customer_id', (string) $payload['customer'])

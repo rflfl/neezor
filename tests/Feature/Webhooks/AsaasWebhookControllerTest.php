@@ -648,6 +648,107 @@ class AsaasWebhookControllerTest extends TestCase
         ]);
     }
 
+    public function test_pix_authorization_active_falls_back_to_customer_id_when_provider_subscription_id_unknown(): void
+    {
+        $org = Organization::factory()->create([
+            'plan' => 'basic',
+            'status' => 'active',
+            'provider_customer_id' => 'cus_12345',
+        ]);
+
+        $subscription = Subscription::factory()->create([
+            'organization_id' => $org->id,
+            'plan_id' => $this->plan->id,
+            'status' => 'trialing',
+            'provider' => 'asaas',
+            'provider_subscription_id' => null,
+        ]);
+
+        $authorizationId = 'aut_'.Str::random(16);
+        $payload = $this->buildPayload('pix/automatic/authorization/active', [
+            'subscription' => 'sub_99999',
+            'customer' => 'cus_12345',
+            'authorization' => [
+                'id' => $authorizationId,
+                'status' => 'ACTIVE',
+                'subscription' => 'sub_99999',
+            ],
+        ]);
+
+        $this->postJson('/api/webhooks/asaas', $payload, $this->validAuthHeaders())
+            ->assertOk()
+            ->assertJson(['ok' => true]);
+
+        $subscription->refresh();
+        $this->assertSame(
+            'sub_99999',
+            $subscription->provider_subscription_id,
+            'Customer-id fallback must persist the Asaas subscription ID back to the local Subscription row.',
+        );
+        $this->assertSame(
+            $authorizationId,
+            $subscription->asaas_pix_authorization_id,
+            'Customer-id fallback must persist the Asaas authorization ID on pix_authorization_active.',
+        );
+        $this->assertSame(
+            'active',
+            $subscription->status,
+            'pix_authorization_active via customer-id fallback must transition trialing -> active.',
+        );
+
+        $this->assertDatabaseHas('audit_logs', [
+            'action' => 'subscription.pix_authorization_active',
+            'target_type' => Organization::class,
+            'target_id' => $org->id,
+        ]);
+    }
+
+    public function test_pix_authorization_revoked_falls_back_to_customer_id_when_provider_subscription_id_unknown(): void
+    {
+        $org = Organization::factory()->create([
+            'plan' => 'basic',
+            'status' => 'active',
+            'provider_customer_id' => 'cus_12345',
+        ]);
+
+        $subscription = Subscription::factory()->create([
+            'organization_id' => $org->id,
+            'plan_id' => $this->plan->id,
+            'status' => 'active',
+            'provider' => 'asaas',
+            'provider_subscription_id' => null,
+        ]);
+
+        $payload = $this->buildPayload('pix/automatic/authorization/revoked', [
+            'subscription' => 'sub_99999',
+            'customer' => 'cus_12345',
+        ]);
+
+        $this->postJson('/api/webhooks/asaas', $payload, $this->validAuthHeaders())
+            ->assertOk()
+            ->assertJson(['ok' => true]);
+
+        $subscription->refresh();
+        $this->assertSame(
+            'sub_99999',
+            $subscription->provider_subscription_id,
+            'Customer-id fallback must persist the Asaas subscription ID back to the local Subscription row.',
+        );
+        $this->assertSame(
+            'past_due',
+            $subscription->status,
+            'pix_authorization_revoked via customer-id fallback must transition active -> past_due.',
+        );
+        $this->assertSame('overdue', $subscription->last_payment_status);
+        $this->assertNotNull($subscription->last_payment_failure_at);
+
+        $this->assertDatabaseHas('audit_logs', [
+            'action' => 'subscription.pix_authorization_revoked',
+            'target_type' => Organization::class,
+            'target_id' => $org->id,
+        ]);
+    }
+
     // -- fallbacks ----------------------------------------------------------
 
     public function test_unknown_event_type_returns_200_with_processing_error(): void
