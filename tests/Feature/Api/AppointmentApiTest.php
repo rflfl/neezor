@@ -8,12 +8,11 @@ use App\Models\DailyServiceEntry;
 use App\Models\Organization;
 use App\Models\Professional;
 use App\Models\Service;
-use App\Models\ServicePackagePurchase;
-use App\Models\ServicePackageTemplate;
 use App\Models\User;
 use App\Services\TenantManager;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Tests\TestCase;
 
 class AppointmentApiTest extends TestCase
@@ -107,7 +106,7 @@ class AppointmentApiTest extends TestCase
     }
 
     // test
-    public function test_single_appointment_create_unchanged_without_auto_schedule()
+    public function test_single_appointment_create_with_sessions_count_1_works()
     {
         $data = [
             'customer_id' => $this->customer->id,
@@ -134,39 +133,18 @@ class AppointmentApiTest extends TestCase
                 'professional_percentage',
                 'professional_amount',
                 'salon_amount',
-                'package_suggestion',
+                'session_number',
+                'sessions_total',
+                'has_conflict',
+                'is_first_session',
             ]);
 
-        $this->assertNull($response->json('package_suggestion'));
+        $this->assertNull($response->json('session_number'));
+        $this->assertNull($response->json('sessions_total'));
+        $this->assertFalse($response->json('has_conflict'));
+        $this->assertFalse($response->json('is_first_session'));
+        $this->assertNull($response->json('series_id'));
         $this->assertDatabaseCount('appointments', 1);
-        $this->assertDatabaseCount('service_package_usages', 0);
-    }
-
-    // test
-    public function test_single_appointment_with_active_package_still_returns_package_suggestion()
-    {
-        $template = ServicePackageTemplate::factory()->create(['name' => 'Pacote Manicure']);
-        ServicePackagePurchase::factory()->create([
-            'customer_id' => $this->customer->id,
-            'package_template_id' => $template->id,
-            'sessions_total' => 4,
-            'sessions_remaining' => 3,
-        ]);
-
-        $data = [
-            'customer_id' => $this->customer->id,
-            'professional_id' => $this->professional->id,
-            'service_id' => $this->service->id,
-            'appointment_date' => today()->format('Y-m-d'),
-            'starts_at' => '10:00',
-        ];
-
-        $response = $this->actingAs($this->user)
-            ->postJson('/api/appointments', $data);
-
-        $response->assertCreated()
-            ->assertJsonPath('package_suggestion.template_name', 'Pacote Manicure')
-            ->assertJsonPath('package_suggestion.sessions_remaining', 3);
     }
 
     // test
@@ -471,20 +449,15 @@ class AppointmentApiTest extends TestCase
             'PATCH that only changes status must issue exactly one UPDATE on appointments, got '.$updateCount);
     }
 
-    public function test_update_on_package_appointment_does_not_trigger_per_response_session_or_conflict_queries(): void
+    public function test_update_on_series_appointment_does_not_trigger_per_response_session_or_conflict_queries(): void
     {
-        $template = ServicePackageTemplate::factory()->create();
-        $package = ServicePackagePurchase::factory()->create([
-            'customer_id' => $this->customer->id,
-            'package_template_id' => $template->id,
-            'sessions_total' => 3,
-        ]);
+        $seriesId = (string) Str::orderedUuid();
 
         Appointment::factory()->create([
             'customer_id' => $this->customer->id,
             'professional_id' => $this->professional->id,
             'service_id' => $this->service->id,
-            'package_purchase_id' => $package->id,
+            'series_id' => $seriesId,
             'appointment_date' => '2026-06-01',
             'starts_at' => '10:00',
         ]);
@@ -493,10 +466,19 @@ class AppointmentApiTest extends TestCase
             'customer_id' => $this->customer->id,
             'professional_id' => $this->professional->id,
             'service_id' => $this->service->id,
-            'package_purchase_id' => $package->id,
+            'series_id' => $seriesId,
             'appointment_date' => '2026-06-08',
             'starts_at' => '10:00',
             'status' => 'scheduled',
+        ]);
+
+        $third = Appointment::factory()->create([
+            'customer_id' => $this->customer->id,
+            'professional_id' => $this->professional->id,
+            'service_id' => $this->service->id,
+            'series_id' => $seriesId,
+            'appointment_date' => '2026-06-15',
+            'starts_at' => '10:00',
         ]);
 
         $this->actingAs($this->user);
@@ -526,21 +508,12 @@ class AppointmentApiTest extends TestCase
                 && str_contains($q['query'], 'where "id" != ?'))
             ->count();
 
-        $lazyPackagePurchaseQueries = collect($queries)
-            ->filter(fn ($q) => str_contains($q['query'], 'select * from "service_package_purchases" where "id" = ?')
-                && str_contains($q['query'], 'limit 1'))
-            ->count();
-
         $this->assertSame(0, $sessionNumberQueries,
-            'PATCH response on a package appointment must not run the session_number accessor query, got '
+            'PATCH response on a series appointment must not run the session_number accessor query, got '
                 .$sessionNumberQueries.' ('.json_encode(array_map(fn ($q) => $q['query'], $queries)).')');
 
         $this->assertSame(0, $hasConflictQueries,
-            'PATCH response on a package appointment must not run computeHasConflict, got '.$hasConflictQueries);
-
-        $this->assertSame(0, $lazyPackagePurchaseQueries,
-            'PATCH response on a package appointment must not lazy-load service_package_purchases, got '
-                .$lazyPackagePurchaseQueries);
+            'PATCH response on a series appointment must not run computeHasConflict, got '.$hasConflictQueries);
     }
 
     // test
@@ -654,20 +627,15 @@ class AppointmentApiTest extends TestCase
         );
     }
 
-    public function test_index_includes_session_number_and_sessions_total_for_package_appointments(): void
+    public function test_index_includes_session_number_and_sessions_total_for_series_appointments(): void
     {
-        $template = ServicePackageTemplate::factory()->create();
-        $package = ServicePackagePurchase::factory()->create([
-            'customer_id' => $this->customer->id,
-            'package_template_id' => $template->id,
-            'sessions_total' => 4,
-        ]);
+        $seriesId = (string) Str::orderedUuid();
 
         $linked1 = Appointment::factory()->create([
             'customer_id' => $this->customer->id,
             'professional_id' => $this->professional->id,
             'service_id' => $this->service->id,
-            'package_purchase_id' => $package->id,
+            'series_id' => $seriesId,
             'appointment_date' => '2026-06-01',
             'starts_at' => '09:00',
         ]);
@@ -676,7 +644,7 @@ class AppointmentApiTest extends TestCase
             'customer_id' => $this->customer->id,
             'professional_id' => $this->professional->id,
             'service_id' => $this->service->id,
-            'package_purchase_id' => $package->id,
+            'series_id' => $seriesId,
             'appointment_date' => '2026-06-08',
             'starts_at' => '09:00',
         ]);
@@ -685,7 +653,6 @@ class AppointmentApiTest extends TestCase
             'customer_id' => $this->customer->id,
             'professional_id' => $this->professional->id,
             'service_id' => $this->service->id,
-            'package_purchase_id' => null,
         ]);
 
         $response = $this->actingAs($this->user)
@@ -698,10 +665,10 @@ class AppointmentApiTest extends TestCase
         $this->assertArrayHasKey('session_number', $data[$linked1->id]);
         $this->assertArrayHasKey('sessions_total', $data[$linked1->id]);
         $this->assertSame(1, $data[$linked1->id]['session_number']);
-        $this->assertSame(4, $data[$linked1->id]['sessions_total']);
+        $this->assertSame(2, $data[$linked1->id]['sessions_total']);
 
         $this->assertSame(2, $data[$linked2->id]['session_number']);
-        $this->assertSame(4, $data[$linked2->id]['sessions_total']);
+        $this->assertSame(2, $data[$linked2->id]['sessions_total']);
 
         $this->assertNull($data[$unlinked->id]['session_number']);
         $this->assertNull($data[$unlinked->id]['sessions_total']);
@@ -709,12 +676,7 @@ class AppointmentApiTest extends TestCase
 
     public function test_index_filters_by_date_and_returns_session_metadata(): void
     {
-        $template = ServicePackageTemplate::factory()->create();
-        $package = ServicePackagePurchase::factory()->create([
-            'customer_id' => $this->customer->id,
-            'package_template_id' => $template->id,
-            'sessions_total' => 3,
-        ]);
+        $seriesId = (string) Str::orderedUuid();
 
         $target = '2026-07-15';
 
@@ -722,7 +684,7 @@ class AppointmentApiTest extends TestCase
             'customer_id' => $this->customer->id,
             'professional_id' => $this->professional->id,
             'service_id' => $this->service->id,
-            'package_purchase_id' => $package->id,
+            'series_id' => $seriesId,
             'appointment_date' => $target,
             'starts_at' => '10:00',
         ]);
@@ -731,7 +693,7 @@ class AppointmentApiTest extends TestCase
             'customer_id' => $this->customer->id,
             'professional_id' => $this->professional->id,
             'service_id' => $this->service->id,
-            'package_purchase_id' => $package->id,
+            'series_id' => $seriesId,
             'appointment_date' => $target,
             'starts_at' => '11:00',
         ]);
@@ -740,7 +702,6 @@ class AppointmentApiTest extends TestCase
             'customer_id' => $this->customer->id,
             'professional_id' => $this->professional->id,
             'service_id' => $this->service->id,
-            'package_purchase_id' => null,
             'appointment_date' => $target,
         ]);
 
@@ -763,20 +724,15 @@ class AppointmentApiTest extends TestCase
         }
     }
 
-    public function test_show_includes_session_number_and_sessions_total_for_package_appointment(): void
+    public function test_show_includes_session_number_and_sessions_total_for_series_appointment(): void
     {
-        $template = ServicePackageTemplate::factory()->create();
-        $package = ServicePackagePurchase::factory()->create([
-            'customer_id' => $this->customer->id,
-            'package_template_id' => $template->id,
-            'sessions_total' => 4,
-        ]);
+        $seriesId = (string) Str::orderedUuid();
 
         $first = Appointment::factory()->create([
             'customer_id' => $this->customer->id,
             'professional_id' => $this->professional->id,
             'service_id' => $this->service->id,
-            'package_purchase_id' => $package->id,
+            'series_id' => $seriesId,
             'appointment_date' => '2026-06-01',
             'starts_at' => '10:00',
         ]);
@@ -785,7 +741,7 @@ class AppointmentApiTest extends TestCase
             'customer_id' => $this->customer->id,
             'professional_id' => $this->professional->id,
             'service_id' => $this->service->id,
-            'package_purchase_id' => $package->id,
+            'series_id' => $seriesId,
             'appointment_date' => '2026-06-08',
             'starts_at' => '10:00',
         ]);
@@ -795,23 +751,22 @@ class AppointmentApiTest extends TestCase
 
         $response->assertOk();
         $this->assertSame(2, $response->json('session_number'));
-        $this->assertSame(4, $response->json('sessions_total'));
+        $this->assertSame(2, $response->json('sessions_total'));
 
         $responseFirst = $this->actingAs($this->user)
             ->getJson("/api/appointments/{$first->id}");
 
         $responseFirst->assertOk();
         $this->assertSame(1, $responseFirst->json('session_number'));
-        $this->assertSame(4, $responseFirst->json('sessions_total'));
+        $this->assertSame(2, $responseFirst->json('sessions_total'));
     }
 
-    public function test_show_includes_null_session_fields_for_non_package_appointment(): void
+    public function test_show_includes_null_session_fields_for_non_series_appointment(): void
     {
         $appointment = Appointment::factory()->create([
             'customer_id' => $this->customer->id,
             'professional_id' => $this->professional->id,
             'service_id' => $this->service->id,
-            'package_purchase_id' => null,
         ]);
 
         $response = $this->actingAs($this->user)
@@ -838,7 +793,7 @@ class AppointmentApiTest extends TestCase
 
         $queries = DB::getQueryLog();
         $sessionQueries = collect($queries)
-            ->filter(fn ($q) => str_contains($q['query'], 'service_package_purchases')
+            ->filter(fn ($q) => str_contains($q['query'], 'series_id')
                 && str_contains($q['query'], 'in ('))
             ->count();
 
@@ -846,27 +801,17 @@ class AppointmentApiTest extends TestCase
             'Empty list should not trigger session_number queries, got '.$sessionQueries);
     }
 
-    public function test_index_for_20_appointments_across_2_packages_adds_exactly_2_extra_session_queries(): void
+    public function test_index_for_20_appointments_across_2_series_adds_exactly_2_extra_session_queries(): void
     {
-        $templateA = ServicePackageTemplate::factory()->create();
-        $templateB = ServicePackageTemplate::factory()->create();
-        $packageA = ServicePackagePurchase::factory()->create([
-            'customer_id' => $this->customer->id,
-            'package_template_id' => $templateA->id,
-            'sessions_total' => 10,
-        ]);
-        $packageB = ServicePackagePurchase::factory()->create([
-            'customer_id' => $this->customer->id,
-            'package_template_id' => $templateB->id,
-            'sessions_total' => 10,
-        ]);
+        $seriesA = (string) Str::orderedUuid();
+        $seriesB = (string) Str::orderedUuid();
 
         for ($i = 1; $i <= 10; $i++) {
             Appointment::factory()->create([
                 'customer_id' => $this->customer->id,
                 'professional_id' => $this->professional->id,
                 'service_id' => $this->service->id,
-                'package_purchase_id' => $packageA->id,
+                'series_id' => $seriesA,
                 'appointment_date' => sprintf('2026-08-%02d', $i),
                 'starts_at' => '10:00',
             ]);
@@ -877,7 +822,7 @@ class AppointmentApiTest extends TestCase
                 'customer_id' => $this->customer->id,
                 'professional_id' => $this->professional->id,
                 'service_id' => $this->service->id,
-                'package_purchase_id' => $packageB->id,
+                'series_id' => $seriesB,
                 'appointment_date' => sprintf('2026-09-%02d', $i),
                 'starts_at' => '10:00',
             ]);
@@ -894,94 +839,68 @@ class AppointmentApiTest extends TestCase
         $this->assertCount(20, $response->json('data'));
 
         $queries = DB::getQueryLog();
-        $sessionPurchaseQueries = collect($queries)
-            ->filter(fn ($q) => str_contains($q['query'], 'service_package_purchases')
-                && str_contains($q['query'], 'in ('))
-            ->count();
-
-        $sessionAppointmentGroupQueries = collect($queries)
+        $sessionGroupQueries = collect($queries)
             ->filter(fn ($q) => str_contains($q['query'], 'appointments')
-                && str_contains($q['query'], 'package_purchase_id')
+                && str_contains($q['query'], 'series_id')
                 && str_contains($q['query'], 'in ('))
             ->count();
 
-        $this->assertSame(1, $sessionPurchaseQueries,
-            'Expected exactly 1 service_package_purchases whereIn query, got '.$sessionPurchaseQueries);
-        $this->assertSame(1, $sessionAppointmentGroupQueries,
-            'Expected exactly 1 appointments whereIn group query, got '.$sessionAppointmentGroupQueries);
+        $this->assertSame(2, $sessionGroupQueries,
+            'Expected exactly 2 appointments whereIn group queries for series (one for ordering, one for totals), got '.$sessionGroupQueries);
     }
 
-    public function test_index_filters_by_package_purchase_id(): void
+    public function test_index_filters_by_series_id(): void
     {
-        $template = ServicePackageTemplate::factory()->create();
-        $package = ServicePackagePurchase::factory()->create([
-            'customer_id' => $this->customer->id,
-            'package_template_id' => $template->id,
-            'sessions_total' => 4,
-        ]);
-        $otherPackage = ServicePackagePurchase::factory()->create([
-            'customer_id' => $this->customer->id,
-            'package_template_id' => $template->id,
-            'sessions_total' => 4,
-        ]);
+        $seriesA = (string) Str::orderedUuid();
+        $seriesB = (string) Str::orderedUuid();
 
         Appointment::factory()->count(3)->create([
             'customer_id' => $this->customer->id,
             'professional_id' => $this->professional->id,
             'service_id' => $this->service->id,
-            'package_purchase_id' => $package->id,
+            'series_id' => $seriesA,
         ]);
 
         Appointment::factory()->count(2)->create([
             'customer_id' => $this->customer->id,
             'professional_id' => $this->professional->id,
             'service_id' => $this->service->id,
-            'package_purchase_id' => $otherPackage->id,
+            'series_id' => $seriesB,
         ]);
 
         Appointment::factory()->create([
             'customer_id' => $this->customer->id,
             'professional_id' => $this->professional->id,
             'service_id' => $this->service->id,
-            'package_purchase_id' => null,
         ]);
 
         $response = $this->actingAs($this->user)
-            ->getJson("/api/appointments?package_purchase_id={$package->id}");
+            ->getJson("/api/appointments?series_id={$seriesA}");
 
         $response->assertOk();
         $data = $response->json('data');
         $this->assertCount(3, $data);
 
         foreach ($data as $row) {
-            $this->assertEquals($package->id, $row['package_purchase_id']);
+            $this->assertEquals($seriesA, $row['series_id']);
         }
     }
 
-    public function test_index_filters_by_package_purchase_id_ignores_other_purchase_sessions(): void
+    public function test_index_filters_by_series_id_ignores_other_series_sessions(): void
     {
-        $template = ServicePackageTemplate::factory()->create();
-        $package = ServicePackagePurchase::factory()->create([
-            'customer_id' => $this->customer->id,
-            'package_template_id' => $template->id,
-            'sessions_total' => 4,
-        ]);
-        $otherPackage = ServicePackagePurchase::factory()->create([
-            'customer_id' => $this->customer->id,
-            'package_template_id' => $template->id,
-            'sessions_total' => 4,
-        ]);
+        $seriesA = (string) Str::orderedUuid();
+        $seriesB = (string) Str::orderedUuid();
 
         Appointment::factory()->create([
             'customer_id' => $this->customer->id,
             'professional_id' => $this->professional->id,
             'service_id' => $this->service->id,
-            'package_purchase_id' => $otherPackage->id,
+            'series_id' => $seriesB,
             'appointment_date' => '2099-12-31',
         ]);
 
         $response = $this->actingAs($this->user)
-            ->getJson("/api/appointments?package_purchase_id={$package->id}&date_from=2099-01-01&date_to=2099-12-31");
+            ->getJson("/api/appointments?series_id={$seriesA}&date_from=2099-01-01&date_to=2099-12-31");
 
         $response->assertOk();
         $this->assertCount(0, $response->json('data'));

@@ -7,7 +7,6 @@ use App\Models\Appointment;
 use App\Models\CashRegister;
 use App\Models\DailyServiceEntry;
 use App\Services\CashRegisterStatus;
-use App\Services\PackageService;
 use App\Services\TenantManager;
 use App\Support\DateRange;
 use App\Support\PaymentMethod;
@@ -81,6 +80,12 @@ class DailyServiceEntryController extends Controller
                 ]);
             }
 
+            if ($appointment->series_id && ! $appointment->is_first_session) {
+                throw ValidationException::withMessages([
+                    'appointment_id' => ['Apenas a primeira sessão da série pode gerar lançamento.'],
+                ]);
+            }
+
             if ($this->appointmentEntryExists($validated['appointment_id'])) {
                 throw ValidationException::withMessages([
                     'appointment_id' => ['Já existe um lançamento para este agendamento.'],
@@ -88,6 +93,13 @@ class DailyServiceEntryController extends Controller
             }
 
             $validated['original_appointment_price'] = $appointment->service_price;
+
+            if ($appointment->series_id) {
+                $sessionsTotal = (int) Appointment::where('series_id', $appointment->series_id)
+                    ->whereNull('deleted_at')
+                    ->count();
+                $validated['gross_amount'] = round($sessionsTotal * (float) $appointment->service_price, 2);
+            }
         }
 
         if ($validated['payment_status'] === 'paid') {
@@ -167,20 +179,7 @@ class DailyServiceEntryController extends Controller
             ]);
         }
 
-        $customer = $entry->customer;
-        $purchase = PackageService::getActivePurchaseForCustomer($customer);
-
-        $packageSuggestion = null;
-        if ($purchase !== null && $purchase->template !== null) {
-            $packageSuggestion = [
-                'purchase_id' => $purchase->id,
-                'template_name' => $purchase->template->name,
-                'sessions_remaining' => $purchase->sessions_remaining,
-            ];
-        }
-
         $entry->load(['customer', 'professional', 'service']);
-        $entry->package_suggestion = $packageSuggestion;
 
         return response()->json($entry, 201);
     }

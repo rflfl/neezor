@@ -1,0 +1,49 @@
+# Roadmap
+
+> Features planejadas, priorizadas e com status. Roadmap macro; o plano detalhado de cada feature vive em `.specs/features/<feature>/tasks.md`.
+
+## Status legend
+- 🔵 **Planned** — spec escrita, ainda não implementada
+- 🟡 **In Progress** — implementação em curso
+- 🟢 **Shipped** — mergeada e em produção
+- ⚫ **Cancelled** — substituída por outra abordagem
+
+---
+
+## v0.3.0 — Multi-tenancy & Super-admin 🟢
+
+Já em produção. Detalhes em `docs/technical/SUPER_ADMIN_SETUP.md`.
+
+## v0.4.0 — Multi-Session Appointments 🟡 (em curso)
+
+Refatoração do módulo de Pacotes. Ver spec em `.specs/features/multi-session-appointments/spec.md`.
+
+- Remover `ServicePackage*` (3 models, 3 controllers, 4 requests, 2 policies, 1 service, 1 page Vue)
+- Sessões múltiplas nativas em `appointments.series_id`
+- Pré-agendamento a 7 dias de diferença
+- Indicador `2/4` na agenda
+- Apenas 1ª sessão gera lançamento, com valor total
+
+## Backlog
+
+### v0.5.0 — Cash flow polish
+- Sangria/Suprimento no caixa (já existe, melhorar UX)
+- Relatórios PDF
+- Dashboard de performance por profissional
+
+### v0.6.0 — Customer engagement
+- Notificações WhatsApp (lembrete 24h antes)
+- Programa de fidelidade (pontos)
+- Histórico do cliente consolidado
+
+### v1.0.0 — Polish & scale
+- Real-time (Laravel Reverb) para agenda partilhada
+- E-mails transacionais (Resend)
+- API pública para integrações
+
+## Cross-cutting
+
+- **Segurança**: Hardening contínuo (CSP, rate limiting, audit log)
+- **Performance**: N+1 queries, índices, cache
+- **Acessibilidade**: A11y nas UIs Vue (ARIA, focus management)
+- **LGPD**: Consentimento, export de dados, anonimização

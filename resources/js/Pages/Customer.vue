@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref, computed, onMounted } from 'vue';
 import { usePage, router } from '@inertiajs/vue3';
-import { PhArrowLeft, PhPencil, PhPhone, PhEnvelope, PhCake, PhCalendar, PhScissors, PhPackage, PhEye } from '@phosphor-icons/vue';
+import { PhArrowLeft, PhPencil, PhPhone, PhEnvelope, PhCake, PhCalendar, PhScissors, PhEye } from '@phosphor-icons/vue';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import { useApi, localDateStr } from '@/composables/useApi';
 
@@ -13,7 +13,6 @@ const customerId = computed(() => Number(page.props.customer?.id));
 const customer = ref<any>(null);
 const appointments = ref<any[]>([]);
 const dailyEntries = ref<any[]>([]);
-const servicePackagePurchases = ref<any[]>([]);
 const loading = ref(true);
 
 onMounted(async () => {
@@ -26,7 +25,6 @@ onMounted(async () => {
     customer.value = data;
     appointments.value = data.appointments || [];
     dailyEntries.value = data.daily_service_entries || [];
-    servicePackagePurchases.value = data.service_package_purchases || [];
   } catch (e) {
     console.error('Erro ao carregar cliente:', e);
   } finally {
@@ -36,18 +34,6 @@ onMounted(async () => {
 
 function formatCurrency(value: number) {
   return new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(value || 0);
-}
-
-function getPackageProgress(purchase: any) {
-  if (!purchase.sessions_total) return 0;
-  return Math.round((purchase.sessions_used / purchase.sessions_total) * 100);
-}
-
-function getPackageStatus(purchase: any) {
-  if (purchase.sessions_remaining === 0) {
-    return { label: 'Concluído', class: 'bg-gray-600/10 text-gray-600' };
-  }
-  return { label: 'Ativo', class: 'bg-green-600/10 text-green-600' };
 }
 
 function goBack() {
@@ -127,64 +113,6 @@ function goBack() {
 
           <div v-if="customer.notes" class="mt-4 p-4 bg-yellow-50 dark:bg-yellow-900/20 border border-yellow-200 dark:border-yellow-800 rounded-xl">
             <p class="text-sm text-yellow-800 dark:text-yellow-200">{{ customer.notes }}</p>
-          </div>
-        </div>
-
-        <div v-if="servicePackagePurchases.length > 0" class="bg-white dark:bg-zinc-900 rounded-2xl p-6 border border-border/50">
-          <h3 class="text-lg font-semibold text-text dark:text-white mb-4 flex items-center gap-2">
-            <PhPackage class="w-5 h-5 text-teal-600" />
-            Pacotes
-          </h3>
-          <div class="grid md:grid-cols-2 lg:grid-cols-3 gap-4">
-            <div
-              v-for="purchase in servicePackagePurchases"
-              :key="purchase.id"
-              class="bg-secondary/30 dark:bg-zinc-800 rounded-xl p-4 border border-border/50"
-            >
-              <div class="flex items-start justify-between mb-3">
-                <h4 class="font-semibold text-text dark:text-white">{{ purchase.template_name }}</h4>
-                <span
-                  :class="getPackageStatus(purchase).class"
-                  class="px-2 py-1 rounded-full text-xs font-medium"
-                >
-                  {{ getPackageStatus(purchase).label }}
-                </span>
-              </div>
-              <p class="text-xs text-muted mb-3">
-                Comprado em {{ new Date(purchase.purchase_date).toLocaleDateString('pt-BR') }}
-              </p>
-              <div class="mb-2">
-                <div class="flex items-center justify-between text-xs mb-1">
-                  <span class="text-muted">Sessões</span>
-                  <span class="font-medium text-text dark:text-white">
-                    {{ purchase.sessions_used }} / {{ purchase.sessions_total }}
-                  </span>
-                </div>
-                <div class="h-2 bg-gray-200 dark:bg-zinc-700 rounded-full overflow-hidden">
-                  <div
-                    class="h-full bg-teal-600 rounded-full transition-all"
-                    :style="{ width: `${getPackageProgress(purchase)}%` }"
-                  ></div>
-                </div>
-              </div>
-              <p class="text-sm font-semibold text-teal-600">
-                {{ purchase.sessions_remaining }} restante(s)
-              </p>
-            </div>
-          </div>
-        </div>
-
-        <div v-if="servicePackagePurchases.length === 0 && !loading" class="bg-white dark:bg-zinc-900 rounded-2xl p-6 border border-border/50">
-          <h3 class="text-lg font-semibold text-text dark:text-white mb-4 flex items-center gap-2">
-            <PhPackage class="w-5 h-5 text-teal-600" />
-            Pacotes
-          </h3>
-          <div class="text-center py-8 text-muted">
-            <PhPackage class="w-10 h-10 mx-auto mb-3 opacity-50" />
-            <p class="text-sm">Nenhum pacote adquirido</p>
-            <button @click="router.visit('/pacotes')" class="mt-2 text-sm text-teal-600 hover:underline">
-              Ver pacotes disponíveis
-            </button>
           </div>
         </div>
 

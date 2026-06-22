@@ -27,8 +27,6 @@ class DailyServiceEntry extends Model
         'payment_status',
         'payment_method',
         'notes',
-        'package_purchase_id',
-        'package_session_used',
     ];
 
     protected $casts = [

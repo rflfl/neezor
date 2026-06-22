@@ -24,8 +24,8 @@
  *     [ ] Customer name in semibold, truncates with ellipsis
  *     [ ] Service name + professional name in muted text, truncates
  *     [ ] Status badge on the right (color matches statusColors map)
- *     [ ] Session badge "N/M" with teal-600 accent when package_purchase_id + session_number are present (smaller text-xs in chip)
- *     [ ] Red conflict badge with PhWarningCircle icon when has_conflict is true on a package appointment
+ *     [ ] Session badge "N/M" with teal-600 accent when series_id + session_number are present (smaller text-xs in chip)
+ *     [ ] Red conflict badge with PhWarningCircle icon when has_conflict is true on a series appointment
  *     [ ] Tapping the conflict badge opens the edit modal with the date field focused
  *     [ ] Tapping the whole card emits `click` (parent opens detail modal)
  *     [ ] No status action buttons visible in the chip
@@ -36,8 +36,8 @@
  *     [ ] Customer name as h3, service name as muted paragraph
  *     [ ] Professional name with PhUser icon, formatted price with PhCurrencyCircleDollar icon
  *     [ ] Status badge in the top-right cluster
- *     [ ] Session badge "N/M" with teal-600 accent when package_purchase_id + session_number are present (normal text in full)
- *     [ ] Red conflict badge with PhWarningCircle icon when has_conflict is true on a package appointment
+ *     [ ] Session badge "N/M" with teal-600 accent when series_id + session_number are present (normal text in full)
+ *     [ ] Red conflict badge with PhWarningCircle icon when has_conflict is true on a series appointment
  *     [ ] Tapping the conflict badge opens the edit modal with the date field focused
  *     [ ] "Lançamento gerado" pill when status=completed AND dailyServiceEntry present
  *     [ ] PhPencil and PhTrash icon buttons in the top-right cluster
@@ -102,8 +102,8 @@ function getStatusLabel(status: string): string {
   return statusLabels[status] || status;
 }
 
-const isPackageAppointment = computed(
-  () => props.appointment.package_purchase_id != null,
+const isSeriesAppointment = computed(
+  () => props.appointment.series_id != null,
 );
 
 const sessionBadge = computed(() => {
@@ -114,7 +114,7 @@ const sessionBadge = computed(() => {
 });
 
 const hasConflict = computed(
-  () => isPackageAppointment.value && props.appointment.has_conflict === true,
+  () => isSeriesAppointment.value && props.appointment.has_conflict === true,
 );
 
 const sessionAriaLabel = computed(() => {
@@ -358,7 +358,7 @@ function onFinalize(event: Event, apt: Appointment): void {
         Cancelar
       </button>
       <button
-        v-if="appointment.status === 'completed' && !appointment.dailyServiceEntry"
+        v-if="appointment.status === 'completed' && !appointment.dailyServiceEntry && (appointment.session_number == null || appointment.session_number === 1)"
         type="button"
         @click="onFinalize($event, appointment)"
         class="px-3 py-1 text-xs bg-teal-600/10 text-teal-600 rounded-lg hover:bg-teal-600/20 inline-flex items-center gap-1"

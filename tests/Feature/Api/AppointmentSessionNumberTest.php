@@ -7,14 +7,12 @@ use App\Models\Customer;
 use App\Models\Organization;
 use App\Models\Professional;
 use App\Models\Service;
-use App\Models\ServicePackagePurchase;
-use App\Models\ServicePackageTemplate;
-use App\Models\ServicePackageUsage;
 use App\Models\User;
 use App\Services\TenantManager;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use PHPUnit\Framework\Attributes\Test;
 use Tests\TestCase;
 
@@ -40,16 +38,9 @@ class AppointmentSessionNumberTest extends TestCase
         $this->service = Service::factory()->create();
     }
 
-    private function makePackage(int $sessionsTotal = 4): ServicePackagePurchase
+    private function makeSeries(?string $seriesId = null): string
     {
-        $template = ServicePackageTemplate::factory()->create();
-
-        return ServicePackagePurchase::factory()->create([
-            'customer_id' => $this->customer->id,
-            'package_template_id' => $template->id,
-            'sessions_total' => $sessionsTotal,
-            'sessions_remaining' => $sessionsTotal,
-        ]);
+        return $seriesId ?? (string) Str::orderedUuid();
     }
 
     private function makeAppointment(array $overrides = []): Appointment
@@ -62,68 +53,39 @@ class AppointmentSessionNumberTest extends TestCase
     }
 
     #[Test]
-    public function test_appointment_has_package_purchase_relationship(): void
+    public function test_session_number_is_null_when_series_id_is_null(): void
     {
-        $package = $this->makePackage();
-        $appointment = $this->makeAppointment(['package_purchase_id' => $package->id]);
-
-        $this->assertInstanceOf(
-            ServicePackagePurchase::class,
-            $appointment->packagePurchase,
-        );
-        $this->assertSame($package->id, $appointment->packagePurchase->id);
-    }
-
-    #[Test]
-    public function test_appointment_has_package_usages_relationship(): void
-    {
-        $package = $this->makePackage();
-        $appointment = $this->makeAppointment(['package_purchase_id' => $package->id]);
-
-        $usage = ServicePackageUsage::factory()->create([
-            'package_purchase_id' => $package->id,
-            'appointment_id' => $appointment->id,
-        ]);
-
-        $this->assertInstanceOf(Collection::class, $appointment->packageUsages);
-        $this->assertCount(1, $appointment->packageUsages);
-        $this->assertTrue($appointment->packageUsages->contains($usage));
-    }
-
-    #[Test]
-    public function test_session_number_is_null_when_package_purchase_id_is_null(): void
-    {
-        $appointment = $this->makeAppointment(['package_purchase_id' => null]);
+        $appointment = $this->makeAppointment();
 
         $this->assertNull($appointment->session_number);
         $this->assertNull($appointment->sessions_total);
     }
 
     #[Test]
-    public function test_session_number_returns_chronological_position_for_linked_package(): void
+    public function test_session_number_returns_chronological_position_for_linked_series(): void
     {
-        $package = $this->makePackage(sessionsTotal: 4);
+        $seriesId = $this->makeSeries();
 
         $first = $this->makeAppointment([
-            'package_purchase_id' => $package->id,
+            'series_id' => $seriesId,
             'appointment_date' => '2026-06-01',
             'starts_at' => '10:00',
         ]);
 
         $second = $this->makeAppointment([
-            'package_purchase_id' => $package->id,
+            'series_id' => $seriesId,
             'appointment_date' => '2026-06-08',
             'starts_at' => '10:00',
         ]);
 
         $third = $this->makeAppointment([
-            'package_purchase_id' => $package->id,
+            'series_id' => $seriesId,
             'appointment_date' => '2026-06-15',
             'starts_at' => '10:00',
         ]);
 
         $fourth = $this->makeAppointment([
-            'package_purchase_id' => $package->id,
+            'series_id' => $seriesId,
             'appointment_date' => '2026-06-22',
             'starts_at' => '10:00',
         ]);
@@ -140,16 +102,16 @@ class AppointmentSessionNumberTest extends TestCase
     #[Test]
     public function test_session_number_uses_id_tiebreaker_when_date_and_time_match(): void
     {
-        $package = $this->makePackage(sessionsTotal: 3);
+        $seriesId = $this->makeSeries();
 
         $earlier = $this->makeAppointment([
-            'package_purchase_id' => $package->id,
+            'series_id' => $seriesId,
             'appointment_date' => '2026-06-01',
             'starts_at' => '10:00',
         ]);
 
         $later = $this->makeAppointment([
-            'package_purchase_id' => $package->id,
+            'series_id' => $seriesId,
             'appointment_date' => '2026-06-01',
             'starts_at' => '10:00',
         ]);
@@ -167,28 +129,28 @@ class AppointmentSessionNumberTest extends TestCase
     #[Test]
     public function test_session_number_renumbers_after_reschedule(): void
     {
-        $package = $this->makePackage(sessionsTotal: 4);
+        $seriesId = $this->makeSeries();
 
         $first = $this->makeAppointment([
-            'package_purchase_id' => $package->id,
+            'series_id' => $seriesId,
             'appointment_date' => '2026-06-01',
             'starts_at' => '10:00',
         ]);
 
         $second = $this->makeAppointment([
-            'package_purchase_id' => $package->id,
+            'series_id' => $seriesId,
             'appointment_date' => '2026-06-08',
             'starts_at' => '10:00',
         ]);
 
         $third = $this->makeAppointment([
-            'package_purchase_id' => $package->id,
+            'series_id' => $seriesId,
             'appointment_date' => '2026-06-15',
             'starts_at' => '10:00',
         ]);
 
         $fourth = $this->makeAppointment([
-            'package_purchase_id' => $package->id,
+            'series_id' => $seriesId,
             'appointment_date' => '2026-06-22',
             'starts_at' => '10:00',
         ]);
@@ -204,19 +166,27 @@ class AppointmentSessionNumberTest extends TestCase
     }
 
     #[Test]
-    public function test_sessions_total_returns_purchase_total(): void
+    public function test_sessions_total_returns_count_of_siblings_in_series(): void
     {
-        $package = $this->makePackage(sessionsTotal: 6);
-        $appointment = $this->makeAppointment(['package_purchase_id' => $package->id]);
+        $seriesId = $this->makeSeries();
+
+        for ($i = 0; $i < 6; $i++) {
+            $this->makeAppointment([
+                'series_id' => $seriesId,
+                'appointment_date' => sprintf('2026-07-%02d', $i + 1),
+            ]);
+        }
+
+        $appointment = Appointment::where('series_id', $seriesId)->first();
 
         $this->assertSame(6, $appointment->sessions_total);
     }
 
     #[Test]
-    public function test_sessions_total_is_null_when_purchase_is_missing(): void
+    public function test_sessions_total_is_null_when_series_id_is_null(): void
     {
         $appointment = Appointment::factory()->make([
-            'package_purchase_id' => 999999,
+            'series_id' => null,
         ]);
 
         $this->assertNull($appointment->sessions_total);
@@ -225,10 +195,16 @@ class AppointmentSessionNumberTest extends TestCase
     #[Test]
     public function test_to_array_includes_session_number_and_sessions_total_keys(): void
     {
-        $package = $this->makePackage(sessionsTotal: 4);
+        $seriesId = $this->makeSeries();
         $appointment = $this->makeAppointment([
-            'package_purchase_id' => $package->id,
+            'series_id' => $seriesId,
             'appointment_date' => '2026-06-01',
+            'starts_at' => '10:00',
+        ]);
+
+        $second = $this->makeAppointment([
+            'series_id' => $seriesId,
+            'appointment_date' => '2026-06-08',
             'starts_at' => '10:00',
         ]);
 
@@ -237,13 +213,13 @@ class AppointmentSessionNumberTest extends TestCase
         $this->assertArrayHasKey('session_number', $array);
         $this->assertArrayHasKey('sessions_total', $array);
         $this->assertSame(1, $array['session_number']);
-        $this->assertSame(4, $array['sessions_total']);
+        $this->assertSame(2, $array['sessions_total']);
     }
 
     #[Test]
-    public function test_to_array_includes_null_session_fields_for_non_package_appointments(): void
+    public function test_to_array_includes_null_session_fields_for_non_series_appointments(): void
     {
-        $appointment = $this->makeAppointment(['package_purchase_id' => null]);
+        $appointment = $this->makeAppointment();
         $array = $appointment->toArray();
 
         $this->assertArrayHasKey('session_number', $array);
@@ -266,10 +242,10 @@ class AppointmentSessionNumberTest extends TestCase
     }
 
     #[Test]
-    public function test_load_session_numbers_on_collection_with_no_package_appointments_issues_no_queries(): void
+    public function test_load_session_numbers_on_collection_with_no_series_appointments_issues_no_queries(): void
     {
-        $this->makeAppointment(['package_purchase_id' => null]);
-        $this->makeAppointment(['package_purchase_id' => null]);
+        $this->makeAppointment();
+        $this->makeAppointment();
 
         $result = Appointment::all();
 
@@ -284,14 +260,14 @@ class AppointmentSessionNumberTest extends TestCase
     }
 
     #[Test]
-    public function test_load_session_numbers_on_20_appointments_across_2_packages_issues_exactly_2_extra_queries(): void
+    public function test_load_session_numbers_on_20_appointments_across_2_series_issues_exactly_2_extra_queries(): void
     {
-        $packageA = $this->makePackage(sessionsTotal: 10);
-        $packageB = $this->makePackage(sessionsTotal: 10);
+        $seriesA = $this->makeSeries();
+        $seriesB = $this->makeSeries();
 
         for ($i = 1; $i <= 10; $i++) {
             $this->makeAppointment([
-                'package_purchase_id' => $packageA->id,
+                'series_id' => $seriesA,
                 'appointment_date' => sprintf('2026-06-%02d', $i),
                 'starts_at' => '10:00',
             ]);
@@ -299,7 +275,7 @@ class AppointmentSessionNumberTest extends TestCase
 
         for ($i = 1; $i <= 10; $i++) {
             $this->makeAppointment([
-                'package_purchase_id' => $packageB->id,
+                'series_id' => $seriesB,
                 'appointment_date' => sprintf('2026-07-%02d', $i),
                 'starts_at' => '10:00',
             ]);
@@ -320,9 +296,9 @@ class AppointmentSessionNumberTest extends TestCase
     #[Test]
     public function test_session_number_accessor_short_circuits_when_precomputed_attribute_is_set(): void
     {
-        $package = $this->makePackage(sessionsTotal: 4);
+        $seriesId = $this->makeSeries();
         $appointment = $this->makeAppointment([
-            'package_purchase_id' => $package->id,
+            'series_id' => $seriesId,
             'appointment_date' => '2026-06-01',
         ]);
 
@@ -343,9 +319,9 @@ class AppointmentSessionNumberTest extends TestCase
     #[Test]
     public function test_sessions_total_accessor_short_circuits_when_precomputed_attribute_is_set(): void
     {
-        $package = $this->makePackage(sessionsTotal: 4);
+        $seriesId = $this->makeSeries();
         $appointment = $this->makeAppointment([
-            'package_purchase_id' => $package->id,
+            'series_id' => $seriesId,
             'appointment_date' => '2026-06-01',
         ]);
 
@@ -359,16 +335,16 @@ class AppointmentSessionNumberTest extends TestCase
         $this->assertCount(
             0,
             DB::getQueryLog(),
-            'sessions_total accessor must not lazy-load packagePurchase when the attribute is precomputed',
+            'sessions_total accessor must not lazy-load siblings when the attribute is precomputed',
         );
     }
 
     #[Test]
     public function test_session_number_accessor_recomputes_when_precomputed_value_is_null(): void
     {
-        $package = $this->makePackage(sessionsTotal: 4);
+        $seriesId = $this->makeSeries();
         $appointment = $this->makeAppointment([
-            'package_purchase_id' => $package->id,
+            'series_id' => $seriesId,
             'appointment_date' => '2026-06-01',
         ]);
 
@@ -380,9 +356,9 @@ class AppointmentSessionNumberTest extends TestCase
     #[Test]
     public function test_to_array_does_not_query_session_accessors_when_values_are_precomputed(): void
     {
-        $package = $this->makePackage(sessionsTotal: 4);
+        $seriesId = $this->makeSeries();
         $appointment = $this->makeAppointment([
-            'package_purchase_id' => $package->id,
+            'series_id' => $seriesId,
             'appointment_date' => '2026-06-01',
         ]);
 
@@ -400,8 +376,7 @@ class AppointmentSessionNumberTest extends TestCase
 
         $sessionQueries = array_filter(
             $queries,
-            fn ($q) => str_contains($q['query'], 'order by "appointment_date" asc, "starts_at" asc, "id" asc')
-                || str_contains($q['query'], 'service_package_purchases'),
+            fn ($q) => str_contains($q['query'], 'order by "appointment_date" asc, "starts_at" asc, "id" asc'),
         );
 
         $this->assertCount(
@@ -415,28 +390,28 @@ class AppointmentSessionNumberTest extends TestCase
     #[Test]
     public function test_load_session_numbers_assigns_correct_positions(): void
     {
-        $packageA = $this->makePackage(sessionsTotal: 3);
-        $packageB = $this->makePackage(sessionsTotal: 2);
+        $seriesA = $this->makeSeries();
+        $seriesB = $this->makeSeries();
 
         $a1 = $this->makeAppointment([
-            'package_purchase_id' => $packageA->id,
+            'series_id' => $seriesA,
             'appointment_date' => '2026-06-01',
         ]);
         $a2 = $this->makeAppointment([
-            'package_purchase_id' => $packageA->id,
+            'series_id' => $seriesA,
             'appointment_date' => '2026-06-08',
         ]);
         $a3 = $this->makeAppointment([
-            'package_purchase_id' => $packageA->id,
+            'series_id' => $seriesA,
             'appointment_date' => '2026-06-15',
         ]);
 
         $b1 = $this->makeAppointment([
-            'package_purchase_id' => $packageB->id,
+            'series_id' => $seriesB,
             'appointment_date' => '2026-07-01',
         ]);
         $b2 = $this->makeAppointment([
-            'package_purchase_id' => $packageB->id,
+            'series_id' => $seriesB,
             'appointment_date' => '2026-07-08',
         ]);
 
@@ -455,14 +430,14 @@ class AppointmentSessionNumberTest extends TestCase
     }
 
     #[Test]
-    public function test_load_session_numbers_skips_non_package_appointments(): void
+    public function test_load_session_numbers_skips_non_series_appointments(): void
     {
-        $package = $this->makePackage(sessionsTotal: 2);
+        $seriesId = $this->makeSeries();
         $linked = $this->makeAppointment([
-            'package_purchase_id' => $package->id,
+            'series_id' => $seriesId,
             'appointment_date' => '2026-06-01',
         ]);
-        $unlinked = $this->makeAppointment(['package_purchase_id' => null]);
+        $unlinked = $this->makeAppointment();
 
         Appointment::orderBy('id')->get()->loadSessionNumbers();
 
@@ -474,18 +449,18 @@ class AppointmentSessionNumberTest extends TestCase
     #[Test]
     public function test_cross_tenant_isolation_does_not_count_other_org_appointments(): void
     {
-        $package = $this->makePackage(sessionsTotal: 3);
+        $seriesId = $this->makeSeries();
 
         $this->makeAppointment([
-            'package_purchase_id' => $package->id,
+            'series_id' => $seriesId,
             'appointment_date' => '2026-06-01',
         ]);
         $second = $this->makeAppointment([
-            'package_purchase_id' => $package->id,
+            'series_id' => $seriesId,
             'appointment_date' => '2026-06-08',
         ]);
         $third = $this->makeAppointment([
-            'package_purchase_id' => $package->id,
+            'series_id' => $seriesId,
             'appointment_date' => '2026-06-15',
         ]);
 
@@ -493,7 +468,7 @@ class AppointmentSessionNumberTest extends TestCase
         TenantManager::setCurrentTenant($otherOrg);
 
         $this->makeAppointment([
-            'package_purchase_id' => $package->id,
+            'series_id' => $seriesId,
             'appointment_date' => '2026-05-25',
         ]);
 
@@ -506,8 +481,16 @@ class AppointmentSessionNumberTest extends TestCase
     #[Test]
     public function test_cross_tenant_isolation_sessions_total_does_not_leak(): void
     {
-        $package = $this->makePackage(sessionsTotal: 4);
-        $appointment = $this->makeAppointment(['package_purchase_id' => $package->id]);
+        $seriesId = $this->makeSeries();
+
+        for ($i = 0; $i < 4; $i++) {
+            $this->makeAppointment([
+                'series_id' => $seriesId,
+                'appointment_date' => sprintf('2026-07-%02d', $i + 1),
+            ]);
+        }
+
+        $appointment = Appointment::where('series_id', $seriesId)->first();
 
         $this->assertSame(4, $appointment->sessions_total);
 
@@ -515,7 +498,6 @@ class AppointmentSessionNumberTest extends TestCase
         TenantManager::setCurrentTenant($otherOrg);
 
         $appointmentFromOtherOrg = Appointment::factory()->create([
-            'package_purchase_id' => null,
             'customer_id' => $this->customer->id,
             'professional_id' => $this->professional->id,
             'service_id' => $this->service->id,

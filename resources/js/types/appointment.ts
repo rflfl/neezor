@@ -27,16 +27,11 @@ export interface Appointment {
   service?: { id: number; name: string };
   professional?: { id: number; name: string };
   dailyServiceEntry?: AppointmentDailyServiceEntry | null;
-  package_purchase_id?: number | null;
+  series_id?: string | null;
   session_number?: number | null;
   sessions_total?: number | null;
   has_conflict?: boolean;
-}
-
-export interface PackageSuggestion {
-  purchase_id: number;
-  template_name: string;
-  sessions_remaining: number;
+  is_first_session?: boolean;
 }
 
 export interface SeriesConflict {
@@ -51,5 +46,4 @@ export interface SaveResponse {
   customer_id?: number;
   data?: Appointment[];
   conflicts?: SeriesConflict[];
-  package_suggestion?: PackageSuggestion | null;
 }
