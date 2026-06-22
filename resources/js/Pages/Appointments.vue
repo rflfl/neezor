@@ -97,11 +97,11 @@ async function fetchMonthAppointments() {
 async function fetchRelatedData() {
   try {
     const [c, p, s] = await Promise.all([
-      api.get('/customers?active=true'),
+      api.get('/customers?active=true&all=true'),
       api.get('/professionals?active=true'),
       api.get('/services?active=true'),
     ]);
-    customers.value = c.data || [];
+    customers.value = Array.isArray(c) ? c : (c.data || []);
     professionals.value = p.data || [];
     services.value = s.data || [];
   } catch (e) {
