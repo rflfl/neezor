@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Models\Concerns\BelongsToOrganization;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -27,12 +28,11 @@ class Appointment extends Model
         'professional_amount',
         'salon_amount',
         'notes',
-        'package_purchase_id',
-        'package_session_used',
+        'series_id',
         'daily_service_entry_id',
     ];
 
-    protected $appends = ['session_number', 'sessions_total', 'has_conflict'];
+    protected $appends = ['session_number', 'sessions_total', 'has_conflict', 'is_first_session'];
 
     protected $casts = [
         'appointment_date' => 'date',
@@ -64,14 +64,18 @@ class Appointment extends Model
         return $this->hasOne(DailyServiceEntry::class);
     }
 
-    public function packagePurchase(): BelongsTo
+    public function seriesSiblings(): HasMany
     {
-        return $this->belongsTo(ServicePackagePurchase::class, 'package_purchase_id');
+        return $this->hasMany(self::class, 'series_id', 'series_id');
     }
 
-    public function packageUsages(): HasMany
+    public function scopeInSeries(Builder $query, ?string $seriesId): Builder
     {
-        return $this->hasMany(ServicePackageUsage::class, 'appointment_id');
+        if (! $seriesId) {
+            return $query->whereNull('series_id');
+        }
+
+        return $query->where('series_id', $seriesId);
     }
 
     public function getSessionNumberAttribute(): ?int
@@ -80,12 +84,12 @@ class Appointment extends Model
             return (int) $this->attributes['session_number'];
         }
 
-        if (! $this->package_purchase_id) {
+        if (! $this->series_id) {
             return null;
         }
 
         $orderedIds = static::query()
-            ->where('package_purchase_id', $this->package_purchase_id)
+            ->where('series_id', $this->series_id)
             ->orderBy('appointment_date')
             ->orderBy('starts_at')
             ->orderBy('id')
@@ -103,16 +107,48 @@ class Appointment extends Model
             return (int) $this->attributes['sessions_total'];
         }
 
-        if (! $this->package_purchase_id) {
+        if (! $this->series_id) {
             return null;
         }
 
-        return $this->packagePurchase?->sessions_total;
+        return (int) static::query()
+            ->where('series_id', $this->series_id)
+            ->count();
+    }
+
+    public function getIsFirstSessionAttribute(): bool
+    {
+        if (! $this->series_id) {
+            return false;
+        }
+
+        if (array_key_exists('is_first_session', $this->attributes) && $this->attributes['is_first_session'] !== null) {
+            return (bool) $this->attributes['is_first_session'];
+        }
+
+        $earlierSibling = static::query()
+            ->where('series_id', $this->series_id)
+            ->where(function ($q) {
+                $q->where('appointment_date', '<', $this->normalizeAppointmentDateStr())
+                    ->orWhere(function ($q2) {
+                        $q2->where('appointment_date', '=', $this->normalizeAppointmentDateStr())
+                            ->where('starts_at', '<', $this->normalizeStartsAtStr());
+                    })
+                    ->orWhere(function ($q3) {
+                        $q3->where('appointment_date', '=', $this->normalizeAppointmentDateStr())
+                            ->where('starts_at', '=', $this->normalizeStartsAtStr())
+                            ->where('id', '<', $this->id);
+                    });
+            })
+            ->whereNull('deleted_at')
+            ->exists();
+
+        return ! $earlierSibling;
     }
 
     public function getHasConflictAttribute(): bool
     {
-        if (! $this->package_purchase_id) {
+        if (! $this->series_id) {
             return false;
         }
 

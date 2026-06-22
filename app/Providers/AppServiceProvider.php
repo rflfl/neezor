@@ -13,8 +13,6 @@ use App\Models\Organization;
 use App\Models\Professional;
 use App\Models\Service;
 use App\Models\ServiceCategory;
-use App\Models\ServicePackagePurchase;
-use App\Models\ServicePackageTemplate;
 use App\Models\User;
 use App\Policies\AppointmentPolicy;
 use App\Policies\CashRegisterPolicy;
@@ -26,8 +24,6 @@ use App\Policies\MonthlyExpensePolicy;
 use App\Policies\OrganizationPolicy;
 use App\Policies\ProfessionalPolicy;
 use App\Policies\ServiceCategoryPolicy;
-use App\Policies\ServicePackagePurchasePolicy;
-use App\Policies\ServicePackageTemplatePolicy;
 use App\Policies\ServicePolicy;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
@@ -59,8 +55,6 @@ class AppServiceProvider extends ServiceProvider
         Gate::policy(CashTransaction::class, CashTransactionPolicy::class);
         Gate::policy(MonthlyExpense::class, MonthlyExpensePolicy::class);
         Gate::policy(Organization::class, OrganizationPolicy::class);
-        Gate::policy(ServicePackagePurchase::class, ServicePackagePurchasePolicy::class);
-        Gate::policy(ServicePackageTemplate::class, ServicePackageTemplatePolicy::class);
         Gate::policy(ServiceCategory::class, ServiceCategoryPolicy::class);
         Gate::policy(ExpenseCategory::class, ExpenseCategoryPolicy::class);
 
@@ -76,43 +70,50 @@ class AppServiceProvider extends ServiceProvider
     private function registerCollectionMacros(): void
     {
         Collection::macro('loadSessionNumbers', function (): Collection {
-            $purchaseIds = $this->pluck('package_purchase_id')->filter()->unique()->values();
+            $seriesIds = $this->pluck('series_id')->filter()->unique()->values();
 
-            if ($purchaseIds->isEmpty()) {
+            if ($seriesIds->isEmpty()) {
+                foreach ($this as $appointment) {
+                    $appointment->setAttribute('session_number', null);
+                    $appointment->setAttribute('sessions_total', null);
+                }
+
                 return $this;
             }
 
-            $purchases = ServicePackagePurchase::query()
-                ->whereIn('id', $purchaseIds)
-                ->get()
-                ->keyBy('id');
-
             $grouped = Appointment::query()
-                ->whereIn('package_purchase_id', $purchaseIds)
+                ->whereIn('series_id', $seriesIds)
                 ->orderBy('appointment_date')
                 ->orderBy('starts_at')
                 ->orderBy('id')
-                ->select('id', 'package_purchase_id')
+                ->select('id', 'series_id')
                 ->get()
-                ->groupBy('package_purchase_id')
+                ->groupBy('series_id')
                 ->map(fn ($group) => $group->pluck('id')->values());
 
+            $seriesTotals = Appointment::query()
+                ->whereIn('series_id', $seriesIds)
+                ->select('series_id', DB::raw('count(*) as total'))
+                ->groupBy('series_id')
+                ->pluck('total', 'series_id');
+
             foreach ($this as $appointment) {
-                if (! $appointment->package_purchase_id) {
+                if (! $appointment->series_id) {
+                    $appointment->setAttribute('session_number', null);
+                    $appointment->setAttribute('sessions_total', null);
+
                     continue;
                 }
 
-                $orderedIds = $grouped->get($appointment->package_purchase_id, collect())->values();
+                $orderedIds = $grouped->get($appointment->series_id, collect())->values();
                 $position = $orderedIds->search($appointment->id);
                 $appointment->setAttribute(
                     'session_number',
                     $position === false ? null : $position + 1,
                 );
-
-                $purchase = $purchases->get($appointment->package_purchase_id);
                 $appointment->setAttribute(
                     'sessions_total',
-                    $purchase?->sessions_total,
+                    (int) ($seriesTotals->get($appointment->series_id) ?? 0),
                 );
             }
 
@@ -120,12 +121,12 @@ class AppServiceProvider extends ServiceProvider
         });
 
         Collection::macro('loadHasConflict', function (): Collection {
-            $packageAppointments = $this->filter(
-                fn (Appointment $a) => $a->package_purchase_id !== null
+            $seriesAppointments = $this->filter(
+                fn (Appointment $a) => $a->series_id !== null
                     && ! in_array($a->status, ['cancelled', 'no_show'], true),
             );
 
-            if ($packageAppointments->isEmpty()) {
+            if ($seriesAppointments->isEmpty()) {
                 foreach ($this as $appointment) {
                     $appointment->setAttribute('has_conflict', false);
                 }
@@ -133,7 +134,7 @@ class AppServiceProvider extends ServiceProvider
                 return $this;
             }
 
-            $ids = $packageAppointments->pluck('id')->values();
+            $ids = $seriesAppointments->pluck('id')->values();
 
             $conflictingIds = Appointment::query()
                 ->whereIn('appointments.id', $ids)
@@ -154,7 +155,7 @@ class AppServiceProvider extends ServiceProvider
             $conflictSet = array_flip($conflictingIds);
 
             foreach ($this as $appointment) {
-                if (! $appointment->package_purchase_id) {
+                if (! $appointment->series_id) {
                     $appointment->setAttribute('has_conflict', false);
 
                     continue;

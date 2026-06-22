@@ -5,22 +5,20 @@ namespace App\Http\Controllers\Api;
 use App\Events\AppointmentCreated;
 use App\Events\AppointmentStatusUpdated;
 use App\Http\Controllers\Controller;
-use App\Http\Requests\StoreAppointmentSeriesRequest;
+use App\Http\Requests\StoreAppointmentWithSessionsRequest;
 use App\Models\Appointment;
 use App\Models\Service;
-use App\Models\ServicePackagePurchase;
-use App\Services\PackageService;
 use App\Services\TenantManager;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Collection;
-use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
 class AppointmentController extends Controller
 {
-    public function index(Request $request)
+    public function index(\Illuminate\Http\Request $request)
     {
         $query = Appointment::with(['customer', 'professional', 'service', 'dailyServiceEntry']);
 
@@ -66,8 +64,8 @@ class AppointmentController extends Controller
             $query->where('status', $request->status);
         }
 
-        if ($request->package_purchase_id) {
-            $query->where('package_purchase_id', $request->package_purchase_id);
+        if ($request->series_id) {
+            $query->where('series_id', $request->series_id);
         }
 
         $appointments = $query->orderBy('starts_at')->paginate(50);
@@ -77,47 +75,18 @@ class AppointmentController extends Controller
         return $appointments;
     }
 
-    public function store(Request $request)
+    public function store(StoreAppointmentWithSessionsRequest $request)
     {
         $this->authorize('create', Appointment::class);
 
-        if ($request->boolean('auto_schedule')) {
-            return $this->storeSeries($request);
+        $validated = $request->validated();
+        $sessionsCount = (int) ($validated['sessions_count'] ?? 1);
+
+        if ($sessionsCount === 1) {
+            return $this->storeSingle($request, $validated);
         }
 
-        $tenantId = TenantManager::getTenantId();
-
-        $validated = $request->validate([
-            'customer_id' => ['required', 'integer', 'exists:customers,id,organization_id,'.$tenantId],
-            'professional_id' => ['required', 'integer', 'exists:professionals,id,organization_id,'.$tenantId],
-            'service_id' => ['required', 'integer', 'exists:services,id,organization_id,'.$tenantId],
-            'appointment_date' => 'required|date',
-            'starts_at' => 'required|date_format:H:i',
-        ]);
-        $service = Service::findOrFail($validated['service_id']);
-
-        $appointment = new Appointment($validated);
-        $appointment->fill($this->buildServiceSnapshot($appointment, $service, setStatus: true));
-        $appointment->save();
-
-        $customer = $appointment->customer;
-        $purchase = PackageService::getActivePurchaseForCustomer($customer);
-
-        $packageSuggestion = null;
-        if ($purchase !== null && $purchase->template !== null) {
-            $packageSuggestion = [
-                'purchase_id' => $purchase->id,
-                'template_name' => $purchase->template->name,
-                'sessions_remaining' => $purchase->sessions_remaining,
-            ];
-        }
-
-        $appointment->load(['customer', 'professional', 'service']);
-        $appointment->package_suggestion = $packageSuggestion;
-
-        event(new AppointmentCreated($appointment));
-
-        return response()->json($appointment, 201);
+        return $this->storeSeries($validated, $sessionsCount);
     }
 
     public function show(Appointment $appointment)
@@ -131,7 +100,7 @@ class AppointmentController extends Controller
         return $appointment;
     }
 
-    public function update(Request $request, Appointment $appointment)
+    public function update(StoreAppointmentWithSessionsRequest $request, Appointment $appointment)
     {
         $this->authorize('update', $appointment);
 
@@ -144,6 +113,7 @@ class AppointmentController extends Controller
             'appointment_date' => 'sometimes|date',
             'starts_at' => 'sometimes|date_format:H:i',
             'status' => 'sometimes|string|in:scheduled,confirmed,in_progress,completed,cancelled,no_show',
+            'notes' => 'nullable|string',
         ]);
 
         $oldStatus = $appointment->status;
@@ -177,32 +147,34 @@ class AppointmentController extends Controller
         return response()->json(null, 204);
     }
 
-    private function storeSeries(Request $request)
+    private function storeSingle(StoreAppointmentWithSessionsRequest $request, array $validated)
     {
-        $formRequest = StoreAppointmentSeriesRequest::createFrom($request, new StoreAppointmentSeriesRequest);
-        $formRequest->setContainer(app());
-        $formRequest->setRedirector(app('redirect'));
-        $formRequest->validateResolved();
-        $validated = $formRequest->validated();
-
         $service = Service::findOrFail($validated['service_id']);
-        $purchase = ServicePackagePurchase::findOrFail($validated['package_purchase_id']);
-        $session1Date = Carbon::parse($validated['appointment_date']);
-        $startsAt = $validated['starts_at'];
-        $sessionCount = (int) $purchase->sessions_total;
 
-        if ($sessionCount <= 0) {
-            throw ValidationException::withMessages([
-                'package_purchase_id' => 'A compra de pacote não possui sessões totais configuradas.',
-            ]);
-        }
+        $appointment = new Appointment($validated);
+        $appointment->fill($this->buildServiceSnapshot($appointment, $service, setStatus: true));
+        $appointment->save();
+
+        $appointment->load(['customer', 'professional', 'service']);
+
+        event(new AppointmentCreated($appointment));
+
+        return response()->json($appointment, 201);
+    }
+
+    private function storeSeries(array $validated, int $sessionsCount)
+    {
+        $service = Service::findOrFail($validated['service_id']);
+        $seriesId = (string) Str::orderedUuid();
+        $startDate = Carbon::parse($validated['appointment_date']);
+        $startsAt = $validated['starts_at'];
 
         try {
-            [$sessions, $conflicts] = DB::transaction(function () use ($validated, $service, $purchase, $session1Date, $startsAt, $sessionCount) {
+            [$sessions, $conflicts] = DB::transaction(function () use ($validated, $service, $seriesId, $startDate, $startsAt, $sessionsCount) {
                 $created = new Collection;
 
-                for ($i = 1; $i <= $sessionCount; $i++) {
-                    $sessionDate = $session1Date->copy()->addDays(7 * ($i - 1))->toDateString();
+                for ($i = 1; $i <= $sessionsCount; $i++) {
+                    $sessionDate = $startDate->copy()->addDays(7 * ($i - 1))->toDateString();
 
                     $session = new Appointment([
                         'customer_id' => $validated['customer_id'],
@@ -210,8 +182,7 @@ class AppointmentController extends Controller
                         'service_id' => $validated['service_id'],
                         'appointment_date' => $sessionDate,
                         'starts_at' => $startsAt,
-                        'package_purchase_id' => $purchase->id,
-                        'package_session_used' => true,
+                        'series_id' => $seriesId,
                     ]);
 
                     $session->fill($this->buildServiceSnapshot($session, $service, setStatus: true));
@@ -219,8 +190,6 @@ class AppointmentController extends Controller
 
                     $created->push($session);
                 }
-
-                PackageService::useSession($purchase, $created->first()->id);
 
                 $created->loadHasConflict();
 
@@ -238,14 +207,14 @@ class AppointmentController extends Controller
                 return [$created, $conflicts];
             });
         } catch (\Throwable $e) {
-            Log::warning('appointment.series_creation_blocked', [
+            Log::warning('appointment.series_creation_failed', [
                 'organization_id' => TenantManager::getTenantId(),
-                'package_purchase_id' => $validated['package_purchase_id'],
+                'series_id' => $seriesId,
                 'reason' => $e->getMessage(),
             ]);
 
             throw ValidationException::withMessages([
-                'package_purchase_id' => $e->getMessage(),
+                'series' => $e->getMessage(),
             ]);
         }
 
@@ -253,7 +222,7 @@ class AppointmentController extends Controller
 
         Log::info('appointment.series_created', [
             'organization_id' => TenantManager::getTenantId(),
-            'package_purchase_id' => $purchase->id,
+            'series_id' => $seriesId,
             'appointment_count' => $sessions->count(),
             'conflicts_count' => $conflictsCount,
         ]);
