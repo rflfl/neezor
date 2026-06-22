@@ -5,6 +5,7 @@ use App\Exceptions\Billing\OrganizationSuspendedException;
 use App\Exceptions\Billing\PlanArchivedException;
 use App\Exceptions\Billing\PlanLimitExceededException;
 use App\Http\Middleware\AbsoluteSessionTimeout;
+use App\Http\Middleware\AsaasWebhookAuth;
 use App\Http\Middleware\EnsureReconsentMiddleware;
 use App\Http\Middleware\EnsureSuperAdmin;
 use App\Http\Middleware\HandleInertiaRequests;
@@ -41,11 +42,16 @@ return Application::configure(basePath: dirname(__DIR__))
                         ->name('admin.api.')
                         ->group(base_path('routes/api-admin.php'));
                 });
+
+            Route::middleware(['api'])
+                ->prefix('api/webhooks')
+                ->group(base_path('routes/webhooks.php'));
         },
     )
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->alias([
             'super-admin' => EnsureSuperAdmin::class,
+            'asaas.webhook' => AsaasWebhookAuth::class,
         ]);
 
         $middleware->web(append: [

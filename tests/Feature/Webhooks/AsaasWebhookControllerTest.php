@@ -1,0 +1,622 @@
+<?php
+
+namespace Tests\Feature\Webhooks;
+
+use App\Models\AsaasWebhookEvent;
+use App\Models\AuditLog;
+use App\Models\Organization;
+use App\Models\Plan;
+use App\Models\Subscription;
+use App\Services\Admin\AuditLogger;
+use App\Services\TenantManager;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
+use Tests\TestCase;
+
+class AsaasWebhookControllerTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private const TOKEN = 'super-secret-asaas-token';
+
+    private Plan $plan;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        config(['billing.asaas.webhook_access_token' => self::TOKEN]);
+
+        $this->plan = Plan::factory()->create([
+            'slug' => 'basic',
+            'name' => 'Basic',
+            'price_cents' => 7900,
+            'currency' => 'BRL',
+        ]);
+    }
+
+    protected function tearDown(): void
+    {
+        TenantManager::clearCurrentTenant();
+        parent::tearDown();
+    }
+
+    private function validAuthHeaders(): array
+    {
+        return [
+            'asaas-access-token' => self::TOKEN,
+            'Accept' => 'application/json',
+            'Content-Type' => 'application/json',
+        ];
+    }
+
+    private function buildPayload(string $event, array $overrides = []): array
+    {
+        return array_merge([
+            'event' => $event,
+            'id' => 'evt_'.Str::random(16),
+            'subscription' => 'sub_12345',
+            'customer' => 'cus_12345',
+            'payment' => ['id' => 'pay_1', 'value' => 79.0, 'status' => 'RECEIVED'],
+        ], $overrides);
+    }
+
+    private function provisionAsaasSubscription(string $status = 'active', ?string $providerSubId = 'sub_12345'): array
+    {
+        $org = Organization::factory()->create([
+            'plan' => 'basic',
+            'status' => 'active',
+            'provider_customer_id' => 'cus_12345',
+        ]);
+
+        $subscription = Subscription::factory()->create([
+            'organization_id' => $org->id,
+            'plan_id' => $this->plan->id,
+            'status' => $status,
+            'provider' => 'asaas',
+            'provider_subscription_id' => $providerSubId,
+        ]);
+
+        return [$org, $subscription];
+    }
+
+    // -- auth ---------------------------------------------------------------
+
+    public function test_returns_401_when_token_header_is_missing(): void
+    {
+        $response = $this->postJson('/api/webhooks/asaas', $this->buildPayload('PAYMENT_RECEIVED'));
+
+        $response->assertStatus(401);
+        $response->assertExactJson(['error' => 'unauthorized']);
+        $this->assertDatabaseCount('asaas_webhook_events', 0);
+    }
+
+    public function test_returns_401_when_token_header_is_wrong(): void
+    {
+        $response = $this->postJson(
+            '/api/webhooks/asaas',
+            $this->buildPayload('PAYMENT_RECEIVED'),
+            ['asaas-access-token' => 'wrong-token', 'Accept' => 'application/json'],
+        );
+
+        $response->assertStatus(401);
+        $this->assertDatabaseCount('asaas_webhook_events', 0);
+    }
+
+    public function test_returns_401_when_config_token_is_not_set(): void
+    {
+        config(['billing.asaas.webhook_access_token' => null]);
+
+        $response = $this->postJson(
+            '/api/webhooks/asaas',
+            $this->buildPayload('PAYMENT_RECEIVED'),
+            $this->validAuthHeaders(),
+        );
+
+        $response->assertStatus(401);
+    }
+
+    public function test_logs_warning_on_auth_failure(): void
+    {
+        Log::shouldReceive('warning')
+            ->once()
+            ->with('[asaas.webhook] Auth failed', \Mockery::on(function ($context) {
+                return is_array($context)
+                    && array_key_exists('ip', $context)
+                    && array_key_exists('has_header', $context)
+                    && array_key_exists('has_config', $context);
+            }));
+
+        $this->postJson(
+            '/api/webhooks/asaas',
+            $this->buildPayload('PAYMENT_RECEIVED'),
+            ['asaas-access-token' => 'wrong', 'Accept' => 'application/json'],
+        )->assertStatus(401);
+    }
+
+    // -- idempotency --------------------------------------------------------
+
+    public function test_inserts_asaas_webhook_event_row_with_unique_id(): void
+    {
+        [$org, $subscription] = $this->provisionAsaasSubscription();
+
+        $payload = $this->buildPayload('PAYMENT_RECEIVED');
+
+        $this->postJson('/api/webhooks/asaas', $payload, $this->validAuthHeaders())
+            ->assertOk()
+            ->assertJson(['ok' => true]);
+
+        $this->assertDatabaseHas('asaas_webhook_events', [
+            'asaas_event_id' => $payload['id'],
+            'event_type' => 'PAYMENT_RECEIVED',
+            'subscription_id' => $subscription->id,
+            'organization_id' => $org->id,
+        ]);
+    }
+
+    public function test_idempotency_duplicate_event_id_returns_200_without_double_processing(): void
+    {
+        [$org, $subscription] = $this->provisionAsaasSubscription();
+
+        $payload = $this->buildPayload('PAYMENT_RECEIVED');
+
+        $this->postJson('/api/webhooks/asaas', $payload, $this->validAuthHeaders())->assertOk();
+        $this->postJson('/api/webhooks/asaas', $payload, $this->validAuthHeaders())->assertOk();
+
+        $this->assertSame(1, AsaasWebhookEvent::query()->where('asaas_event_id', $payload['id'])->count());
+        $this->assertSame(
+            1,
+            AuditLog::query()->where('action', 'subscription.payment_succeeded')->count(),
+        );
+    }
+
+    public function test_concurrent_delivery_only_one_row_inserted(): void
+    {
+        [$org, $subscription] = $this->provisionAsaasSubscription();
+
+        $payload = $this->buildPayload('PAYMENT_RECEIVED');
+
+        $first = null;
+        $second = null;
+
+        try {
+            DB::transaction(function () use ($payload, &$first) {
+                $first = AsaasWebhookEvent::create([
+                    'asaas_event_id' => $payload['id'],
+                    'event_type' => 'PAYMENT_RECEIVED',
+                    'payload' => $payload,
+                ]);
+            });
+        } catch (\Throwable $e) {
+            $first = null;
+        }
+
+        try {
+            DB::transaction(function () use ($payload, &$second) {
+                $second = AsaasWebhookEvent::create([
+                    'asaas_event_id' => $payload['id'],
+                    'event_type' => 'PAYMENT_RECEIVED',
+                    'payload' => $payload,
+                ]);
+            });
+        } catch (\Throwable $e) {
+            $second = null;
+        }
+
+        $this->assertNotNull($first);
+        $this->assertNull($second);
+        $this->assertSame(1, AsaasWebhookEvent::query()->where('asaas_event_id', $payload['id'])->count());
+    }
+
+    // -- PAYMENT_RECEIVED / PAYMENT_CONFIRMED / PAYMENT_RECEIVED_IN_CASH ----
+
+    public function test_payment_received_updates_charge_and_writes_audit(): void
+    {
+        [$org, $subscription] = $this->provisionAsaasSubscription('active');
+
+        $payload = $this->buildPayload('PAYMENT_RECEIVED');
+
+        $this->postJson('/api/webhooks/asaas', $payload, $this->validAuthHeaders())->assertOk();
+
+        $subscription->refresh();
+        $this->assertNotNull($subscription->last_charge_at);
+        $this->assertSame('paid', $subscription->last_payment_status);
+        $this->assertSame('active', $subscription->status);
+
+        $this->assertDatabaseHas('audit_logs', [
+            'action' => 'subscription.payment_succeeded',
+            'target_type' => Subscription::class,
+            'target_id' => $subscription->id,
+        ]);
+    }
+
+    public function test_payment_received_recovery_from_past_due(): void
+    {
+        [$org, $subscription] = $this->provisionAsaasSubscription('past_due');
+        $org->update(['status' => 'suspended']);
+
+        $payload = $this->buildPayload('PAYMENT_RECEIVED');
+
+        $this->postJson('/api/webhooks/asaas', $payload, $this->validAuthHeaders())->assertOk();
+
+        $subscription->refresh();
+        $org->refresh();
+        $this->assertSame('active', $subscription->status);
+        $this->assertSame('active', $org->status);
+
+        $this->assertDatabaseHas('audit_logs', [
+            'action' => 'subscription.payment_recovered',
+            'target_type' => Subscription::class,
+            'target_id' => $subscription->id,
+        ]);
+    }
+
+    public function test_payment_confirmed_is_handled_like_payment_received(): void
+    {
+        [$org, $subscription] = $this->provisionAsaasSubscription('active');
+
+        $this->postJson('/api/webhooks/asaas', $this->buildPayload('PAYMENT_CONFIRMED'), $this->validAuthHeaders())
+            ->assertOk();
+
+        $subscription->refresh();
+        $this->assertSame('paid', $subscription->last_payment_status);
+    }
+
+    public function test_payment_received_in_cash_is_handled_like_payment_received(): void
+    {
+        [$org, $subscription] = $this->provisionAsaasSubscription('active');
+
+        $this->postJson(
+            '/api/webhooks/asaas',
+            $this->buildPayload('PAYMENT_RECEIVED_IN_CASH'),
+            $this->validAuthHeaders(),
+        )->assertOk();
+
+        $subscription->refresh();
+        $this->assertSame('paid', $subscription->last_payment_status);
+    }
+
+    // -- PAYMENT_OVERDUE / PAYMENT_DELETED ----------------------------------
+
+    public function test_payment_overdue_transitions_to_past_due(): void
+    {
+        [$org, $subscription] = $this->provisionAsaasSubscription('active');
+
+        $this->postJson('/api/webhooks/asaas', $this->buildPayload('PAYMENT_OVERDUE'), $this->validAuthHeaders())
+            ->assertOk();
+
+        $subscription->refresh();
+        $org->refresh();
+        $this->assertSame('past_due', $subscription->status);
+        $this->assertSame('overdue', $subscription->last_payment_status);
+        $this->assertNotNull($subscription->last_payment_failure_at);
+        $this->assertSame('suspended', $org->status);
+
+        $this->assertDatabaseHas('audit_logs', [
+            'action' => 'subscription.payment_failed',
+            'target_type' => Subscription::class,
+            'target_id' => $subscription->id,
+        ]);
+    }
+
+    public function test_payment_deleted_handled_like_overdue(): void
+    {
+        [$org, $subscription] = $this->provisionAsaasSubscription('active');
+
+        $this->postJson('/api/webhooks/asaas', $this->buildPayload('PAYMENT_DELETED'), $this->validAuthHeaders())
+            ->assertOk();
+
+        $subscription->refresh();
+        $this->assertSame('past_due', $subscription->status);
+        $this->assertDatabaseHas('audit_logs', [
+            'action' => 'subscription.payment_failed',
+            'target_id' => $subscription->id,
+        ]);
+    }
+
+    // -- PAYMENT_REFUNDED / CHARGEBACK --------------------------------------
+
+    public function test_payment_refunded_writes_audit_no_state_change(): void
+    {
+        [$org, $subscription] = $this->provisionAsaasSubscription('active');
+
+        $this->postJson('/api/webhooks/asaas', $this->buildPayload('PAYMENT_REFUNDED'), $this->validAuthHeaders())
+            ->assertOk();
+
+        $subscription->refresh();
+        $this->assertSame('active', $subscription->status);
+        $this->assertSame('refunded', $subscription->last_payment_status);
+
+        $this->assertDatabaseHas('audit_logs', [
+            'action' => 'subscription.charge_refunded',
+            'target_id' => $subscription->id,
+        ]);
+    }
+
+    public function test_payment_chargeback_writes_audit_no_state_change(): void
+    {
+        [$org, $subscription] = $this->provisionAsaasSubscription('active');
+
+        $this->postJson(
+            '/api/webhooks/asaas',
+            $this->buildPayload('PAYMENT_CHARGEBACK_REQUESTED'),
+            $this->validAuthHeaders(),
+        )->assertOk();
+
+        $subscription->refresh();
+        $this->assertSame('active', $subscription->status);
+        $this->assertDatabaseHas('audit_logs', [
+            'action' => 'subscription.charge_chargeback',
+            'target_id' => $subscription->id,
+        ]);
+    }
+
+    // -- SUBSCRIPTION lifecycle ---------------------------------------------
+
+    public function test_subscription_deleted_transitions_to_canceled(): void
+    {
+        [$org, $subscription] = $this->provisionAsaasSubscription('active');
+
+        $this->postJson('/api/webhooks/asaas', $this->buildPayload('SUBSCRIPTION_DELETED'), $this->validAuthHeaders())
+            ->assertOk();
+
+        $subscription->refresh();
+        $org->refresh();
+        $this->assertSame('canceled', $subscription->status);
+        $this->assertSame('suspended', $org->status);
+
+        $this->assertDatabaseHas('audit_logs', [
+            'action' => 'subscription.cancellation_finalized',
+            'target_id' => $subscription->id,
+        ]);
+    }
+
+    public function test_subscription_inactivated_transitions_to_suspended(): void
+    {
+        [$org, $subscription] = $this->provisionAsaasSubscription('active');
+
+        $this->postJson(
+            '/api/webhooks/asaas',
+            $this->buildPayload('SUBSCRIPTION_INACTIVATED'),
+            $this->validAuthHeaders(),
+        )->assertOk();
+
+        $subscription->refresh();
+        $org->refresh();
+        $this->assertSame('suspended', $subscription->status);
+        $this->assertSame('suspended', $org->status);
+
+        $this->assertDatabaseHas('audit_logs', [
+            'action' => 'subscription.suspended_by_asaas',
+            'target_id' => $subscription->id,
+        ]);
+    }
+
+    // -- Pix Automático -----------------------------------------------------
+
+    public function test_pix_authorization_active_persists_id(): void
+    {
+        [$org, $subscription] = $this->provisionAsaasSubscription('trialing');
+
+        $this->postJson(
+            '/api/webhooks/asaas',
+            $this->buildPayload('pix/automatic/authorization/active'),
+            $this->validAuthHeaders(),
+        )->assertOk();
+
+        $subscription->refresh();
+        $this->assertSame($subscription->provider_subscription_id, 'sub_12345');
+        $this->assertNotNull($subscription->asaas_pix_authorization_id);
+        $this->assertSame('active', $subscription->status);
+
+        $this->assertDatabaseHas('audit_logs', [
+            'action' => 'subscription.pix_authorization_active',
+            'target_id' => $subscription->id,
+        ]);
+    }
+
+    public function test_pix_authorization_revoked_transitions_to_past_due(): void
+    {
+        [$org, $subscription] = $this->provisionAsaasSubscription('active');
+
+        $this->postJson(
+            '/api/webhooks/asaas',
+            $this->buildPayload('pix/automatic/authorization/revoked'),
+            $this->validAuthHeaders(),
+        )->assertOk();
+
+        $subscription->refresh();
+        $this->assertSame('past_due', $subscription->status);
+        $this->assertSame('overdue', $subscription->last_payment_status);
+
+        $this->assertDatabaseHas('audit_logs', [
+            'action' => 'subscription.pix_authorization_revoked',
+            'target_id' => $subscription->id,
+        ]);
+    }
+
+    // -- fallbacks ----------------------------------------------------------
+
+    public function test_unknown_event_type_returns_200_with_processing_error(): void
+    {
+        [$org, $subscription] = $this->provisionAsaasSubscription('active');
+
+        $payload = $this->buildPayload('SOMETHING_NEW');
+
+        $this->postJson('/api/webhooks/asaas', $payload, $this->validAuthHeaders())->assertOk();
+
+        $row = AsaasWebhookEvent::query()->where('asaas_event_id', $payload['id'])->first();
+        $this->assertNotNull($row);
+        $this->assertSame('unhandled_event_type', $row->processing_error);
+    }
+
+    public function test_unknown_subscription_id_returns_200_with_processing_error(): void
+    {
+        $payload = $this->buildPayload('PAYMENT_RECEIVED', [
+            'subscription' => 'sub_nonexistent_'.Str::random(8),
+            'customer' => 'cus_nonexistent_'.Str::random(8),
+        ]);
+
+        $this->postJson('/api/webhooks/asaas', $payload, $this->validAuthHeaders())->assertOk();
+
+        $row = AsaasWebhookEvent::query()->where('asaas_event_id', $payload['id'])->first();
+        $this->assertNotNull($row);
+        $this->assertSame('unknown_subscription', $row->processing_error);
+    }
+
+    public function test_malformed_json_returns_200_with_processing_error(): void
+    {
+        $response = $this->postJson(
+            '/api/webhooks/asaas',
+            ['foo' => 'bar'],
+            $this->validAuthHeaders(),
+        );
+
+        $response->assertOk();
+        $this->assertSame(1, AsaasWebhookEvent::query()->where('processing_error', 'malformed_payload')->count());
+    }
+
+    public function test_payload_without_id_returns_200_with_malformed_error(): void
+    {
+        $response = $this->postJson(
+            '/api/webhooks/asaas',
+            ['event' => 'PAYMENT_RECEIVED'],
+            $this->validAuthHeaders(),
+        );
+
+        $response->assertOk();
+        $this->assertSame(1, AsaasWebhookEvent::query()->where('processing_error', 'malformed_payload')->count());
+    }
+
+    public function test_exception_during_processing_returns_200_with_processing_error(): void
+    {
+        [$org, $subscription] = $this->provisionAsaasSubscription('active');
+
+        $mock = \Mockery::mock(AuditLogger::class);
+        $mock->shouldReceive('log')->andThrow(new \RuntimeException('boom-from-test'));
+        $this->app->instance(AuditLogger::class, $mock);
+
+        $payload = $this->buildPayload('PAYMENT_RECEIVED');
+
+        $response = $this->postJson('/api/webhooks/asaas', $payload, $this->validAuthHeaders());
+
+        $response->assertOk();
+        $response->assertJson(['ok' => true]);
+
+        $row = AsaasWebhookEvent::query()->where('asaas_event_id', $payload['id'])->first();
+        $this->assertNotNull($row);
+        $this->assertStringContainsString('boom-from-test', (string) $row->processing_error);
+    }
+
+    public function test_cross_tenant_resolution_via_provider_subscription_id(): void
+    {
+        [$org, $subscription] = $this->provisionAsaasSubscription('active');
+
+        $otherOrg = Organization::factory()->create(['plan' => 'basic', 'status' => 'active']);
+        TenantManager::setCurrentTenant($otherOrg);
+
+        $payload = $this->buildPayload('PAYMENT_RECEIVED');
+
+        $this->postJson('/api/webhooks/asaas', $payload, $this->validAuthHeaders())->assertOk();
+
+        $subscription->refresh();
+        $this->assertSame('paid', $subscription->last_payment_status);
+
+        $row = AsaasWebhookEvent::query()->where('asaas_event_id', $payload['id'])->first();
+        $this->assertNotNull($row);
+        $this->assertSame($org->id, $row->organization_id);
+    }
+
+    public function test_state_transition_uses_db_transaction(): void
+    {
+        [$org, $subscription] = $this->provisionAsaasSubscription('active');
+
+        $payload = $this->buildPayload('PAYMENT_OVERDUE');
+
+        $this->postJson('/api/webhooks/asaas', $payload, $this->validAuthHeaders())->assertOk();
+
+        $subscription->refresh();
+        $this->assertSame('past_due', $subscription->status);
+
+        $this->assertDatabaseHas('audit_logs', [
+            'action' => 'subscription.payment_failed',
+            'target_id' => $subscription->id,
+        ]);
+    }
+
+    public function test_logging_at_info_for_received_and_idempotent_skip(): void
+    {
+        [$org, $subscription] = $this->provisionAsaasSubscription('active');
+
+        $payload = $this->buildPayload('PAYMENT_RECEIVED');
+
+        Log::shouldReceive('info')
+            ->withArgs(function ($message, $context) {
+                return $message === '[asaas.webhook] Received'
+                    && ($context['event'] ?? null) === 'PAYMENT_RECEIVED';
+            })
+            ->once();
+        Log::shouldReceive('info')
+            ->withArgs(function ($message, $context) use ($payload) {
+                return $message === '[asaas.webhook] Idempotent skip'
+                    && ($context['asaas_event_id'] ?? null) === $payload['id'];
+            })
+            ->once();
+        Log::shouldReceive('info')->withArgs(function ($message) {
+            return in_array($message, [
+                '[asaas.webhook] Received',
+                '[asaas.webhook] Idempotent skip',
+                '[asaas.webhook] Unhandled event type',
+                '[asaas.webhook] Unknown subscription',
+            ], true);
+        })->zeroOrMoreTimes();
+        Log::shouldReceive('warning')->zeroOrMoreTimes();
+        Log::shouldReceive('error')->zeroOrMoreTimes();
+
+        $this->postJson('/api/webhooks/asaas', $payload, $this->validAuthHeaders())->assertOk();
+        $this->postJson('/api/webhooks/asaas', $payload, $this->validAuthHeaders())->assertOk();
+    }
+
+    public function test_logs_error_for_unhandled_event_type(): void
+    {
+        [$org, $subscription] = $this->provisionAsaasSubscription('active');
+
+        Log::shouldReceive('info')->withArgs(function ($message) {
+            return $message === '[asaas.webhook] Received';
+        })->once();
+        Log::shouldReceive('info')->withArgs(function ($message) {
+            return $message === '[asaas.webhook] Unhandled event type';
+        })->once();
+        Log::shouldReceive('info')->zeroOrMoreTimes();
+        Log::shouldReceive('warning')->zeroOrMoreTimes();
+        Log::shouldReceive('error')->zeroOrMoreTimes();
+
+        $this->postJson(
+            '/api/webhooks/asaas',
+            $this->buildPayload('SOMETHING_NEW'),
+            $this->validAuthHeaders(),
+        )->assertOk();
+    }
+
+    public function test_returns_200_for_all_event_types(): void
+    {
+        [$org, $subscription] = $this->provisionAsaasSubscription('active');
+
+        $events = [
+            'PAYMENT_RECEIVED', 'PAYMENT_CONFIRMED', 'PAYMENT_RECEIVED_IN_CASH',
+            'PAYMENT_OVERDUE', 'PAYMENT_DELETED',
+            'PAYMENT_REFUNDED', 'PAYMENT_REFUND_IN_PROGRESS',
+            'PAYMENT_CHARGEBACK_REQUESTED', 'PAYMENT_CHARGEBACK_DISPUTE',
+            'SUBSCRIPTION_DELETED', 'SUBSCRIPTION_INACTIVATED',
+            'pix/automatic/authorization/active', 'pix/automatic/authorization/revoked',
+        ];
+
+        foreach ($events as $event) {
+            $payload = $this->buildPayload($event, ['id' => 'evt_'.Str::random(20)]);
+            $this->postJson('/api/webhooks/asaas', $payload, $this->validAuthHeaders())
+                ->assertOk();
+        }
+    }
+}

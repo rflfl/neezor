@@ -18,6 +18,7 @@ return [
     'asaas' => [
         'api_key' => env('ASAAS_API_KEY'),
         'sandbox' => env('ASAAS_SANDBOX', true),
+        'webhook_access_token' => env('ASAAS_WEBHOOK_ACCESS_TOKEN'),
     ],
 
     'stripe' => [

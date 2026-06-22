@@ -18,6 +18,7 @@ class Organization extends Model
         'slug',
         'status',
         'plan',
+        'provider_customer_id',
     ];
 
     protected $casts = [
