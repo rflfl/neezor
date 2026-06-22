@@ -1174,6 +1174,42 @@ class BillingControllerTest extends TestCase
         $this->assertSame('asaas_suspended', $log->metadata['payment_status']);
     }
 
+    public function test_change_plan_audit_uses_pending_manual_for_trialing_asaas_tenant(): void
+    {
+        [$org, $admin, $subscription] = $this->provisionOrgWithBasicSubscription('admin');
+
+        $subscription->update(['provider' => 'asaas', 'status' => 'trialing']);
+        BillingProviderResolver::forget($org);
+
+        $billing = Mockery::mock(BillingProvider::class);
+        $billing->shouldReceive('getCurrentSubscription')->andReturn($subscription);
+        $billing->shouldReceive('changePlan')
+            ->once()
+            ->andReturnUsing(function () use ($admin, $subscription) {
+                $subscription->update([
+                    'plan_id' => $this->proPlan->id,
+                    'plan_changed_by_user_id' => $admin->id,
+                ]);
+
+                return $subscription->fresh();
+            });
+
+        $this->app->instance(BillingProvider::class, $billing);
+
+        $this->actingAs($admin)->postJson('/api/billing/change-plan', [
+            'plan_id' => $this->proPlan->id,
+            'confirm' => true,
+        ])->assertOk();
+
+        $log = AuditLog::where('action', 'subscription.plan_changed_by_tenant')
+            ->where('target_id', $org->id)
+            ->latest('created_at')
+            ->first();
+
+        $this->assertNotNull($log);
+        $this->assertSame('pending_manual', $log->metadata['payment_status']);
+    }
+
     // -- subscribe endpoint ------------------------------------------------
 
     public function test_subscribe_as_admin_returns_200_with_qr_payload(): void

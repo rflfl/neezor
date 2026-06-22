@@ -291,11 +291,12 @@ final class BillingController extends Controller
      * Resolve the `payment_status` metadata value written to the
      * `subscription.plan_changed_by_tenant` audit log. Asaas tenants branch on
      * the latest subscription status: `past_due` → `asaas_past_due`,
-     * `suspended`/`canceled` → `asaas_suspended`, anything else →
-     * `asaas_active`. Manual tenants keep the Phase 2 `pending_manual`. The
-     * `Subscription.status` is read from the org's latest subscription row,
-     * falling back to the global default provider when no subscription
-     * exists yet.
+     * `suspended`/`canceled` → `asaas_suspended`, `trialing` →
+     * `pending_manual` (no Asaas interaction has happened yet, nothing to
+     * collect), anything else → `asaas_active`. Manual tenants keep the
+     * Phase 2 `pending_manual`. The `Subscription.status` is read from the
+     * org's latest subscription row, falling back to the global default
+     * provider when no subscription exists yet.
      */
     private function resolvePaymentStatusForAudit(Organization $organization): string
     {
@@ -313,6 +314,7 @@ final class BillingController extends Controller
         return match ($status) {
             'past_due' => 'asaas_past_due',
             'suspended', 'canceled' => 'asaas_suspended',
+            'trialing' => 'pending_manual',
             default => 'asaas_active',
         };
     }
