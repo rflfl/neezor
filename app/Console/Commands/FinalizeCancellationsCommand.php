@@ -8,6 +8,7 @@ use App\Services\Admin\AuditLogger;
 use App\Services\Asaas\AsaasClient;
 use App\Services\Billing\BillingProvider;
 use Illuminate\Console\Command;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Throwable;
 
@@ -41,27 +42,29 @@ final class FinalizeCancellationsCommand extends Command
                 $scheduledAt = $subscription->cancel_scheduled_at;
                 $deadline = $subscription->current_period_end;
 
-                $this->billing->setStatus($organization, SubscriptionStatus::Canceled);
+                DB::transaction(function () use ($organization, $subscription, $scheduledAt, $deadline) {
+                    $this->billing->setStatus($organization, SubscriptionStatus::Canceled);
 
-                $subscription->update([
-                    'cancel_at_period_end' => false,
-                    'cancel_scheduled_at' => null,
-                ]);
+                    $subscription->update([
+                        'cancel_at_period_end' => false,
+                        'cancel_scheduled_at' => null,
+                    ]);
 
-                $this->auditLogger->log(
-                    actor: null,
-                    action: 'subscription.cancellation_finalized',
-                    target: $organization,
-                    metadata: [
-                        'system' => true,
-                        'source' => 'scheduler',
-                        'previous_status' => 'active',
-                        'new_status' => 'canceled',
-                        'provider' => $subscription->provider,
-                        'scheduled_at' => $scheduledAt?->toIso8601String(),
-                        'deadline' => $deadline->toIso8601String(),
-                    ],
-                );
+                    $this->auditLogger->log(
+                        actor: null,
+                        action: 'subscription.cancellation_finalized',
+                        target: $organization,
+                        metadata: [
+                            'system' => true,
+                            'source' => 'scheduler',
+                            'previous_status' => 'active',
+                            'new_status' => 'canceled',
+                            'provider' => $subscription->provider,
+                            'scheduled_at' => $scheduledAt?->toIso8601String(),
+                            'deadline' => $deadline->toIso8601String(),
+                        ],
+                    );
+                });
 
                 if ($subscription->provider === 'asaas') {
                     $this->cancelAsaasSubscription($subscription);

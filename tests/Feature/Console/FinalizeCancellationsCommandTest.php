@@ -259,7 +259,7 @@ class FinalizeCancellationsCommandTest extends TestCase
         });
     }
 
-    public function test_does_not_open_outer_transaction_per_row(): void
+    public function test_opens_outer_transaction_per_row(): void
     {
         $org = Organization::factory()->create();
         Subscription::factory()->withScheduledCancellation()->create([
@@ -284,11 +284,42 @@ class FinalizeCancellationsCommandTest extends TestCase
         $this->assertNotEmpty($observedLevels);
         foreach ($observedLevels as $level) {
             $this->assertSame(
-                1,
+                2,
                 $level,
-                'setStatus was called while a nested transaction was active (level>1). The command must not wrap rows in an outer DB::transaction because setStatus already opens its own.',
+                'setStatus was called outside the command\'s outer DB::transaction. The command must wrap each row in an outer transaction so the setStatus + subscription->update + auditLogger->log writes commit or roll back atomically.',
             );
         }
+    }
+
+    public function test_rolls_back_local_state_when_audit_logger_throws(): void
+    {
+        $org = Organization::factory()->create(['status' => 'active']);
+        $subscription = Subscription::factory()->withScheduledCancellation()->create([
+            'organization_id' => $org->id,
+            'current_period_end' => now()->subDay(),
+            'cancel_scheduled_at' => now()->subDays(2),
+        ]);
+
+        $auditLogger = Mockery::mock(AuditLogger::class);
+        $auditLogger->shouldReceive('log')
+            ->once()
+            ->andThrow(new RuntimeException('simulated audit failure'));
+        $this->app->instance(AuditLogger::class, $auditLogger);
+
+        $exitCode = $this->artisan('subscriptions:finalize-cancellations')->run();
+
+        $this->assertSame(1, $exitCode);
+
+        $freshSubscription = $subscription->fresh();
+        $this->assertSame('active', $freshSubscription->status);
+        $this->assertTrue($freshSubscription->cancel_at_period_end);
+        $this->assertNotNull($freshSubscription->cancel_scheduled_at);
+
+        $this->assertSame('active', $org->fresh()->status);
+
+        $this->assertSame(0, AuditLog::where('action', 'subscription.cancellation_finalized')
+            ->where('target_id', $org->id)
+            ->count());
     }
 
     public function test_asaas_tenant_cancels_asaas_subscription(): void
