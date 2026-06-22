@@ -10,6 +10,7 @@ use App\Services\Asaas\AsaasClient;
 use App\Services\Asaas\Dto\AsaasSubscription;
 use Carbon\Carbon;
 use Illuminate\Console\Command;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Throwable;
 
@@ -135,26 +136,28 @@ final class ReconcileAsaasCommand extends Command
             SubscriptionStatus::Active->value,
             SubscriptionStatus::Trialing->value,
         ], true)) {
-            $local->update([
-                'last_payment_status' => 'overdue',
-                'last_payment_failure_at' => now(),
-                'status' => SubscriptionStatus::PastDue->value,
-            ]);
+            DB::transaction(function () use ($local, $org, $previousStatus, $remote) {
+                $local->update([
+                    'last_payment_status' => 'overdue',
+                    'last_payment_failure_at' => now(),
+                    'status' => SubscriptionStatus::PastDue->value,
+                ]);
 
-            $this->auditLogger->log(
-                actor: null,
-                action: 'subscription.payment_failed',
-                target: $org,
-                metadata: [
-                    'system' => true,
-                    'source' => 'reconcile_asaas',
-                    'previous_status' => $previousStatus,
-                    'new_status' => SubscriptionStatus::PastDue->value,
-                    'asaas_status' => $remote->status,
-                    'subscription_id' => $local->id,
-                    'note' => 'webhook_lost_detected_by_reconciliation',
-                ],
-            );
+                $this->auditLogger->log(
+                    actor: null,
+                    action: 'subscription.payment_failed',
+                    target: $org,
+                    metadata: [
+                        'system' => true,
+                        'source' => 'reconcile_asaas',
+                        'previous_status' => $previousStatus,
+                        'new_status' => SubscriptionStatus::PastDue->value,
+                        'asaas_status' => $remote->status,
+                        'subscription_id' => $local->id,
+                        'note' => 'webhook_lost_detected_by_reconciliation',
+                    ],
+                );
+            });
 
             Log::info('[subscriptions:reconcile-asaas] Drift detected', [
                 'subscription_id' => $local->id,
@@ -174,23 +177,25 @@ final class ReconcileAsaasCommand extends Command
                 && $lastFailure->lt(now()->subDays(self::PAST_DUE_GRACE_DAYS));
 
             if ($beyondGrace) {
-                $local->update(['status' => SubscriptionStatus::Suspended->value]);
-                $org->update(['status' => 'suspended']);
+                DB::transaction(function () use ($local, $org, $previousStatus, $remote) {
+                    $local->update(['status' => SubscriptionStatus::Suspended->value]);
+                    $org->update(['status' => 'suspended']);
 
-                $this->auditLogger->log(
-                    actor: null,
-                    action: 'subscription.suspended_for_nonpayment',
-                    target: $org,
-                    metadata: [
-                        'system' => true,
-                        'source' => 'reconcile_asaas',
-                        'previous_status' => $previousStatus,
-                        'new_status' => SubscriptionStatus::Suspended->value,
-                        'grace_days' => self::PAST_DUE_GRACE_DAYS,
-                        'asaas_status' => $remote->status,
-                        'subscription_id' => $local->id,
-                    ],
-                );
+                    $this->auditLogger->log(
+                        actor: null,
+                        action: 'subscription.suspended_for_nonpayment',
+                        target: $org,
+                        metadata: [
+                            'system' => true,
+                            'source' => 'reconcile_asaas',
+                            'previous_status' => $previousStatus,
+                            'new_status' => SubscriptionStatus::Suspended->value,
+                            'grace_days' => self::PAST_DUE_GRACE_DAYS,
+                            'asaas_status' => $remote->status,
+                            'subscription_id' => $local->id,
+                        ],
+                    );
+                });
 
                 Log::info('[subscriptions:reconcile-asaas] Drift detected', [
                     'subscription_id' => $local->id,
@@ -205,23 +210,25 @@ final class ReconcileAsaasCommand extends Command
         }
 
         if ($remote->isActive() && $local->status === SubscriptionStatus::Trialing->value) {
-            $local->update(['status' => SubscriptionStatus::Active->value]);
-            $org->update(['status' => 'active']);
+            DB::transaction(function () use ($local, $org, $previousStatus, $remote) {
+                $local->update(['status' => SubscriptionStatus::Active->value]);
+                $org->update(['status' => 'active']);
 
-            $this->auditLogger->log(
-                actor: null,
-                action: 'subscription.payment_recovered',
-                target: $org,
-                metadata: [
-                    'system' => true,
-                    'source' => 'reconcile_asaas',
-                    'previous_status' => $previousStatus,
-                    'new_status' => SubscriptionStatus::Active->value,
-                    'asaas_status' => $remote->status,
-                    'subscription_id' => $local->id,
-                    'note' => 'trial_conversion_detected_by_reconciliation',
-                ],
-            );
+                $this->auditLogger->log(
+                    actor: null,
+                    action: 'subscription.payment_recovered',
+                    target: $org,
+                    metadata: [
+                        'system' => true,
+                        'source' => 'reconcile_asaas',
+                        'previous_status' => $previousStatus,
+                        'new_status' => SubscriptionStatus::Active->value,
+                        'asaas_status' => $remote->status,
+                        'subscription_id' => $local->id,
+                        'note' => 'trial_conversion_detected_by_reconciliation',
+                    ],
+                );
+            });
 
             Log::info('[subscriptions:reconcile-asaas] Drift detected', [
                 'subscription_id' => $local->id,
@@ -235,22 +242,24 @@ final class ReconcileAsaasCommand extends Command
         }
 
         if ($remote->isActive() && $local->status === SubscriptionStatus::PastDue->value) {
-            $local->update(['status' => SubscriptionStatus::Active->value]);
-            $org->update(['status' => 'active']);
+            DB::transaction(function () use ($local, $org, $previousStatus, $remote) {
+                $local->update(['status' => SubscriptionStatus::Active->value]);
+                $org->update(['status' => 'active']);
 
-            $this->auditLogger->log(
-                actor: null,
-                action: 'subscription.payment_recovered',
-                target: $org,
-                metadata: [
-                    'system' => true,
-                    'source' => 'reconcile_asaas',
-                    'previous_status' => $previousStatus,
-                    'new_status' => SubscriptionStatus::Active->value,
-                    'asaas_status' => $remote->status,
-                    'subscription_id' => $local->id,
-                ],
-            );
+                $this->auditLogger->log(
+                    actor: null,
+                    action: 'subscription.payment_recovered',
+                    target: $org,
+                    metadata: [
+                        'system' => true,
+                        'source' => 'reconcile_asaas',
+                        'previous_status' => $previousStatus,
+                        'new_status' => SubscriptionStatus::Active->value,
+                        'asaas_status' => $remote->status,
+                        'subscription_id' => $local->id,
+                    ],
+                );
+            });
 
             Log::info('[subscriptions:reconcile-asaas] Drift detected', [
                 'subscription_id' => $local->id,
@@ -264,22 +273,24 @@ final class ReconcileAsaasCommand extends Command
         }
 
         if ($remote->isInactive() && $local->status === SubscriptionStatus::Active->value) {
-            $local->update(['status' => SubscriptionStatus::Suspended->value]);
-            $org->update(['status' => 'suspended']);
+            DB::transaction(function () use ($local, $org, $previousStatus, $remote) {
+                $local->update(['status' => SubscriptionStatus::Suspended->value]);
+                $org->update(['status' => 'suspended']);
 
-            $this->auditLogger->log(
-                actor: null,
-                action: 'subscription.asaas_state_drift',
-                target: $org,
-                metadata: [
-                    'system' => true,
-                    'source' => 'reconcile_asaas',
-                    'previous_status' => $previousStatus,
-                    'new_status' => SubscriptionStatus::Suspended->value,
-                    'asaas_status' => $remote->status,
-                    'subscription_id' => $local->id,
-                ],
-            );
+                $this->auditLogger->log(
+                    actor: null,
+                    action: 'subscription.asaas_state_drift',
+                    target: $org,
+                    metadata: [
+                        'system' => true,
+                        'source' => 'reconcile_asaas',
+                        'previous_status' => $previousStatus,
+                        'new_status' => SubscriptionStatus::Suspended->value,
+                        'asaas_status' => $remote->status,
+                        'subscription_id' => $local->id,
+                    ],
+                );
+            });
 
             Log::info('[subscriptions:reconcile-asaas] Drift detected', [
                 'subscription_id' => $local->id,

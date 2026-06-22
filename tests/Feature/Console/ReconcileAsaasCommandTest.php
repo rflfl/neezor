@@ -6,6 +6,7 @@ use App\Console\Commands\ReconcileAsaasCommand;
 use App\Models\AuditLog;
 use App\Models\Organization;
 use App\Models\Subscription;
+use App\Services\Admin\AuditLogger;
 use App\Services\Asaas\AsaasClient;
 use App\Services\Asaas\Dto\AsaasSubscription;
 use App\Services\TenantManager;
@@ -593,5 +594,146 @@ class ReconcileAsaasCommandTest extends TestCase
         $asaasClientProperty->setAccessible(true);
 
         $this->assertSame($client, $asaasClientProperty->getValue($command));
+    }
+
+    public function test_overdue_beyond_grace_rolls_back_when_audit_log_throws(): void
+    {
+        Log::spy();
+
+        $org = Organization::factory()->create();
+        $subscription = Subscription::factory()->create([
+            'organization_id' => $org->id,
+            'provider' => 'asaas',
+            'provider_subscription_id' => 'sub_remote_1',
+            'status' => 'past_due',
+            'last_payment_failure_at' => now()->subDays(10),
+        ]);
+
+        $this->bindAsaasClient([
+            'sub_remote_1' => $this->asaasSubscription('OVERDUE'),
+        ]);
+
+        $auditLogger = Mockery::mock(AuditLogger::class);
+        $auditLogger->shouldReceive('log')
+            ->once()
+            ->andThrow(new RuntimeException('simulated audit_logs write failure'));
+        $this->app->instance(AuditLogger::class, $auditLogger);
+
+        $this->artisan('subscriptions:reconcile-asaas')->run();
+
+        $this->assertSame(
+            'past_due',
+            $subscription->fresh()->status,
+            'subscription status must not be mutated when the audit log write fails (transaction must roll back).',
+        );
+        $this->assertSame(
+            $org->status,
+            $org->fresh()->status,
+            'organization status must not be mutated when the audit log write fails (transaction must roll back).',
+        );
+        $this->assertSame(
+            0,
+            AuditLog::where('target_id', $org->id)->count(),
+            'no audit log row may be persisted when the audit log write fails.',
+        );
+    }
+
+    public function test_overdue_drift_from_active_rolls_back_when_audit_log_throws(): void
+    {
+        Log::spy();
+
+        $org = Organization::factory()->create();
+        $subscription = Subscription::factory()->create([
+            'organization_id' => $org->id,
+            'provider' => 'asaas',
+            'provider_subscription_id' => 'sub_remote_1',
+            'status' => 'active',
+            'last_payment_status' => null,
+            'last_payment_failure_at' => null,
+        ]);
+
+        $this->bindAsaasClient([
+            'sub_remote_1' => $this->asaasSubscription('OVERDUE'),
+        ]);
+
+        $auditLogger = Mockery::mock(AuditLogger::class);
+        $auditLogger->shouldReceive('log')
+            ->once()
+            ->andThrow(new RuntimeException('simulated audit_logs write failure'));
+        $this->app->instance(AuditLogger::class, $auditLogger);
+
+        $this->artisan('subscriptions:reconcile-asaas')->run();
+
+        $fresh = $subscription->fresh();
+        $this->assertSame('active', $fresh->status);
+        $this->assertNull($fresh->last_payment_failure_at);
+        $this->assertSame(
+            0,
+            AuditLog::where('target_id', $org->id)->count(),
+        );
+    }
+
+    public function test_recovery_from_past_due_rolls_back_when_audit_log_throws(): void
+    {
+        Log::spy();
+
+        $org = Organization::factory()->create(['status' => 'suspended']);
+        $subscription = Subscription::factory()->create([
+            'organization_id' => $org->id,
+            'provider' => 'asaas',
+            'provider_subscription_id' => 'sub_remote_1',
+            'status' => 'past_due',
+        ]);
+
+        $this->bindAsaasClient([
+            'sub_remote_1' => $this->asaasSubscription('ACTIVE'),
+        ]);
+
+        $auditLogger = Mockery::mock(AuditLogger::class);
+        $auditLogger->shouldReceive('log')
+            ->once()
+            ->andThrow(new RuntimeException('simulated audit_logs write failure'));
+        $this->app->instance(AuditLogger::class, $auditLogger);
+
+        $this->artisan('subscriptions:reconcile-asaas')->run();
+
+        $this->assertSame('past_due', $subscription->fresh()->status);
+        $this->assertSame('suspended', $org->fresh()->status);
+        $this->assertSame(
+            0,
+            AuditLog::where('target_id', $org->id)->count(),
+        );
+    }
+
+    public function test_inactive_asaas_state_drift_rolls_back_when_audit_log_throws(): void
+    {
+        Log::spy();
+
+        $org = Organization::factory()->create(['status' => 'active']);
+        $subscription = Subscription::factory()->create([
+            'organization_id' => $org->id,
+            'provider' => 'asaas',
+            'provider_subscription_id' => 'sub_remote_1',
+            'status' => 'active',
+        ]);
+
+        $this->bindAsaasClient([
+            'sub_remote_1' => $this->asaasSubscription('INACTIVE'),
+        ]);
+
+        $auditLogger = Mockery::mock(AuditLogger::class);
+        $auditLogger->shouldReceive('log')
+            ->once()
+            ->andThrow(new RuntimeException('simulated audit_logs write failure'));
+        $this->app->instance(AuditLogger::class, $auditLogger);
+
+        $this->artisan('subscriptions:reconcile-asaas')->run();
+
+        $this->assertSame('active', $subscription->fresh()->status);
+        $this->assertSame('active', $org->fresh()->status);
+        $this->assertSame(
+            0,
+            AuditLog::where('target_id', $org->id)->count(),
+        );
     }
 }
