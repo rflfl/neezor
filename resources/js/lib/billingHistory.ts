@@ -7,6 +7,17 @@ const LABELS: Record<string, string> = {
   'subscription.cancellation_scheduled': 'Cancelamento agendado',
   'subscription.cancellation_reversed': 'Cancelamento revertido',
   'subscription.cancellation_finalized': 'Cancelamento concluído',
+  'subscription.pix_authorization_requested': 'Autorização Pix Automático solicitada',
+  'subscription.pix_authorization_active': 'Autorização Pix Automático ativa',
+  'subscription.pix_authorization_revoked': 'Autorização Pix Automático revogada',
+  'subscription.payment_succeeded': 'Pagamento confirmado',
+  'subscription.payment_failed': 'Pagamento falhou',
+  'subscription.payment_recovered': 'Pagamento recuperado',
+  'subscription.suspended_for_nonpayment': 'Suspenso por falta de pagamento',
+  'subscription.asaas_state_drift': 'Divergência com Asaas detectada',
+  'subscription.charge_refunded': 'Reembolso processado',
+  'subscription.charge_chargeback': 'Chargeback recebido',
+  'subscription.suspended_by_asaas': 'Suspenso pelo Asaas',
 };
 
 export function subscriptionActionLabel(action: string): string {

@@ -65,6 +65,16 @@ class StripeBillingProvider implements BillingProvider
         throw new BadMethodCallException('Stripe integration is planned for Phase 2.');
     }
 
+    public function subscribe(Organization $organization, string $document, string $email, ?User $actor = null): array
+    {
+        throw new BadMethodCallException('Stripe integration is planned for Phase 2.');
+    }
+
+    public function getAuthorizationStatus(Organization $organization): string
+    {
+        return 'none';
+    }
+
     public function driver(): string
     {
         return 'stripe';

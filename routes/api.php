@@ -34,6 +34,8 @@ Route::middleware(['auth', TenantMiddleware::class, 'throttle:120,1'])->group(fu
     Route::post('/billing/change-plan', [BillingController::class, 'changePlan']);
     Route::post('/billing/schedule-cancel', [BillingController::class, 'scheduleCancel']);
     Route::post('/billing/cancel-scheduled-cancel', [BillingController::class, 'cancelScheduledCancel']);
+    Route::post('/billing/subscribe', [BillingController::class, 'subscribe']);
+    Route::get('/billing/subscribe/status', [BillingController::class, 'subscribeStatus']);
 
     // Rotas específicas DEVEM vir antes dos apiResource para evitar conflito
     Route::get('/services/categories', [ServiceController::class, 'categories']);

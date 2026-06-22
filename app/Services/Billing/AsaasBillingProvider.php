@@ -3,14 +3,21 @@
 namespace App\Services\Billing;
 
 use App\Enums\Billing\SubscriptionStatus;
+use App\Exceptions\Billing\AsaasValidationException;
+use App\Http\Requests\SubscribeRequest;
 use App\Models\Organization;
 use App\Models\Plan;
 use App\Models\Subscription;
 use App\Models\User;
+use App\Providers\BillingServiceProvider;
 use App\Services\Admin\AuditLogger;
+use App\Services\Asaas\AsaasClient;
+use App\Services\Asaas\Dto\AsaasPixAuthorization;
 use BadMethodCallException;
 use Carbon\Carbon;
+use Illuminate\Support\Facades\Log;
 use LogicException;
+use Throwable;
 
 class AsaasBillingProvider implements BillingProvider
 {
@@ -19,7 +26,10 @@ class AsaasBillingProvider implements BillingProvider
         return BillingProviderResolver::for($organization);
     }
 
-    public function __construct(protected AuditLogger $auditLogger) {}
+    public function __construct(
+        protected AuditLogger $auditLogger,
+        protected ?AsaasClient $asaasClient = null,
+    ) {}
 
     public function listPlans(): array
     {
@@ -72,6 +82,84 @@ class AsaasBillingProvider implements BillingProvider
     }
 
     /**
+     * Start the Pix Automático subscribe flow.
+     *
+     * Calls the Asaas HTTP client to create a customer (if the org does not
+     * already have an `asaas_customer_id`) and to request a Pix Automático
+     * authorization for the given plan. The QR code payload, image, and
+     * expiration are returned for the front-end modal.
+     *
+     * On success, the resulting `authorization_id` and `customer_id` are
+     * persisted on the local `Subscription` row so the subsequent polling
+     * endpoint (`subscribeStatus`) and the webhook handler
+     * (`AsaasWebhookController`) can correlate Asaas events back to the
+     * local subscription.
+     *
+     * @return array<string, mixed>
+     *
+     * @throws AsaasValidationException When the Asaas API rejects the request
+     *                                  with a 4xx (invalid CPF/CNPJ, missing field, business rule
+     *                                  violation). The exception carries the structured Asaas error
+     *                                  list so the controller can return a 422 validation response.
+     */
+    public function subscribe(Organization $organization, string $document, string $email, ?User $actor = null): array
+    {
+        $client = $this->asaasClient();
+
+        $plan = $this->resolvePlanForSubscribe($organization);
+
+        $customerId = $this->ensureAsaasCustomer($organization, $email, $document, $client);
+
+        $authorization = $this->requestPixAuthorization($customerId, $plan, $client);
+
+        $this->persistAuthorizationOnSubscription($organization, $customerId, $authorization);
+
+        $this->auditLogger->log(
+            actor: $actor ?? auth()->user(),
+            action: 'subscription.pix_authorization_requested',
+            target: $organization,
+            metadata: [
+                'plan' => $plan->slug,
+                'customer_id' => $customerId,
+                'authorization_id' => $authorization->id,
+                'source' => 'subscribe_flow',
+            ],
+        );
+
+        return [
+            'id' => $authorization->id,
+            'qr_code_payload' => $authorization->qrCodePayload,
+            'qr_code_image' => $authorization->qrCodeImage,
+            'expires_at' => $authorization->expiresAt,
+        ];
+    }
+
+    /**
+     * Resolve the current Pix Automático authorization status for the modal
+     * spinner. Returns one of `awaiting_authorization`, `authorized`,
+     * `expired`, or `failed`. For orgs that have not started the subscribe
+     * flow, returns `none`.
+     */
+    public function getAuthorizationStatus(Organization $organization): string
+    {
+        $subscription = $this->findSubscription($organization);
+
+        if (! $subscription) {
+            return 'none';
+        }
+
+        if ($subscription->asaas_pix_authorization_id !== null) {
+            return 'authorized';
+        }
+
+        if ($subscription->status === 'past_due') {
+            return 'failed';
+        }
+
+        return 'awaiting_authorization';
+    }
+
+    /**
      * Fail loudly when the Asaas provider is invoked before the Phase 3
      * implementation (AsaasClient, BillingProviderResolver, DTOs, and the
      * `subscriptions.asaas_*` migrations) is merged. The message is
@@ -100,5 +188,123 @@ class AsaasBillingProvider implements BillingProvider
         }
 
         throw new BadMethodCallException($message);
+    }
+
+    /**
+     * Resolve the {@see AsaasClient} singleton. The constructor injection
+     * keeps the seam testable (a Mockery mock can be passed in); the
+     * `app()->make` fallback preserves the production behavior registered
+     * by the {@see BillingServiceProvider}.
+     */
+    private function asaasClient(): AsaasClient
+    {
+        return $this->asaasClient ?? app(AsaasClient::class);
+    }
+
+    /**
+     * Resolve the plan the tenant is subscribing to. The controller already
+     * validates `plan_id` via {@see SubscribeRequest};
+     * this is the defensive re-read from the org's current subscription when
+     * no `plan_id` is supplied.
+     *
+     * @throws AsaasValidationException When no plan can be resolved.
+     */
+    private function resolvePlanForSubscribe(Organization $organization): Plan
+    {
+        $subscription = $this->findSubscription($organization);
+
+        if ($subscription?->plan) {
+            return $subscription->plan;
+        }
+
+        $planSlug = $organization->plan;
+
+        if (is_string($planSlug) && $planSlug !== '') {
+            $plan = Plan::query()->where('slug', $planSlug)->first();
+
+            if ($plan) {
+                return $plan;
+            }
+        }
+
+        throw new AsaasValidationException(
+            'Cannot start the subscribe flow: the organization has no active plan.',
+        );
+    }
+
+    /**
+     * Resolve the Asaas customer ID. If the org already has one persisted
+     * (from a previous subscribe attempt or a webhook), reuse it. Otherwise
+     * call `AsaasClient::createCustomer` and persist the returned ID.
+     */
+    private function ensureAsaasCustomer(Organization $organization, string $email, string $document, AsaasClient $client): string
+    {
+        $existing = $organization->provider_customer_id;
+
+        if (is_string($existing) && $existing !== '') {
+            return $existing;
+        }
+
+        try {
+            $customer = $client->createCustomer($organization->name, $email, $document);
+        } catch (AsaasValidationException $e) {
+            throw $e;
+        } catch (Throwable $e) {
+            Log::error('[asaas.billing] createCustomer failed', [
+                'organization_id' => $organization->id,
+                'exception' => $e->getMessage(),
+            ]);
+            throw $e;
+        }
+
+        $organization->update(['provider_customer_id' => $customer->id]);
+
+        return $customer->id;
+    }
+
+    /**
+     * Request a Pix Automático authorization for the given plan.
+     */
+    private function requestPixAuthorization(string $customerId, Plan $plan, AsaasClient $client): AsaasPixAuthorization
+    {
+        return $client->createPixAutomaticAuthorization(
+            $customerId,
+            (string) $plan->slug,
+            (int) $plan->price_cents,
+        );
+    }
+
+    /**
+     * Persist the Asaas identifiers on the local subscription so the polling
+     * endpoint and the webhook handler can correlate events. A no-op when
+     * the org has no subscription (the request reaches `subscribe` from a
+     * trialing/suspended org that has the subscription row already).
+     */
+    private function persistAuthorizationOnSubscription(Organization $organization, string $customerId, AsaasPixAuthorization $authorization): void
+    {
+        $subscription = $this->findSubscription($organization);
+
+        if (! $subscription) {
+            return;
+        }
+
+        $subscription->update([
+            'provider_subscription_id' => $subscription->provider_subscription_id,
+            'asaas_pix_authorization_id' => $authorization->id,
+        ]);
+    }
+
+    /**
+     * Find the local subscription for the given organization, bypassing the
+     * `BelongsToOrganization` global scope (the caller may or may not have
+     * set the tenant; the provider must work in both cases).
+     */
+    private function findSubscription(Organization $organization): ?Subscription
+    {
+        return Subscription::query()
+            ->withoutGlobalScope('organization')
+            ->where('organization_id', $organization->id)
+            ->latest('id')
+            ->first();
     }
 }

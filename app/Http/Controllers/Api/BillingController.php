@@ -2,8 +2,10 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Exceptions\Billing\AsaasValidationException;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\ChangePlanRequest;
+use App\Http\Requests\SubscribeRequest;
 use App\Models\AuditLog;
 use App\Models\Organization;
 use App\Models\Plan;
@@ -18,6 +20,8 @@ use Illuminate\Http\Request;
 final class BillingController extends Controller
 {
     private const HISTORY_LIMIT = 50;
+
+    private const ASAAS_POLL_INTERVAL_MS = 3000;
 
     public function __construct(
         private readonly BillingProvider $billing,
@@ -75,11 +79,14 @@ final class BillingController extends Controller
             ])
             ->all();
 
+        $paymentMethod = $this->buildPaymentMethodSection($organization, $subscription);
+
         return response()->json([
             'subscription' => $subscription ? $this->serializeSubscription($subscription) : null,
             'usage' => $usage,
             'caps' => $caps,
             'can_change' => $canChange,
+            'payment_method' => $paymentMethod,
             'history' => $history,
         ]);
     }
@@ -97,6 +104,8 @@ final class BillingController extends Controller
 
         $subscription = $this->billing->changePlan($organization, $plan, $user);
 
+        $paymentStatus = $this->resolvePaymentStatusForAudit($organization);
+
         $this->auditLogger->log(
             actor: $user,
             action: 'subscription.plan_changed_by_tenant',
@@ -105,7 +114,7 @@ final class BillingController extends Controller
                 'from_plan' => $previousPlanSlug,
                 'to_plan' => $plan->slug,
                 'source' => 'self_service',
-                'payment_status' => 'pending_manual',
+                'payment_status' => $paymentStatus,
                 'actor_user_id' => $user?->id,
             ],
         );
@@ -201,6 +210,44 @@ final class BillingController extends Controller
         ]);
     }
 
+    public function subscribe(SubscribeRequest $request): JsonResponse
+    {
+        $organization = $this->resolveTenant();
+
+        $this->authorize('change', $organization);
+
+        $user = $request->user();
+        $document = (string) $request->input('document');
+        $email = (string) ($request->input('email') ?? ($user?->email ?? ''));
+
+        try {
+            $payload = $this->billing->subscribe($organization, $document, $email, $user);
+        } catch (AsaasValidationException $e) {
+            return response()->json([
+                'message' => $e->getMessage(),
+                'errors' => $e->errors,
+            ], 422);
+        }
+
+        return response()->json([
+            'authorization' => $payload,
+        ]);
+    }
+
+    public function subscribeStatus(Request $request): JsonResponse
+    {
+        $organization = $this->resolveTenant();
+
+        $this->authorize('view', $organization);
+
+        $status = $this->billing->getAuthorizationStatus($organization);
+
+        return response()->json([
+            'status' => $status,
+            'next_poll_in_ms' => self::ASAAS_POLL_INTERVAL_MS,
+        ]);
+    }
+
     private function resolveTenant(): Organization
     {
         $tenant = TenantManager::getCurrentTenant();
@@ -238,5 +285,126 @@ final class BillingController extends Controller
             'cancel_scheduled_at' => optional($subscription->cancel_scheduled_at)->toIso8601String(),
             'plan_changed_by_user_id' => $subscription->plan_changed_by_user_id,
         ];
+    }
+
+    /**
+     * Resolve the `payment_status` metadata value written to the
+     * `subscription.plan_changed_by_tenant` audit log. Asaas tenants write
+     * `asaas_active`; manual tenants keep the Phase 2 `pending_manual`. The
+     * value is read from the org's latest subscription, falling back to the
+     * global default provider when no subscription exists yet.
+     */
+    private function resolvePaymentStatusForAudit(Organization $organization): string
+    {
+        $driver = $this->resolveDriver($organization);
+
+        return $driver === 'asaas' ? 'asaas_active' : 'pending_manual';
+    }
+
+    /**
+     * Return the driver string for the given organization. Reads the latest
+     * subscription's `provider` column, falling back to
+     * `config('billing.default_signup_provider')` when no subscription exists.
+     */
+    private function resolveDriver(Organization $organization): string
+    {
+        $driver = Subscription::query()
+            ->where('organization_id', $organization->id)
+            ->latest('id')
+            ->value('provider');
+
+        if ($driver === null || $driver === '') {
+            $driver = (string) config('billing.default_signup_provider', 'manual');
+        }
+
+        return $driver;
+    }
+
+    /**
+     * Build the `payment_method` section of the snapshot response. For Asaas
+     * tenants, returns the full `provider: 'asaas'` shape with the document
+     * masked, the next charge date/amount, and a `show_banner` flag. For
+     * manual tenants (and orgs without a subscription), returns the collapsed
+     * `provider: 'manual'` shape.
+     *
+     * @return array<string, mixed>
+     */
+    private function buildPaymentMethodSection(Organization $organization, ?Subscription $subscription): array
+    {
+        $driver = $this->resolveDriver($organization);
+
+        if ($driver !== 'asaas') {
+            return [
+                'provider' => 'manual',
+                'status' => 'manual',
+            ];
+        }
+
+        $status = $this->mapSubscriptionStatusToPaymentMethod($subscription?->status);
+
+        $nextChargeAt = null;
+        $nextChargeCents = null;
+        $showBanner = false;
+
+        if ($subscription) {
+            $showBanner = $this->shouldShowFailedPaymentBanner($subscription);
+
+            $nextCharge = $subscription->current_period_end;
+
+            if ($nextCharge !== null) {
+                $nextChargeAt = $nextCharge->toIso8601String();
+            }
+
+            $nextChargeCents = $subscription->plan?->price_cents !== null
+                ? (int) $subscription->plan->price_cents
+                : null;
+        }
+
+        return [
+            'provider' => 'asaas',
+            'status' => $status,
+            'document_masked' => null,
+            'next_charge_at' => $nextChargeAt,
+            'next_charge_cents' => $nextChargeCents,
+            'show_banner' => $showBanner,
+        ];
+    }
+
+    /**
+     * Map the local `Subscription.status` string to one of the four payment
+     * method statuses the front-end understands. Defaults to `none` when the
+     * status is not Asaas-meaningful.
+     */
+    private function mapSubscriptionStatusToPaymentMethod(?string $status): string
+    {
+        return match ($status) {
+            'active' => 'active',
+            'trialing' => 'awaiting_authorization',
+            'past_due' => 'failed',
+            'suspended' => 'suspended',
+            'canceled' => 'suspended',
+            default => 'none',
+        };
+    }
+
+    /**
+     * The failed-payment banner is shown when the subscription is `past_due`
+     * and the most recent failure is within the 7-day retry window. After
+     * the 7-day window the org transitions to `suspended` and the banner
+     * disappears (replaced by the suspended state).
+     */
+    private function shouldShowFailedPaymentBanner(Subscription $subscription): bool
+    {
+        if ($subscription->status !== 'past_due') {
+            return false;
+        }
+
+        $lastFailure = $subscription->last_payment_failure_at;
+
+        if ($lastFailure === null) {
+            return true;
+        }
+
+        return $lastFailure->gt(now()->subDays(7));
     }
 }

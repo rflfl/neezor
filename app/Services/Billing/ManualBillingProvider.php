@@ -3,6 +3,7 @@
 namespace App\Services\Billing;
 
 use App\Enums\Billing\SubscriptionStatus;
+use App\Exceptions\Billing\AsaasValidationException;
 use App\Exceptions\Billing\NoActiveSubscriptionException;
 use App\Exceptions\Billing\OrganizationSuspendedException;
 use App\Exceptions\Billing\PlanArchivedException;
@@ -200,6 +201,18 @@ class ManualBillingProvider implements BillingProvider
     public function recordManualEvent(Organization $organization, array $payload): void
     {
         // No-op for MVP. The audit log consumer (task_06) will handle this.
+    }
+
+    public function subscribe(Organization $organization, string $document, string $email, ?User $actor = null): array
+    {
+        throw new AsaasValidationException(
+            'The subscribe flow is only available for Asaas tenants. Pre-release tenants continue to pay the founder manually.',
+        );
+    }
+
+    public function getAuthorizationStatus(Organization $organization): string
+    {
+        return 'none';
     }
 
     public function driver(): string

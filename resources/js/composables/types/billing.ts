@@ -34,6 +34,22 @@ export interface BillingHistoryEntry {
   source: 'self_service' | 'admin' | 'scheduler' | 'signup' | string;
 }
 
+export interface AsaasPaymentMethod {
+  provider: 'asaas';
+  status: 'active' | 'awaiting_authorization' | 'failed' | 'suspended' | 'none';
+  document_masked: string | null;
+  next_charge_at: string | null;
+  next_charge_cents: number | null;
+  show_banner: boolean;
+}
+
+export interface ManualPaymentMethod {
+  provider: 'manual';
+  status: 'manual';
+}
+
+export type PaymentMethod = AsaasPaymentMethod | ManualPaymentMethod;
+
 export interface BillingSnapshot {
   subscription: BillingSubscription | null;
   usage: {
@@ -49,5 +65,6 @@ export interface BillingSnapshot {
     services: number | null;
   };
   can_change: boolean;
+  payment_method: PaymentMethod | null;
   history: BillingHistoryEntry[];
 }

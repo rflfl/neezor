@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Api;
 
+use App\Exceptions\Billing\AsaasValidationException;
 use App\Exceptions\Billing\OrganizationSuspendedException;
 use App\Exceptions\Billing\PlanArchivedException;
 use App\Models\AuditLog;
@@ -14,8 +15,10 @@ use App\Models\Subscription;
 use App\Models\User;
 use App\Services\Admin\AuditLogger;
 use App\Services\Billing\BillingProvider;
+use App\Services\Billing\BillingProviderResolver;
 use App\Services\TenantManager;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\DB;
 use Mockery;
 use RuntimeException;
@@ -161,6 +164,7 @@ class BillingControllerTest extends TestCase
             'usage' => ['customers', 'professionals', 'users', 'services'],
             'caps' => ['customers', 'professionals', 'users', 'services'],
             'can_change',
+            'payment_method' => ['provider', 'status'],
             'history',
         ]);
 
@@ -878,5 +882,376 @@ class BillingControllerTest extends TestCase
             ->where('target_id', $org->id)
             ->count();
         $this->assertSame(0, $logCount, 'no audit log row should be persisted when the audit log write fails');
+    }
+
+    // -- payment_method section in snapshot --------------------------------
+
+    public function test_snapshot_includes_payment_method_manual_for_manual_tenant(): void
+    {
+        [$org, $admin, $subscription] = $this->provisionOrgWithBasicSubscription('admin');
+
+        $subscription->update(['provider' => 'manual']);
+
+        $response = $this->actingAs($admin)->getJson('/api/billing/snapshot');
+
+        $response->assertOk();
+        $response->assertJsonPath('payment_method.provider', 'manual');
+        $response->assertJsonPath('payment_method.status', 'manual');
+    }
+
+    public function test_snapshot_includes_payment_method_asaas_full_shape_for_asaas_tenant(): void
+    {
+        [$org, $admin, $subscription] = $this->provisionOrgWithBasicSubscription('admin');
+
+        $subscription->update([
+            'provider' => 'asaas',
+            'status' => 'active',
+            'current_period_end' => now()->addDays(15),
+        ]);
+
+        $response = $this->actingAs($admin)->getJson('/api/billing/snapshot');
+
+        $response->assertOk();
+        $response->assertJsonPath('payment_method.provider', 'asaas');
+        $response->assertJsonPath('payment_method.status', 'active');
+        $response->assertJsonPath('payment_method.show_banner', false);
+        $this->assertNotNull($response->json('payment_method.next_charge_at'));
+        $this->assertSame($this->basicPlan->price_cents, $response->json('payment_method.next_charge_cents'));
+    }
+
+    public function test_snapshot_payment_method_show_banner_true_for_past_due_within_window(): void
+    {
+        [$org, $admin, $subscription] = $this->provisionOrgWithBasicSubscription('admin');
+
+        $subscription->update([
+            'provider' => 'asaas',
+            'status' => 'past_due',
+            'last_payment_failure_at' => now()->subDays(2),
+        ]);
+
+        $response = $this->actingAs($admin)->getJson('/api/billing/snapshot');
+
+        $response->assertOk();
+        $response->assertJsonPath('payment_method.provider', 'asaas');
+        $response->assertJsonPath('payment_method.status', 'failed');
+        $response->assertJsonPath('payment_method.show_banner', true);
+    }
+
+    public function test_snapshot_payment_method_show_banner_false_for_past_due_past_window(): void
+    {
+        [$org, $admin, $subscription] = $this->provisionOrgWithBasicSubscription('admin');
+
+        $subscription->update([
+            'provider' => 'asaas',
+            'status' => 'past_due',
+            'last_payment_failure_at' => now()->subDays(8),
+        ]);
+
+        $response = $this->actingAs($admin)->getJson('/api/billing/snapshot');
+
+        $response->assertOk();
+        $response->assertJsonPath('payment_method.show_banner', false);
+    }
+
+    public function test_snapshot_payment_method_status_awaiting_authorization_for_trialing(): void
+    {
+        [$org, $admin, $subscription] = $this->provisionOrgWithBasicSubscription('admin');
+
+        $subscription->update([
+            'provider' => 'asaas',
+            'status' => 'trialing',
+        ]);
+
+        $response = $this->actingAs($admin)->getJson('/api/billing/snapshot');
+
+        $response->assertOk();
+        $response->assertJsonPath('payment_method.status', 'awaiting_authorization');
+    }
+
+    public function test_snapshot_payment_method_collapsed_for_org_without_subscription(): void
+    {
+        [$org, $admin] = $this->provisionOrgWithBasicSubscription('admin');
+        Subscription::where('organization_id', $org->id)->delete();
+
+        Config::set('billing.default_signup_provider', 'manual');
+
+        $billing = Mockery::mock(BillingProvider::class);
+        $billing->shouldReceive('getCurrentSubscription')->andReturn(null);
+        $this->app->instance(BillingProvider::class, $billing);
+
+        $response = $this->actingAs($admin)->getJson('/api/billing/snapshot');
+
+        $response->assertOk();
+        $response->assertJsonPath('payment_method.provider', 'manual');
+        $response->assertJsonPath('payment_method.status', 'manual');
+    }
+
+    public function test_snapshot_payment_method_status_none_for_asaas_tenant_without_subscription(): void
+    {
+        [$org, $admin] = $this->provisionOrgWithBasicSubscription('admin');
+        Subscription::where('organization_id', $org->id)->delete();
+
+        Config::set('billing.default_signup_provider', 'asaas');
+
+        $billing = Mockery::mock(BillingProvider::class);
+        $billing->shouldReceive('getCurrentSubscription')->andReturn(null);
+        $this->app->instance(BillingProvider::class, $billing);
+
+        $response = $this->actingAs($admin)->getJson('/api/billing/snapshot');
+
+        $response->assertOk();
+        $response->assertJsonPath('payment_method.provider', 'asaas');
+        $response->assertJsonPath('payment_method.status', 'none');
+    }
+
+    // -- changePlan payment_status ----------------------------------------
+
+    public function test_change_plan_audit_uses_asaas_active_for_asaas_tenant(): void
+    {
+        [$org, $admin, $subscription] = $this->provisionOrgWithBasicSubscription('admin');
+
+        $subscription->update(['provider' => 'asaas']);
+        BillingProviderResolver::forget($org);
+
+        $billing = Mockery::mock(BillingProvider::class);
+        $billing->shouldReceive('getCurrentSubscription')->andReturn($subscription);
+        $billing->shouldReceive('changePlan')
+            ->once()
+            ->andReturnUsing(function () use ($admin, $subscription) {
+                $subscription->update([
+                    'plan_id' => $this->proPlan->id,
+                    'plan_changed_by_user_id' => $admin->id,
+                ]);
+
+                return $subscription->fresh();
+            });
+
+        $this->app->instance(BillingProvider::class, $billing);
+
+        $this->actingAs($admin)->postJson('/api/billing/change-plan', [
+            'plan_id' => $this->proPlan->id,
+            'confirm' => true,
+        ])->assertOk();
+
+        $log = AuditLog::where('action', 'subscription.plan_changed_by_tenant')
+            ->where('target_id', $org->id)
+            ->latest('created_at')
+            ->first();
+
+        $this->assertNotNull($log);
+        $this->assertSame('asaas_active', $log->metadata['payment_status']);
+    }
+
+    public function test_change_plan_audit_uses_pending_manual_for_manual_tenant_unchanged(): void
+    {
+        [$org, $admin, $subscription] = $this->provisionOrgWithBasicSubscription('admin');
+
+        $billing = Mockery::mock(BillingProvider::class);
+        $billing->shouldReceive('getCurrentSubscription')->andReturn($subscription);
+        $billing->shouldReceive('changePlan')->once()->andReturn($subscription->fresh());
+
+        $this->app->instance(BillingProvider::class, $billing);
+
+        $this->actingAs($admin)->postJson('/api/billing/change-plan', [
+            'plan_id' => $this->proPlan->id,
+            'confirm' => true,
+        ])->assertOk();
+
+        $log = AuditLog::where('action', 'subscription.plan_changed_by_tenant')
+            ->where('target_id', $org->id)
+            ->latest('created_at')
+            ->first();
+
+        $this->assertNotNull($log);
+        $this->assertSame('pending_manual', $log->metadata['payment_status']);
+    }
+
+    // -- subscribe endpoint ------------------------------------------------
+
+    public function test_subscribe_as_admin_returns_200_with_qr_payload(): void
+    {
+        [$org, $admin, $subscription] = $this->provisionOrgWithBasicSubscription('admin');
+        $subscription->update(['provider' => 'asaas']);
+        BillingProviderResolver::forget($org);
+
+        $billing = Mockery::mock(BillingProvider::class);
+        $billing->shouldReceive('subscribe')
+            ->once()
+            ->with(
+                Mockery::on(fn ($arg) => $arg instanceof Organization && $arg->id === $org->id),
+                '123.456.789-09',
+                Mockery::type('string'),
+                Mockery::on(fn ($arg) => $arg instanceof User && $arg->id === $admin->id),
+            )
+            ->andReturn([
+                'id' => 'pix_auto_abc123',
+                'qr_code_payload' => '00020126580014BR.GOV.BCB.PIX...',
+                'qr_code_image' => 'data:image/png;base64,...',
+                'expires_at' => now()->addMinutes(5)->toIso8601String(),
+            ]);
+
+        $this->app->instance(BillingProvider::class, $billing);
+
+        $response = $this->actingAs($admin)->postJson('/api/billing/subscribe', [
+            'document' => '123.456.789-09',
+            'consent' => true,
+            'plan_id' => $this->basicPlan->id,
+        ]);
+
+        $response->assertOk();
+        $response->assertJsonStructure([
+            'authorization' => [
+                'id',
+                'qr_code_payload',
+                'qr_code_image',
+                'expires_at',
+            ],
+        ]);
+        $this->assertSame('pix_auto_abc123', $response->json('authorization.id'));
+    }
+
+    public function test_subscribe_with_invalid_document_returns_422(): void
+    {
+        [$org, $admin, $subscription] = $this->provisionOrgWithBasicSubscription('admin');
+        $subscription->update(['provider' => 'asaas']);
+        BillingProviderResolver::forget($org);
+
+        $billing = Mockery::mock(BillingProvider::class);
+        $billing->shouldReceive('subscribe')->never();
+        $this->app->instance(BillingProvider::class, $billing);
+
+        $response = $this->actingAs($admin)->postJson('/api/billing/subscribe', [
+            'document' => '111111',
+            'consent' => true,
+            'plan_id' => $this->basicPlan->id,
+        ]);
+
+        $response->assertStatus(422);
+        $response->assertJsonValidationErrors(['document']);
+    }
+
+    public function test_subscribe_with_missing_consent_returns_422(): void
+    {
+        [$org, $admin, $subscription] = $this->provisionOrgWithBasicSubscription('admin');
+        $subscription->update(['provider' => 'asaas']);
+        BillingProviderResolver::forget($org);
+
+        $billing = Mockery::mock(BillingProvider::class);
+        $billing->shouldReceive('subscribe')->never();
+        $this->app->instance(BillingProvider::class, $billing);
+
+        $response = $this->actingAs($admin)->postJson('/api/billing/subscribe', [
+            'document' => '123.456.789-09',
+            'consent' => false,
+            'plan_id' => $this->basicPlan->id,
+        ]);
+
+        $response->assertStatus(422);
+        $response->assertJsonValidationErrors(['consent']);
+    }
+
+    public function test_subscribe_as_attendant_returns_403(): void
+    {
+        [$org, $attendant, $subscription] = $this->provisionOrgWithBasicSubscription('attendant');
+        $subscription->update(['provider' => 'asaas']);
+        BillingProviderResolver::forget($org);
+
+        $billing = Mockery::mock(BillingProvider::class);
+        $billing->shouldReceive('subscribe')->never();
+        $this->app->instance(BillingProvider::class, $billing);
+
+        $response = $this->actingAs($attendant)->postJson('/api/billing/subscribe', [
+            'document' => '123.456.789-09',
+            'consent' => true,
+            'plan_id' => $this->basicPlan->id,
+        ]);
+
+        $response->assertForbidden();
+    }
+
+    public function test_subscribe_as_guest_returns_401(): void
+    {
+        $response = $this->postJson('/api/billing/subscribe', [
+            'document' => '123.456.789-09',
+            'consent' => true,
+            'plan_id' => 1,
+        ]);
+
+        $response->assertStatus(401);
+    }
+
+    public function test_subscribe_handles_asaas_validation_exception_as_422(): void
+    {
+        [$org, $admin, $subscription] = $this->provisionOrgWithBasicSubscription('admin');
+        $subscription->update(['provider' => 'asaas']);
+        BillingProviderResolver::forget($org);
+
+        $billing = Mockery::mock(BillingProvider::class);
+        $billing->shouldReceive('subscribe')
+            ->once()
+            ->andThrow(new AsaasValidationException(
+                'CPF inválido',
+                [['code' => 'invalid_cpf', 'description' => 'The provided CPF is invalid.']],
+            ));
+        $this->app->instance(BillingProvider::class, $billing);
+
+        $response = $this->actingAs($admin)->postJson('/api/billing/subscribe', [
+            'document' => '123.456.789-09',
+            'consent' => true,
+            'plan_id' => $this->basicPlan->id,
+        ]);
+
+        $response->assertStatus(422);
+        $response->assertJsonPath('message', 'CPF inválido');
+        $response->assertJsonPath('errors.0.code', 'invalid_cpf');
+    }
+
+    // -- subscribe/status endpoint ----------------------------------------
+
+    public function test_subscribe_status_returns_awaiting_authorization(): void
+    {
+        [$org, $admin, $subscription] = $this->provisionOrgWithBasicSubscription('admin');
+        $subscription->update(['provider' => 'asaas']);
+        BillingProviderResolver::forget($org);
+
+        $billing = Mockery::mock(BillingProvider::class);
+        $billing->shouldReceive('getAuthorizationStatus')
+            ->once()
+            ->andReturn('awaiting_authorization');
+        $this->app->instance(BillingProvider::class, $billing);
+
+        $response = $this->actingAs($admin)->getJson('/api/billing/subscribe/status');
+
+        $response->assertOk();
+        $response->assertJsonPath('status', 'awaiting_authorization');
+        $response->assertJsonPath('next_poll_in_ms', 3000);
+    }
+
+    public function test_subscribe_status_returns_authorized_after_pix_authorization_persisted(): void
+    {
+        [$org, $admin, $subscription] = $this->provisionOrgWithBasicSubscription('admin');
+        $subscription->update([
+            'provider' => 'asaas',
+            'asaas_pix_authorization_id' => 'pix_auto_xyz',
+        ]);
+        BillingProviderResolver::forget($org);
+
+        $billing = Mockery::mock(BillingProvider::class);
+        $billing->shouldReceive('getAuthorizationStatus')
+            ->once()
+            ->andReturn('authorized');
+        $this->app->instance(BillingProvider::class, $billing);
+
+        $response = $this->actingAs($admin)->getJson('/api/billing/subscribe/status');
+
+        $response->assertOk();
+        $response->assertJsonPath('status', 'authorized');
+    }
+
+    public function test_subscribe_status_as_guest_returns_401(): void
+    {
+        $response = $this->getJson('/api/billing/subscribe/status');
+
+        $response->assertStatus(401);
     }
 }
