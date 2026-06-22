@@ -313,6 +313,57 @@ class AsaasWebhookControllerTest extends TestCase
         $this->assertSame($subscription->id, $log->metadata['subscription_id']);
     }
 
+    public function test_payment_received_else_branch_metadata_includes_previous_status(): void
+    {
+        [$org, $subscription] = $this->provisionAsaasSubscription('trialing');
+
+        $payload = $this->buildPayload('PAYMENT_RECEIVED', [
+            'payment' => ['id' => 'pay_1', 'value' => 79.90, 'status' => 'RECEIVED'],
+        ]);
+
+        $this->postJson('/api/webhooks/asaas', $payload, $this->validAuthHeaders())->assertOk();
+
+        $log = AuditLog::where('action', 'subscription.payment_succeeded')
+            ->where('target_type', Organization::class)
+            ->where('target_id', $org->id)
+            ->first();
+
+        $this->assertNotNull(
+            $log,
+            'Expected a subscription.payment_succeeded audit row for trialing previous_status',
+        );
+        $this->assertSame('trialing', $log->metadata['previous_status']);
+        $this->assertSame(79.9, $log->metadata['amount']);
+        $this->assertSame('asaas_webhook', $log->metadata['source']);
+        $this->assertSame($subscription->id, $log->metadata['subscription_id']);
+    }
+
+    public function test_payment_received_recovery_branch_metadata_includes_amount(): void
+    {
+        [$org, $subscription] = $this->provisionAsaasSubscription('past_due');
+        $org->update(['status' => 'suspended']);
+
+        $payload = $this->buildPayload('PAYMENT_RECEIVED');
+        $payload['payment'] = ['id' => 'pay_1', 'value' => 199.90, 'status' => 'RECEIVED'];
+
+        $this->postJson('/api/webhooks/asaas', $payload, $this->validAuthHeaders())->assertOk();
+
+        $log = AuditLog::where('action', 'subscription.payment_recovered')
+            ->where('target_type', Organization::class)
+            ->where('target_id', $org->id)
+            ->first();
+
+        $this->assertNotNull(
+            $log,
+            'Expected a subscription.payment_recovered audit row for past_due previous_status',
+        );
+        $this->assertSame(199.9, $log->metadata['amount']);
+        $this->assertSame('past_due', $log->metadata['previous_status']);
+        $this->assertSame('within_grace', $log->metadata['recovery_window']);
+        $this->assertSame('asaas_webhook', $log->metadata['source']);
+        $this->assertSame($subscription->id, $log->metadata['subscription_id']);
+    }
+
     public function test_payment_confirmed_is_handled_like_payment_received(): void
     {
         [$org, $subscription] = $this->provisionAsaasSubscription('active');

@@ -185,7 +185,7 @@ final class AsaasWebhookController extends Controller
     {
         $previousStatus = $subscription->status;
 
-        DB::transaction(function () use ($subscription, $previousStatus) {
+        DB::transaction(function () use ($subscription, $previousStatus, $payload) {
             $subscription->update([
                 'last_charge_at' => now(),
                 'last_payment_status' => 'paid',
@@ -201,6 +201,7 @@ final class AsaasWebhookController extends Controller
                     target: $subscription->organization,
                     metadata: [
                         'asaas_event_id' => $payload['id'] ?? null,
+                        'amount' => $payload['payment']['value'] ?? null,
                         'previous_status' => $previousStatus,
                         'recovery_window' => 'within_grace',
                         'source' => 'asaas_webhook',
@@ -220,6 +221,7 @@ final class AsaasWebhookController extends Controller
                     target: $subscription->organization,
                     metadata: [
                         'asaas_event_id' => $payload['id'] ?? null,
+                        'amount' => $payload['payment']['value'] ?? null,
                         'previous_status' => $previousStatus,
                         'recovery_window' => 'post_grace',
                         'source' => 'asaas_webhook',
@@ -234,6 +236,7 @@ final class AsaasWebhookController extends Controller
                     metadata: [
                         'asaas_event_id' => $payload['id'] ?? null,
                         'amount' => $payload['payment']['value'] ?? null,
+                        'previous_status' => $previousStatus,
                         'source' => 'asaas_webhook',
                         'subscription_id' => $subscription->id,
                     ],
