@@ -248,59 +248,94 @@ class AsaasBillingProvider implements BillingProvider
      * (from a previous subscribe attempt or a webhook), reuse it. Otherwise
      * call `AsaasClient::createCustomer` and persist the returned ID.
      *
+     * The whole body is wrapped in a single `DB::transaction` and acquires a
+     * row-level lock on the `Organization` row via
+     * `Organization::lockForUpdate()` at the start. This serializes
+     * concurrent `subscribe()` calls for the same organization: a second
+     * concurrent call queues at the lock; when the first transaction
+     * commits and the lock is released, the second call wakes, re-reads
+     * the just-written `provider_customer_id`, and reuses it instead of
+     * invoking `createCustomer` again. Without the lock, the check-then-act
+     * pattern could let two concurrent requests each observe a `null`
+     * `provider_customer_id`, each call `createCustomer`, and each get
+     * back a distinct Asaas customer — the local DB would only persist
+     * one of them, and the other would be orphaned on the Asaas side,
+     * silently breaking webhook routing.
+     *
+     * The remote `AsaasClient::createCustomer` HTTP call is inside the
+     * transaction, so the row-level lock is held for the duration of the
+     * HTTP round-trip (typically 100-500ms for Asaas). This is the
+     * simpler and safer design: the second concurrent request blocks
+     * for that window. For a SaaS billing endpoint that is hit at most
+     * once per trial-end per org, this is acceptable.
+     *
      * The HTTP call to Asaas and the local `Organization::update` are
-     * wrapped in `DB::transaction` so a failure in the local write rolls
-     * back the transaction and re-throws — but the remote Asaas customer
-     * is still created (HTTP calls are not part of the local transaction).
-     * To keep the partial-failure window from producing a duplicate Asaas
-     * customer on the next `subscribe()` retry, the post-commit
-     * `Organization::fresh()->provider_customer_id` re-read is the
-     * source of truth: if it is empty, the local commit was lost (DB
-     * connection drop, mid-write server restart, etc.) and we throw a
-     * `LogicException` so the controller surfaces a 5xx rather than
-     * silently leaving the org with a stale `null` and inviting a
+     * inside the same `DB::transaction` so a failure in the local write
+     * rolls back the transaction and re-throws — but the remote Asaas
+     * customer is still created (HTTP calls are not part of the local
+     * transaction). To keep the partial-failure window from producing
+     * a duplicate Asaas customer on the next `subscribe()` retry, the
+     * post-commit `$fresh->fresh()->provider_customer_id` re-read is
+     * the source of truth: if it is empty, the local commit was lost
+     * (DB connection drop, mid-write server restart, etc.) and we
+     * throw a `LogicException` so the controller surfaces a 5xx rather
+     * than silently leaving the org with a stale `null` and inviting a
      * duplicate customer on retry.
      */
     private function ensureAsaasCustomer(Organization $organization, string $email, string $document, AsaasClient $client): string
     {
-        $existing = $organization->provider_customer_id;
-
-        if (is_string($existing) && $existing !== '') {
-            return $existing;
-        }
-
         try {
             $customerId = DB::transaction(function () use ($organization, $client, $email, $document) {
-                $created = $client->createCustomer($organization->name, $email, $document);
+                $fresh = Organization::query()
+                    ->lockForUpdate()
+                    ->find($organization->id);
 
-                $organization->update(['provider_customer_id' => $created->id]);
+                $existing = $fresh->provider_customer_id;
+
+                if (is_string($existing) && $existing !== '') {
+                    return $existing;
+                }
+
+                try {
+                    $created = $client->createCustomer($organization->name, $email, $document);
+                } catch (Throwable $e) {
+                    if (! $e instanceof AsaasValidationException) {
+                        Log::error('[asaas.billing] createCustomer failed', [
+                            'organization_id' => $organization->id,
+                            'exception' => $e->getMessage(),
+                        ]);
+                    }
+                    throw $e;
+                }
+
+                $fresh->update(['provider_customer_id' => $created->id]);
+
+                $persisted = $fresh->fresh()->provider_customer_id;
+
+                if (! is_string($persisted) || $persisted === '') {
+                    Log::error('[asaas.billing] createCustomer succeeded but provider_customer_id was not persisted', [
+                        'organization_id' => $organization->id,
+                        'remote_customer_id' => $created->id,
+                    ]);
+
+                    throw new LogicException(
+                        'Asaas customer was created remotely but could not be persisted '
+                        .'on the local organization. The subscribe flow must be retried '
+                        .'manually after the local database is healthy; an automatic '
+                        .'retry would produce a duplicate Asaas customer.'
+                    );
+                }
 
                 return $created->id;
             });
         } catch (Throwable $e) {
-            if (! $e instanceof AsaasValidationException) {
-                Log::error('[asaas.billing] createCustomer failed', [
+            if (! $e instanceof AsaasValidationException && ! $e instanceof LogicException) {
+                Log::error('[asaas.billing] ensureAsaasCustomer failed', [
                     'organization_id' => $organization->id,
                     'exception' => $e->getMessage(),
                 ]);
             }
             throw $e;
-        }
-
-        $persisted = $organization->fresh()->provider_customer_id;
-
-        if (! is_string($persisted) || $persisted === '') {
-            Log::error('[asaas.billing] createCustomer succeeded but provider_customer_id was not persisted', [
-                'organization_id' => $organization->id,
-                'remote_customer_id' => $customerId,
-            ]);
-
-            throw new LogicException(
-                'Asaas customer was created remotely but could not be persisted '
-                .'on the local organization. The subscribe flow must be retried '
-                .'manually after the local database is healthy; an automatic '
-                .'retry would produce a duplicate Asaas customer.'
-            );
         }
 
         return $customerId;

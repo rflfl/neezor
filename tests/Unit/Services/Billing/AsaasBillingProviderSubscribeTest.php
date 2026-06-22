@@ -551,4 +551,60 @@ class AsaasBillingProviderSubscribeTest extends TestCase
             Event::forget($eventKey);
         }
     }
+
+    /**
+     * Regression: issue_002 — cross-request race on `ensureAsaasCustomer`.
+     */
+    public function test_concurrent_subscribe_calls_for_same_org_create_only_one_asaas_customer(): void
+    {
+        $org = Organization::factory()->create([
+            'plan' => 'basic',
+            'status' => 'trialing',
+            'provider_customer_id' => null,
+        ]);
+        $user = User::factory()->create();
+
+        Subscription::factory()->create([
+            'organization_id' => $org->id,
+            'plan_id' => $this->plan->id,
+            'status' => 'trialing',
+            'provider' => 'manual',
+        ]);
+
+        $asaasClient = Mockery::mock(AsaasClient::class);
+        $asaasClient->shouldReceive('createCustomer')
+            ->once()
+            ->andReturn($this->customerDto('cus_race_1'));
+        $asaasClient->shouldReceive('createPixAutomaticAuthorization')
+            ->twice()
+            ->with('cus_race_1', 'basic', 7900)
+            ->andReturn(
+                $this->authorizationDto('pix_auto_race_1'),
+                $this->authorizationDto('pix_auto_race_2'),
+            );
+
+        $provider = $this->newProvider($asaasClient);
+
+        $first = $provider->subscribe($org, '12345678909', 'owner@salon.test', $user);
+        $second = $provider->subscribe($org, '12345678909', 'owner@salon.test', $user);
+
+        $this->assertSame('pix_auto_race_1', $first['id']);
+        $this->assertSame('pix_auto_race_2', $second['id']);
+
+        $this->assertSame(
+            'cus_race_1',
+            $org->fresh()->provider_customer_id,
+            'only the first subscribe() call may persist a provider_customer_id',
+        );
+
+        $auditLogs = AuditLog::where('action', 'subscription.pix_authorization_requested')
+            ->where('target_type', Organization::class)
+            ->where('target_id', $org->id)
+            ->orderBy('id')
+            ->get();
+
+        $this->assertCount(2, $auditLogs);
+        $this->assertSame('cus_race_1', $auditLogs[0]->metadata['customer_id']);
+        $this->assertSame('cus_race_1', $auditLogs[1]->metadata['customer_id']);
+    }
 }
