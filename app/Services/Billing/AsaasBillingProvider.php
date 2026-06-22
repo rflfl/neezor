@@ -259,13 +259,13 @@ class AsaasBillingProvider implements BillingProvider
 
         try {
             $customer = $client->createCustomer($organization->name, $email, $document);
-        } catch (AsaasValidationException $e) {
-            throw $e;
         } catch (Throwable $e) {
-            Log::error('[asaas.billing] createCustomer failed', [
-                'organization_id' => $organization->id,
-                'exception' => $e->getMessage(),
-            ]);
+            if (! $e instanceof AsaasValidationException) {
+                Log::error('[asaas.billing] createCustomer failed', [
+                    'organization_id' => $organization->id,
+                    'exception' => $e->getMessage(),
+                ]);
+            }
             throw $e;
         }
 
