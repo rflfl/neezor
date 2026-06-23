@@ -522,6 +522,54 @@ class AsaasWebhookControllerTest extends TestCase
         ]);
     }
 
+    public function test_subscription_inactivated_does_not_resurrect_canceled_subscription(): void
+    {
+        [$org, $subscription] = $this->provisionAsaasSubscription('canceled');
+        $orgOriginalStatus = $org->status;
+
+        $payload = $this->buildPayload('SUBSCRIPTION_INACTIVATED');
+
+        $this->postJson('/api/webhooks/asaas', $payload, $this->validAuthHeaders())->assertOk();
+
+        $subscription->refresh();
+        $org->refresh();
+        $this->assertSame(
+            'canceled',
+            $subscription->status,
+            'A user-canceled subscription must not be resurrected by a late SUBSCRIPTION_INACTIVATED webhook.',
+        );
+        $this->assertSame(
+            $orgOriginalStatus,
+            $org->status,
+            'Organization status must not be flipped by a SUBSCRIPTION_INACTIVATED on a canceled subscription.',
+        );
+
+        $this->assertDatabaseMissing('audit_logs', [
+            'action' => 'subscription.suspended_by_asaas',
+            'target_type' => Organization::class,
+            'target_id' => $org->id,
+        ]);
+
+        $forensic = AuditLog::where('action', 'subscription.suspended_by_asaas_after_cancel')
+            ->where('target_type', Organization::class)
+            ->where('target_id', $org->id)
+            ->first();
+        $this->assertNotNull(
+            $forensic,
+            'Late SUBSCRIPTION_INACTIVATED on a canceled subscription should still write a forensic audit row.',
+        );
+        $this->assertSame('canceled', $forensic->metadata['previous_status']);
+        $this->assertSame('SUBSCRIPTION_INACTIVATED', $forensic->metadata['source_event']);
+        $this->assertSame('asaas_webhook', $forensic->metadata['source']);
+        $this->assertSame($subscription->id, $forensic->metadata['subscription_id']);
+        $this->assertSame($payload['id'], $forensic->metadata['asaas_event_id']);
+
+        $row = AsaasWebhookEvent::query()->where('asaas_event_id', $payload['id'])->first();
+        $this->assertNotNull($row);
+        $this->assertNotNull($row->processed_at);
+        $this->assertSame('subscription_canceled', $row->processing_error);
+    }
+
     // -- Pix Automático -----------------------------------------------------
 
     public function test_pix_authorization_active_persists_authorization_id_not_event_id(): void
@@ -692,6 +740,59 @@ class AsaasWebhookControllerTest extends TestCase
             'target_type' => Organization::class,
             'target_id' => $org->id,
         ]);
+    }
+
+    public function test_pix_authorization_revoked_does_not_recover_canceled_subscription(): void
+    {
+        [$org, $subscription] = $this->provisionAsaasSubscription('canceled');
+        $originalLastPaymentStatus = $subscription->last_payment_status;
+        $originalLastPaymentFailureAt = $subscription->last_payment_failure_at;
+
+        $payload = $this->buildPayload('pix/automatic/authorization/revoked');
+
+        $this->postJson('/api/webhooks/asaas', $payload, $this->validAuthHeaders())->assertOk();
+
+        $subscription->refresh();
+        $this->assertSame(
+            'canceled',
+            $subscription->status,
+            'A user-canceled subscription must not be resurrected by a late pix_authorization_revoked webhook.',
+        );
+        $this->assertSame(
+            $originalLastPaymentStatus,
+            $subscription->last_payment_status,
+            'last_payment_status must not be overwritten on a canceled subscription.',
+        );
+        $this->assertEquals(
+            $originalLastPaymentFailureAt?->toIso8601String(),
+            $subscription->last_payment_failure_at?->toIso8601String(),
+            'last_payment_failure_at must not be reset on a canceled subscription (would otherwise reset the 7-day grace clock).',
+        );
+
+        $this->assertDatabaseMissing('audit_logs', [
+            'action' => 'subscription.pix_authorization_revoked',
+            'target_type' => Organization::class,
+            'target_id' => $org->id,
+        ]);
+
+        $forensic = AuditLog::where('action', 'subscription.pix_authorization_revoked_after_cancel')
+            ->where('target_type', Organization::class)
+            ->where('target_id', $org->id)
+            ->first();
+        $this->assertNotNull(
+            $forensic,
+            'Late pix_authorization_revoked on a canceled subscription should still write a forensic audit row.',
+        );
+        $this->assertSame('canceled', $forensic->metadata['previous_status']);
+        $this->assertSame('pix/automatic/authorization/revoked', $forensic->metadata['source_event']);
+        $this->assertSame('asaas_webhook', $forensic->metadata['source']);
+        $this->assertSame($subscription->id, $forensic->metadata['subscription_id']);
+        $this->assertSame($payload['id'], $forensic->metadata['asaas_event_id']);
+
+        $row = AsaasWebhookEvent::query()->where('asaas_event_id', $payload['id'])->first();
+        $this->assertNotNull($row);
+        $this->assertNotNull($row->processed_at);
+        $this->assertSame('subscription_canceled', $row->processing_error);
     }
 
     public function test_pix_authorization_active_falls_back_to_customer_id_when_provider_subscription_id_unknown(): void

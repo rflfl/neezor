@@ -362,6 +362,18 @@ final class AsaasWebhookController extends Controller
 
     private function handleSubscriptionInactivated(AsaasWebhookEvent $row, Subscription $subscription, array $payload): void
     {
+        if ($subscription->status === SubscriptionStatus::Canceled->value) {
+            $this->recordForensicSkip(
+                row: $row,
+                subscription: $subscription,
+                payload: $payload,
+                event: 'SUBSCRIPTION_INACTIVATED',
+                auditAction: 'subscription.suspended_by_asaas_after_cancel',
+            );
+
+            return;
+        }
+
         DB::transaction(function () use ($subscription, $payload) {
             $subscription->update([
                 'status' => SubscriptionStatus::Suspended->value,
@@ -440,6 +452,18 @@ final class AsaasWebhookController extends Controller
 
     private function handlePixAuthorizationRevoked(AsaasWebhookEvent $row, Subscription $subscription, array $payload): void
     {
+        if ($subscription->status === SubscriptionStatus::Canceled->value) {
+            $this->recordForensicSkip(
+                row: $row,
+                subscription: $subscription,
+                payload: $payload,
+                event: 'pix/automatic/authorization/revoked',
+                auditAction: 'subscription.pix_authorization_revoked_after_cancel',
+            );
+
+            return;
+        }
+
         DB::transaction(function () use ($subscription, $payload) {
             $subscription->update([
                 'last_payment_status' => 'overdue',
@@ -462,6 +486,40 @@ final class AsaasWebhookController extends Controller
         $row->update([
             'processed_at' => now(),
             'processing_error' => null,
+        ]);
+    }
+
+    private function recordForensicSkip(
+        AsaasWebhookEvent $row,
+        Subscription $subscription,
+        array $payload,
+        string $event,
+        string $auditAction,
+    ): void {
+        DB::transaction(function () use ($row, $subscription, $payload, $event, $auditAction) {
+            $row->update([
+                'processed_at' => now(),
+                'processing_error' => 'subscription_canceled',
+            ]);
+
+            app(AuditLogger::class)->log(
+                actor: null,
+                action: $auditAction,
+                target: $subscription->organization,
+                metadata: [
+                    'asaas_event_id' => $payload['id'] ?? null,
+                    'source_event' => $event,
+                    'source' => 'asaas_webhook',
+                    'previous_status' => $subscription->status,
+                    'subscription_id' => $subscription->id,
+                ],
+            );
+        });
+
+        Log::info('[asaas.webhook] event ignored for canceled subscription', [
+            'event' => $event,
+            'asaas_event_id' => $payload['id'] ?? null,
+            'subscription_id' => $subscription->id,
         ]);
     }
 
