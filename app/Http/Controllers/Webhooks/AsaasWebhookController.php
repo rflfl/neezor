@@ -513,10 +513,12 @@ final class AsaasWebhookController extends Controller
         string $event,
         string $auditAction,
     ): void {
-        DB::transaction(function () use ($row, $subscription, $payload, $event, $auditAction) {
+        $terminalStatus = $subscription->status;
+
+        DB::transaction(function () use ($row, $subscription, $payload, $event, $auditAction, $terminalStatus) {
             $row->update([
                 'processed_at' => now(),
-                'processing_error' => 'subscription_canceled',
+                'processing_error' => "subscription_{$terminalStatus}",
             ]);
 
             app(AuditLogger::class)->log(
@@ -533,7 +535,7 @@ final class AsaasWebhookController extends Controller
             );
         });
 
-        Log::info('[asaas.webhook] event ignored for canceled subscription', [
+        Log::info("[asaas.webhook] event ignored for {$terminalStatus} subscription", [
             'event' => $event,
             'asaas_event_id' => $payload['id'] ?? null,
             'subscription_id' => $subscription->id,

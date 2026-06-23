@@ -569,6 +569,23 @@ class AsaasWebhookControllerTest extends TestCase
 
         $payload = $this->buildPayload('PAYMENT_OVERDUE');
 
+        Log::shouldReceive('info')
+            ->with('[asaas.webhook] event ignored for suspended subscription', Mockery::on(function ($context) use ($payload, $subscription) {
+                return is_array($context)
+                    && ($context['event'] ?? null) === 'PAYMENT_OVERDUE'
+                    && ($context['asaas_event_id'] ?? null) === $payload['id']
+                    && ($context['subscription_id'] ?? null) === $subscription->id;
+            }))
+            ->once();
+        Log::shouldReceive('info')->withArgs(function ($message) {
+            return in_array($message, [
+                '[asaas.webhook] Received',
+                '[asaas.webhook] event ignored for suspended subscription',
+            ], true);
+        })->zeroOrMoreTimes();
+        Log::shouldReceive('warning')->zeroOrMoreTimes();
+        Log::shouldReceive('error')->zeroOrMoreTimes();
+
         $this->postJson('/api/webhooks/asaas', $payload, $this->validAuthHeaders())->assertOk();
 
         $subscription->refresh();
@@ -617,7 +634,7 @@ class AsaasWebhookControllerTest extends TestCase
         $row = AsaasWebhookEvent::query()->where('asaas_event_id', $payload['id'])->first();
         $this->assertNotNull($row);
         $this->assertNotNull($row->processed_at);
-        $this->assertSame('subscription_canceled', $row->processing_error);
+        $this->assertSame('subscription_suspended', $row->processing_error);
     }
 
     // -- PAYMENT_REFUNDED / CHARGEBACK --------------------------------------
