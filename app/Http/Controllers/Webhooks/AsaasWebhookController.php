@@ -261,6 +261,23 @@ final class AsaasWebhookController extends Controller
     {
         $eventName = $payload['event'] === 'PAYMENT_DELETED' ? 'PAYMENT_DELETED' : 'PAYMENT_OVERDUE';
 
+        if (in_array($subscription->status, [
+            SubscriptionStatus::Canceled->value,
+            SubscriptionStatus::Suspended->value,
+        ], true)) {
+            $this->recordForensicSkip(
+                row: $row,
+                subscription: $subscription,
+                payload: $payload,
+                event: $eventName,
+                auditAction: $subscription->status === SubscriptionStatus::Canceled->value
+                    ? 'subscription.payment_failed_after_cancel'
+                    : 'subscription.payment_failed_after_suspension',
+            );
+
+            return;
+        }
+
         DB::transaction(function () use ($subscription, $payload, $eventName) {
             $subscription->update([
                 'last_payment_status' => 'overdue',

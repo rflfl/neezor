@@ -440,6 +440,186 @@ class AsaasWebhookControllerTest extends TestCase
         ]);
     }
 
+    public function test_payment_overdue_does_not_resurrect_canceled_subscription(): void
+    {
+        [$org, $subscription] = $this->provisionAsaasSubscription('canceled');
+        $org->update(['status' => 'suspended']);
+        $originalLastPaymentStatus = $subscription->last_payment_status;
+        $originalLastPaymentFailureAt = $subscription->last_payment_failure_at;
+
+        $payload = $this->buildPayload('PAYMENT_OVERDUE');
+
+        $this->postJson('/api/webhooks/asaas', $payload, $this->validAuthHeaders())->assertOk();
+
+        $subscription->refresh();
+        $org->refresh();
+        $this->assertSame(
+            'canceled',
+            $subscription->status,
+            'A user-canceled subscription must not be resurrected by a late PAYMENT_OVERDUE webhook.',
+        );
+        $this->assertSame(
+            $originalLastPaymentStatus,
+            $subscription->last_payment_status,
+            'last_payment_status must not be overwritten on a canceled subscription.',
+        );
+        $this->assertEquals(
+            $originalLastPaymentFailureAt?->toIso8601String(),
+            $subscription->last_payment_failure_at?->toIso8601String(),
+            'last_payment_failure_at must not be reset on a canceled subscription (would otherwise reset the 7-day grace clock).',
+        );
+        $this->assertSame(
+            'suspended',
+            $org->status,
+            'Organization status must not be flipped by a PAYMENT_OVERDUE on a canceled subscription.',
+        );
+
+        $this->assertDatabaseMissing('audit_logs', [
+            'action' => 'subscription.payment_failed',
+            'target_type' => Organization::class,
+            'target_id' => $org->id,
+        ]);
+
+        $forensic = AuditLog::where('action', 'subscription.payment_failed_after_cancel')
+            ->where('target_type', Organization::class)
+            ->where('target_id', $org->id)
+            ->first();
+        $this->assertNotNull(
+            $forensic,
+            'Late PAYMENT_OVERDUE on a canceled subscription should still write a forensic audit row.',
+        );
+        $this->assertSame('canceled', $forensic->metadata['previous_status']);
+        $this->assertSame('PAYMENT_OVERDUE', $forensic->metadata['source_event']);
+        $this->assertSame('asaas_webhook', $forensic->metadata['source']);
+        $this->assertSame($subscription->id, $forensic->metadata['subscription_id']);
+        $this->assertSame($payload['id'], $forensic->metadata['asaas_event_id']);
+
+        $row = AsaasWebhookEvent::query()->where('asaas_event_id', $payload['id'])->first();
+        $this->assertNotNull($row);
+        $this->assertNotNull($row->processed_at);
+        $this->assertSame('subscription_canceled', $row->processing_error);
+    }
+
+    public function test_payment_deleted_does_not_resurrect_canceled_subscription(): void
+    {
+        [$org, $subscription] = $this->provisionAsaasSubscription('canceled');
+        $org->update(['status' => 'suspended']);
+        $originalLastPaymentStatus = $subscription->last_payment_status;
+        $originalLastPaymentFailureAt = $subscription->last_payment_failure_at;
+
+        $payload = $this->buildPayload('PAYMENT_DELETED');
+
+        $this->postJson('/api/webhooks/asaas', $payload, $this->validAuthHeaders())->assertOk();
+
+        $subscription->refresh();
+        $org->refresh();
+        $this->assertSame(
+            'canceled',
+            $subscription->status,
+            'A user-canceled subscription must not be resurrected by a late PAYMENT_DELETED webhook.',
+        );
+        $this->assertSame(
+            $originalLastPaymentStatus,
+            $subscription->last_payment_status,
+            'last_payment_status must not be overwritten on a canceled subscription.',
+        );
+        $this->assertEquals(
+            $originalLastPaymentFailureAt?->toIso8601String(),
+            $subscription->last_payment_failure_at?->toIso8601String(),
+            'last_payment_failure_at must not be reset on a canceled subscription (would otherwise reset the 7-day grace clock).',
+        );
+        $this->assertSame(
+            'suspended',
+            $org->status,
+            'Organization status must not be flipped by a PAYMENT_DELETED on a canceled subscription.',
+        );
+
+        $this->assertDatabaseMissing('audit_logs', [
+            'action' => 'subscription.payment_failed',
+            'target_type' => Organization::class,
+            'target_id' => $org->id,
+        ]);
+
+        $forensic = AuditLog::where('action', 'subscription.payment_failed_after_cancel')
+            ->where('target_type', Organization::class)
+            ->where('target_id', $org->id)
+            ->first();
+        $this->assertNotNull(
+            $forensic,
+            'Late PAYMENT_DELETED on a canceled subscription should still write a forensic audit row.',
+        );
+        $this->assertSame('canceled', $forensic->metadata['previous_status']);
+        $this->assertSame('PAYMENT_DELETED', $forensic->metadata['source_event']);
+        $this->assertSame('asaas_webhook', $forensic->metadata['source']);
+        $this->assertSame($subscription->id, $forensic->metadata['subscription_id']);
+        $this->assertSame($payload['id'], $forensic->metadata['asaas_event_id']);
+
+        $row = AsaasWebhookEvent::query()->where('asaas_event_id', $payload['id'])->first();
+        $this->assertNotNull($row);
+        $this->assertNotNull($row->processed_at);
+        $this->assertSame('subscription_canceled', $row->processing_error);
+    }
+
+    public function test_payment_overdue_does_not_downgrade_suspended_subscription(): void
+    {
+        [$org, $subscription] = $this->provisionAsaasSubscription('suspended');
+        $org->update(['status' => 'suspended']);
+        $originalLastPaymentStatus = $subscription->last_payment_status;
+        $originalLastPaymentFailureAt = $subscription->last_payment_failure_at;
+
+        $payload = $this->buildPayload('PAYMENT_OVERDUE');
+
+        $this->postJson('/api/webhooks/asaas', $payload, $this->validAuthHeaders())->assertOk();
+
+        $subscription->refresh();
+        $org->refresh();
+        $this->assertSame(
+            'suspended',
+            $subscription->status,
+            'A suspended subscription must not be silently downgraded to past_due by a late PAYMENT_OVERDUE webhook.',
+        );
+        $this->assertSame(
+            $originalLastPaymentStatus,
+            $subscription->last_payment_status,
+            'last_payment_status must not be overwritten on a suspended subscription.',
+        );
+        $this->assertEquals(
+            $originalLastPaymentFailureAt?->toIso8601String(),
+            $subscription->last_payment_failure_at?->toIso8601String(),
+            'last_payment_failure_at must not be reset on a suspended subscription (would otherwise reset the 7-day grace clock).',
+        );
+        $this->assertSame(
+            'suspended',
+            $org->status,
+            'Organization status must not be flipped by a PAYMENT_OVERDUE on a suspended subscription.',
+        );
+
+        $this->assertDatabaseMissing('audit_logs', [
+            'action' => 'subscription.payment_failed',
+            'target_type' => Organization::class,
+            'target_id' => $org->id,
+        ]);
+
+        $forensic = AuditLog::where('action', 'subscription.payment_failed_after_suspension')
+            ->where('target_type', Organization::class)
+            ->where('target_id', $org->id)
+            ->first();
+        $this->assertNotNull(
+            $forensic,
+            'Late PAYMENT_OVERDUE on a suspended subscription should still write a forensic audit row.',
+        );
+        $this->assertSame('suspended', $forensic->metadata['previous_status']);
+        $this->assertSame('PAYMENT_OVERDUE', $forensic->metadata['source_event']);
+        $this->assertSame('asaas_webhook', $forensic->metadata['source']);
+        $this->assertSame($subscription->id, $forensic->metadata['subscription_id']);
+        $this->assertSame($payload['id'], $forensic->metadata['asaas_event_id']);
+
+        $row = AsaasWebhookEvent::query()->where('asaas_event_id', $payload['id'])->first();
+        $this->assertNotNull($row);
+        $this->assertNotNull($row->processed_at);
+        $this->assertSame('subscription_canceled', $row->processing_error);
+    }
+
     // -- PAYMENT_REFUNDED / CHARGEBACK --------------------------------------
 
     public function test_payment_refunded_writes_audit_no_state_change(): void
