@@ -55,8 +55,6 @@ class AppServiceProvider extends ServiceProvider
         Gate::policy(CashTransaction::class, CashTransactionPolicy::class);
         Gate::policy(MonthlyExpense::class, MonthlyExpensePolicy::class);
         Gate::policy(Organization::class, BillingPolicy::class);
-        Gate::policy(ServicePackagePurchase::class, ServicePackagePurchasePolicy::class);
-        Gate::policy(ServicePackageTemplate::class, ServicePackageTemplatePolicy::class);
         Gate::policy(ServiceCategory::class, ServiceCategoryPolicy::class);
         Gate::policy(ExpenseCategory::class, ExpenseCategoryPolicy::class);
 

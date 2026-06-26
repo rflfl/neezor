@@ -75,10 +75,6 @@ Route::middleware([
         return Inertia::render('Billing/Index');
     })->name('billing.index');
 
-    Route::get('/pacotes', function () {
-        return Inertia::render('Packages');
-    })->name('packages');
-
     Route::get('/suporte', SupportController::class)->name('support');
 
     Route::get('/settings', function () {
