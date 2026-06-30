@@ -37,6 +37,25 @@ class HandleInertiaRequests extends Middleware
         }
 
         $tenant = TenantManager::getCurrentTenant();
+
+        if (! $tenant && $user && ! $user->isSuperAdmin()) {
+            if ($user->current_organization_id) {
+                $tenant = Organization::where('id', $user->current_organization_id)
+                    ->where('status', 'active')
+                    ->first();
+            }
+
+            if (! $tenant) {
+                $tenant = $user->organizations()
+                    ->where('organizations.status', 'active')
+                    ->first();
+            }
+
+            if ($tenant) {
+                TenantManager::setCurrentTenant($tenant);
+            }
+        }
+
         $subdomainUrl = app(SubdomainUrlBuilder::class)
             ->buildFor($tenant, $request, '/');
 
