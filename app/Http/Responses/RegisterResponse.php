@@ -3,8 +3,8 @@
 namespace App\Http\Responses;
 
 use App\Multitenancy\SubdomainUrlBuilder;
-use Illuminate\Http\Request;
 use Laravel\Fortify\Contracts\RegisterResponse as RegisterResponseContract;
+use Symfony\Component\HttpFoundation\RedirectResponse;
 
 class RegisterResponse implements RegisterResponseContract
 {
@@ -20,6 +20,13 @@ class RegisterResponse implements RegisterResponseContract
      *
      * In local dev (APP_PARENT_DOMAIN empty) we fall back to the
      * default Fortify redirect (config('fortify.home')).
+     *
+     * Response shape: explicitly return a 409 with X-Inertia-Location
+     * for Inertia requests so the client performs a full
+     * window.location navigation. Otherwise the Inertia client follows
+     * the 302 via XHR and may end up on the wrong host (subdomain
+     * without the session cookie yet) and bounce back to the login
+     * page.
      */
     public function toResponse($request)
     {
@@ -28,10 +35,12 @@ class RegisterResponse implements RegisterResponseContract
             (string) config('fortify.home', '/dashboard')
         );
 
-        if ($subdomainUrl) {
-            return redirect()->away($subdomainUrl);
+        $url = $subdomainUrl ?: (string) config('fortify.home', '/dashboard');
+
+        if ($request->header('X-Inertia')) {
+            return response('', 409, ['X-Inertia-Location' => $url]);
         }
 
-        return redirect(config('fortify.home'));
+        return new RedirectResponse($url);
     }
 }
