@@ -767,14 +767,62 @@ class AsaasWebhookControllerTest extends TestCase
         $this->assertSame('subscription_canceled', $row->processing_error);
     }
 
+    public function test_subscription_inactivated_does_not_duplicate_audit_log_for_suspended_subscription(): void
+    {
+        [$org, $subscription] = $this->provisionAsaasSubscription('suspended');
+        $org->update(['status' => 'suspended']);
+
+        $payload = $this->buildPayload('SUBSCRIPTION_INACTIVATED');
+
+        $this->postJson('/api/webhooks/asaas', $payload, $this->validAuthHeaders())->assertOk();
+
+        $subscription->refresh();
+        $org->refresh();
+        $this->assertSame(
+            'suspended',
+            $subscription->status,
+            'A suspended subscription must not be re-processed by a late SUBSCRIPTION_INACTIVATED webhook.',
+        );
+        $this->assertSame(
+            'suspended',
+            $org->status,
+            'Organization status must not be flipped by a SUBSCRIPTION_INACTIVATED on a suspended subscription.',
+        );
+
+        $this->assertDatabaseMissing('audit_logs', [
+            'action' => 'subscription.suspended_by_asaas',
+            'target_type' => Organization::class,
+            'target_id' => $org->id,
+        ]);
+
+        $forensic = AuditLog::where('action', 'subscription.suspended_by_asaas_after_suspension')
+            ->where('target_type', Organization::class)
+            ->where('target_id', $org->id)
+            ->first();
+        $this->assertNotNull(
+            $forensic,
+            'Late SUBSCRIPTION_INACTIVATED on a suspended subscription should still write a forensic audit row.',
+        );
+        $this->assertSame('suspended', $forensic->metadata['previous_status']);
+        $this->assertSame('SUBSCRIPTION_INACTIVATED', $forensic->metadata['source_event']);
+        $this->assertSame('asaas_webhook', $forensic->metadata['source']);
+        $this->assertSame($subscription->id, $forensic->metadata['subscription_id']);
+        $this->assertSame($payload['id'], $forensic->metadata['asaas_event_id']);
+
+        $row = AsaasWebhookEvent::query()->where('asaas_event_id', $payload['id'])->first();
+        $this->assertNotNull($row);
+        $this->assertNotNull($row->processed_at);
+        $this->assertSame('subscription_suspended', $row->processing_error);
+    }
+
     // -- Pix Automático -----------------------------------------------------
 
-    public function test_pix_authorization_active_persists_authorization_id_not_event_id(): void
+    public function test_pix_authorization_activated_persists_authorization_id_not_event_id(): void
     {
         [$org, $subscription] = $this->provisionAsaasSubscription('trialing');
 
         $authorizationId = 'aut_'.Str::random(16);
-        $payload = $this->buildPayload('pix/automatic/authorization/active', [
+        $payload = $this->buildPayload('PIX_AUTOMATIC_RECURRING_AUTHORIZATION_ACTIVATED', [
             'authorization' => [
                 'id' => $authorizationId,
                 'status' => 'ACTIVE',
@@ -800,12 +848,12 @@ class AsaasWebhookControllerTest extends TestCase
         $this->assertSame('active', $subscription->status);
 
         $this->assertDatabaseHas('audit_logs', [
-            'action' => 'subscription.pix_authorization_active',
+            'action' => 'subscription.pix_authorization_activated',
             'target_type' => Organization::class,
             'target_id' => $org->id,
         ]);
 
-        $auditRow = AuditLog::where('action', 'subscription.pix_authorization_active')
+        $auditRow = AuditLog::where('action', 'subscription.pix_authorization_activated')
             ->where('target_type', Organization::class)
             ->where('target_id', $org->id)
             ->first();
@@ -819,23 +867,23 @@ class AsaasWebhookControllerTest extends TestCase
         );
     }
 
-    public function test_pix_authorization_active_missing_authorization_id_records_processing_error(): void
+    public function test_pix_authorization_activated_missing_authorization_id_records_processing_error(): void
     {
         [$org, $subscription] = $this->provisionAsaasSubscription('trialing');
 
         $eventId = 'evt_'.Str::random(16);
         $row = AsaasWebhookEvent::create([
             'asaas_event_id' => $eventId,
-            'event_type' => 'pix/automatic/authorization/active',
-            'payload' => ['event' => 'pix/automatic/authorization/active'],
+            'event_type' => 'PIX_AUTOMATIC_RECURRING_AUTHORIZATION_ACTIVATED',
+            'payload' => ['event' => 'PIX_AUTOMATIC_RECURRING_AUTHORIZATION_ACTIVATED'],
         ]);
 
         $controller = app(AsaasWebhookController::class);
-        $method = new ReflectionMethod($controller, 'handlePixAuthorizationActive');
+        $method = new ReflectionMethod($controller, 'handlePixAuthorizationActivated');
         $method->setAccessible(true);
 
         $payload = [
-            'event' => 'pix/automatic/authorization/active',
+            'event' => 'PIX_AUTOMATIC_RECURRING_AUTHORIZATION_ACTIVATED',
         ];
         $method->invoke($controller, $row, $subscription, $payload);
 
@@ -855,26 +903,26 @@ class AsaasWebhookControllerTest extends TestCase
         $this->assertNotNull($row->processed_at);
     }
 
-    public function test_pix_authorization_active_with_event_id_but_no_authorization_id_records_processing_error(): void
+    public function test_pix_authorization_activated_with_event_id_but_no_authorization_id_records_processing_error(): void
     {
         [$org, $subscription] = $this->provisionAsaasSubscription('trialing');
 
         $eventId = 'evt_'.Str::random(16);
         $row = AsaasWebhookEvent::create([
             'asaas_event_id' => $eventId,
-            'event_type' => 'pix/automatic/authorization/active',
+            'event_type' => 'PIX_AUTOMATIC_RECURRING_AUTHORIZATION_ACTIVATED',
             'payload' => [
-                'event' => 'pix/automatic/authorization/active',
+                'event' => 'PIX_AUTOMATIC_RECURRING_AUTHORIZATION_ACTIVATED',
                 'id' => $eventId,
             ],
         ]);
 
         $controller = app(AsaasWebhookController::class);
-        $method = new ReflectionMethod($controller, 'handlePixAuthorizationActive');
+        $method = new ReflectionMethod($controller, 'handlePixAuthorizationActivated');
         $method->setAccessible(true);
 
         $payload = [
-            'event' => 'pix/automatic/authorization/active',
+            'event' => 'PIX_AUTOMATIC_RECURRING_AUTHORIZATION_ACTIVATED',
             'id' => $eventId,
         ];
         $method->invoke($controller, $row, $subscription, $payload);
@@ -896,17 +944,17 @@ class AsaasWebhookControllerTest extends TestCase
 
         $this->assertSame(
             0,
-            AuditLog::query()->where('action', 'subscription.pix_authorization_active')->count(),
+            AuditLog::query()->where('action', 'subscription.pix_authorization_activated')->count(),
             'no audit row should be written when the authorization ID cannot be resolved',
         );
     }
 
-    public function test_pix_authorization_active_supports_flat_authorization_id_fallback(): void
+    public function test_pix_authorization_activated_supports_flat_authorization_id_fallback(): void
     {
         [$org, $subscription] = $this->provisionAsaasSubscription('trialing');
 
         $authorizationId = 'aut_flat_'.Str::random(8);
-        $payload = $this->buildPayload('pix/automatic/authorization/active', [
+        $payload = $this->buildPayload('PIX_AUTOMATIC_RECURRING_AUTHORIZATION_ACTIVATED', [
             'authorizationId' => $authorizationId,
         ]);
 
@@ -918,13 +966,13 @@ class AsaasWebhookControllerTest extends TestCase
         $this->assertSame('active', $subscription->status);
     }
 
-    public function test_pix_authorization_revoked_transitions_to_past_due(): void
+    public function test_pix_authorization_cancelled_transitions_to_past_due(): void
     {
         [$org, $subscription] = $this->provisionAsaasSubscription('active');
 
         $this->postJson(
             '/api/webhooks/asaas',
-            $this->buildPayload('pix/automatic/authorization/revoked'),
+            $this->buildPayload('PIX_AUTOMATIC_RECURRING_AUTHORIZATION_CANCELLED'),
             $this->validAuthHeaders(),
         )->assertOk();
 
@@ -933,19 +981,19 @@ class AsaasWebhookControllerTest extends TestCase
         $this->assertSame('overdue', $subscription->last_payment_status);
 
         $this->assertDatabaseHas('audit_logs', [
-            'action' => 'subscription.pix_authorization_revoked',
+            'action' => 'subscription.pix_authorization_cancelled',
             'target_type' => Organization::class,
             'target_id' => $org->id,
         ]);
     }
 
-    public function test_pix_authorization_revoked_does_not_recover_canceled_subscription(): void
+    public function test_pix_authorization_cancelled_does_not_recover_canceled_subscription(): void
     {
         [$org, $subscription] = $this->provisionAsaasSubscription('canceled');
         $originalLastPaymentStatus = $subscription->last_payment_status;
         $originalLastPaymentFailureAt = $subscription->last_payment_failure_at;
 
-        $payload = $this->buildPayload('pix/automatic/authorization/revoked');
+        $payload = $this->buildPayload('PIX_AUTOMATIC_RECURRING_AUTHORIZATION_CANCELLED');
 
         $this->postJson('/api/webhooks/asaas', $payload, $this->validAuthHeaders())->assertOk();
 
@@ -953,7 +1001,7 @@ class AsaasWebhookControllerTest extends TestCase
         $this->assertSame(
             'canceled',
             $subscription->status,
-            'A user-canceled subscription must not be resurrected by a late pix_authorization_revoked webhook.',
+            'A user-canceled subscription must not be resurrected by a late pix_authorization_cancelled webhook.',
         );
         $this->assertSame(
             $originalLastPaymentStatus,
@@ -967,21 +1015,21 @@ class AsaasWebhookControllerTest extends TestCase
         );
 
         $this->assertDatabaseMissing('audit_logs', [
-            'action' => 'subscription.pix_authorization_revoked',
+            'action' => 'subscription.pix_authorization_cancelled',
             'target_type' => Organization::class,
             'target_id' => $org->id,
         ]);
 
-        $forensic = AuditLog::where('action', 'subscription.pix_authorization_revoked_after_cancel')
+        $forensic = AuditLog::where('action', 'subscription.pix_authorization_cancelled_after_cancel')
             ->where('target_type', Organization::class)
             ->where('target_id', $org->id)
             ->first();
         $this->assertNotNull(
             $forensic,
-            'Late pix_authorization_revoked on a canceled subscription should still write a forensic audit row.',
+            'Late pix_authorization_cancelled on a canceled subscription should still write a forensic audit row.',
         );
         $this->assertSame('canceled', $forensic->metadata['previous_status']);
-        $this->assertSame('pix/automatic/authorization/revoked', $forensic->metadata['source_event']);
+        $this->assertSame('PIX_AUTOMATIC_RECURRING_AUTHORIZATION_CANCELLED', $forensic->metadata['source_event']);
         $this->assertSame('asaas_webhook', $forensic->metadata['source']);
         $this->assertSame($subscription->id, $forensic->metadata['subscription_id']);
         $this->assertSame($payload['id'], $forensic->metadata['asaas_event_id']);
@@ -992,13 +1040,13 @@ class AsaasWebhookControllerTest extends TestCase
         $this->assertSame('subscription_canceled', $row->processing_error);
     }
 
-    public function test_pix_authorization_revoked_does_not_downgrade_suspended_subscription(): void
+    public function test_pix_authorization_cancelled_does_not_downgrade_suspended_subscription(): void
     {
         [$org, $subscription] = $this->provisionAsaasSubscription('suspended');
         $originalLastPaymentStatus = $subscription->last_payment_status;
         $originalLastPaymentFailureAt = $subscription->last_payment_failure_at;
 
-        $payload = $this->buildPayload('pix/automatic/authorization/revoked');
+        $payload = $this->buildPayload('PIX_AUTOMATIC_RECURRING_AUTHORIZATION_CANCELLED');
 
         $this->postJson('/api/webhooks/asaas', $payload, $this->validAuthHeaders())->assertOk();
 
@@ -1006,7 +1054,7 @@ class AsaasWebhookControllerTest extends TestCase
         $this->assertSame(
             'suspended',
             $subscription->status,
-            'A suspended subscription must not be downgraded to past_due by a late pix_authorization_revoked webhook.',
+            'A suspended subscription must not be downgraded to past_due by a late pix_authorization_cancelled webhook.',
         );
         $this->assertSame(
             $originalLastPaymentStatus,
@@ -1020,21 +1068,21 @@ class AsaasWebhookControllerTest extends TestCase
         );
 
         $this->assertDatabaseMissing('audit_logs', [
-            'action' => 'subscription.pix_authorization_revoked',
+            'action' => 'subscription.pix_authorization_cancelled',
             'target_type' => Organization::class,
             'target_id' => $org->id,
         ]);
 
-        $forensic = AuditLog::where('action', 'subscription.pix_authorization_revoked_after_suspension')
+        $forensic = AuditLog::where('action', 'subscription.pix_authorization_cancelled_after_suspension')
             ->where('target_type', Organization::class)
             ->where('target_id', $org->id)
             ->first();
         $this->assertNotNull(
             $forensic,
-            'Late pix_authorization_revoked on a suspended subscription should still write a forensic audit row.',
+            'Late pix_authorization_cancelled on a suspended subscription should still write a forensic audit row.',
         );
         $this->assertSame('suspended', $forensic->metadata['previous_status']);
-        $this->assertSame('pix/automatic/authorization/revoked', $forensic->metadata['source_event']);
+        $this->assertSame('PIX_AUTOMATIC_RECURRING_AUTHORIZATION_CANCELLED', $forensic->metadata['source_event']);
         $this->assertSame('asaas_webhook', $forensic->metadata['source']);
         $this->assertSame($subscription->id, $forensic->metadata['subscription_id']);
         $this->assertSame($payload['id'], $forensic->metadata['asaas_event_id']);
@@ -1045,7 +1093,7 @@ class AsaasWebhookControllerTest extends TestCase
         $this->assertSame('subscription_suspended', $row->processing_error);
     }
 
-    public function test_pix_authorization_active_falls_back_to_customer_id_when_provider_subscription_id_unknown(): void
+    public function test_pix_authorization_activated_falls_back_to_customer_id_when_provider_subscription_id_unknown(): void
     {
         $org = Organization::factory()->create([
             'plan' => 'basic',
@@ -1062,7 +1110,7 @@ class AsaasWebhookControllerTest extends TestCase
         ]);
 
         $authorizationId = 'aut_'.Str::random(16);
-        $payload = $this->buildPayload('pix/automatic/authorization/active', [
+        $payload = $this->buildPayload('PIX_AUTOMATIC_RECURRING_AUTHORIZATION_ACTIVATED', [
             'subscription' => 'sub_99999',
             'customer' => 'cus_12345',
             'authorization' => [
@@ -1085,7 +1133,7 @@ class AsaasWebhookControllerTest extends TestCase
         $this->assertSame(
             $authorizationId,
             $subscription->asaas_pix_authorization_id,
-            'Customer-id fallback must persist the Asaas authorization ID on pix_authorization_active.',
+            'Customer-id fallback must persist the Asaas authorization ID on pix_authorization_activated.',
         );
         $this->assertSame(
             'active',
@@ -1094,13 +1142,13 @@ class AsaasWebhookControllerTest extends TestCase
         );
 
         $this->assertDatabaseHas('audit_logs', [
-            'action' => 'subscription.pix_authorization_active',
+            'action' => 'subscription.pix_authorization_activated',
             'target_type' => Organization::class,
             'target_id' => $org->id,
         ]);
     }
 
-    public function test_pix_authorization_revoked_falls_back_to_customer_id_when_provider_subscription_id_unknown(): void
+    public function test_pix_authorization_cancelled_falls_back_to_customer_id_when_provider_subscription_id_unknown(): void
     {
         $org = Organization::factory()->create([
             'plan' => 'basic',
@@ -1116,7 +1164,7 @@ class AsaasWebhookControllerTest extends TestCase
             'provider_subscription_id' => null,
         ]);
 
-        $payload = $this->buildPayload('pix/automatic/authorization/revoked', [
+        $payload = $this->buildPayload('PIX_AUTOMATIC_RECURRING_AUTHORIZATION_CANCELLED', [
             'subscription' => 'sub_99999',
             'customer' => 'cus_12345',
         ]);
@@ -1134,13 +1182,238 @@ class AsaasWebhookControllerTest extends TestCase
         $this->assertSame(
             'past_due',
             $subscription->status,
-            'pix_authorization_revoked via customer-id fallback must transition active -> past_due.',
+            'pix_authorization_cancelled via customer-id fallback must transition active -> past_due.',
         );
         $this->assertSame('overdue', $subscription->last_payment_status);
         $this->assertNotNull($subscription->last_payment_failure_at);
 
         $this->assertDatabaseHas('audit_logs', [
-            'action' => 'subscription.pix_authorization_revoked',
+            'action' => 'subscription.pix_authorization_cancelled',
+            'target_type' => Organization::class,
+            'target_id' => $org->id,
+        ]);
+    }
+
+    // -- PIX_AUTOMATIC_RECURRING new handlers --------------------------------
+
+    public function test_pix_authorization_expired_transitions_to_past_due(): void
+    {
+        [$org, $subscription] = $this->provisionAsaasSubscription('active');
+
+        $this->postJson(
+            '/api/webhooks/asaas',
+            $this->buildPayload('PIX_AUTOMATIC_RECURRING_AUTHORIZATION_EXPIRED'),
+            $this->validAuthHeaders(),
+        )->assertOk();
+
+        $subscription->refresh();
+        $this->assertSame('past_due', $subscription->status);
+        $this->assertSame('overdue', $subscription->last_payment_status);
+
+        $this->assertDatabaseHas('audit_logs', [
+            'action' => 'subscription.pix_authorization_expired',
+            'target_type' => Organization::class,
+            'target_id' => $org->id,
+        ]);
+    }
+
+    public function test_pix_authorization_expired_does_not_downgrade_canceled_subscription(): void
+    {
+        [$org, $subscription] = $this->provisionAsaasSubscription('canceled');
+
+        $payload = $this->buildPayload('PIX_AUTOMATIC_RECURRING_AUTHORIZATION_EXPIRED');
+
+        $this->postJson('/api/webhooks/asaas', $payload, $this->validAuthHeaders())->assertOk();
+
+        $subscription->refresh();
+        $this->assertSame('canceled', $subscription->status);
+
+        $forensic = AuditLog::where('action', 'subscription.pix_authorization_expired_after_cancel')
+            ->where('target_type', Organization::class)
+            ->where('target_id', $org->id)
+            ->first();
+        $this->assertNotNull($forensic);
+    }
+
+    public function test_pix_authorization_refused_transitions_to_past_due(): void
+    {
+        [$org, $subscription] = $this->provisionAsaasSubscription('active');
+
+        $this->postJson(
+            '/api/webhooks/asaas',
+            $this->buildPayload('PIX_AUTOMATIC_RECURRING_AUTHORIZATION_REFUSED'),
+            $this->validAuthHeaders(),
+        )->assertOk();
+
+        $subscription->refresh();
+        $this->assertSame('past_due', $subscription->status);
+        $this->assertSame('overdue', $subscription->last_payment_status);
+
+        $this->assertDatabaseHas('audit_logs', [
+            'action' => 'subscription.pix_authorization_refused',
+            'target_type' => Organization::class,
+            'target_id' => $org->id,
+        ]);
+    }
+
+    public function test_pix_authorization_created_writes_audit_no_state_change(): void
+    {
+        [$org, $subscription] = $this->provisionAsaasSubscription('active');
+
+        $this->postJson(
+            '/api/webhooks/asaas',
+            $this->buildPayload('PIX_AUTOMATIC_RECURRING_AUTHORIZATION_CREATED'),
+            $this->validAuthHeaders(),
+        )->assertOk();
+
+        $subscription->refresh();
+        $this->assertSame('active', $subscription->status);
+
+        $this->assertDatabaseHas('audit_logs', [
+            'action' => 'subscription.pix_authorization_created',
+            'target_type' => Organization::class,
+            'target_id' => $org->id,
+        ]);
+    }
+
+    public function test_payment_instruction_refused_extracts_refusal_code_and_transitions_to_past_due(): void
+    {
+        [$org, $subscription] = $this->provisionAsaasSubscription('active');
+
+        $payload = $this->buildPayload('PIX_AUTOMATIC_RECURRING_PAYMENT_INSTRUCTION_REFUSED', [
+            'paymentInstruction' => [
+                'id' => 'pi_123',
+                'refusalReason' => ['code' => 'INSUFFICIENT_FUNDS'],
+            ],
+        ]);
+
+        $this->postJson('/api/webhooks/asaas', $payload, $this->validAuthHeaders())->assertOk();
+
+        $subscription->refresh();
+        $this->assertSame('past_due', $subscription->status);
+        $this->assertSame('overdue', $subscription->last_payment_status);
+        $this->assertNotNull($subscription->last_payment_failure_at);
+
+        $auditRow = AuditLog::where('action', 'subscription.payment_instruction_refused')
+            ->where('target_type', Organization::class)
+            ->where('target_id', $org->id)
+            ->first();
+        $this->assertNotNull($auditRow);
+        $this->assertSame('INSUFFICIENT_FUNDS', $auditRow->metadata['refusal_reason_code']);
+    }
+
+    public function test_payment_instruction_refused_falls_back_to_flat_refusal_code(): void
+    {
+        [$org, $subscription] = $this->provisionAsaasSubscription('active');
+
+        $payload = $this->buildPayload('PIX_AUTOMATIC_RECURRING_PAYMENT_INSTRUCTION_REFUSED', [
+            'refusalReason' => ['code' => 'UNAUTHORIZED'],
+        ]);
+
+        $this->postJson('/api/webhooks/asaas', $payload, $this->validAuthHeaders())->assertOk();
+
+        $auditRow = AuditLog::where('action', 'subscription.payment_instruction_refused')
+            ->where('target_type', Organization::class)
+            ->where('target_id', $org->id)
+            ->first();
+        $this->assertNotNull($auditRow);
+        $this->assertSame('UNAUTHORIZED', $auditRow->metadata['refusal_reason_code']);
+    }
+
+    public function test_payment_instruction_refused_defaults_to_unknown_when_no_refusal_code(): void
+    {
+        [$org, $subscription] = $this->provisionAsaasSubscription('active');
+
+        $payload = $this->buildPayload('PIX_AUTOMATIC_RECURRING_PAYMENT_INSTRUCTION_REFUSED');
+
+        $this->postJson('/api/webhooks/asaas', $payload, $this->validAuthHeaders())->assertOk();
+
+        $auditRow = AuditLog::where('action', 'subscription.payment_instruction_refused')
+            ->where('target_type', Organization::class)
+            ->where('target_id', $org->id)
+            ->first();
+        $this->assertNotNull($auditRow);
+        $this->assertSame('unknown', $auditRow->metadata['refusal_reason_code']);
+    }
+
+    public function test_payment_instruction_refused_does_not_resurrect_canceled_subscription(): void
+    {
+        [$org, $subscription] = $this->provisionAsaasSubscription('canceled');
+
+        $payload = $this->buildPayload('PIX_AUTOMATIC_RECURRING_PAYMENT_INSTRUCTION_REFUSED', [
+            'paymentInstruction' => [
+                'id' => 'pi_123',
+                'refusalReason' => ['code' => 'INSUFFICIENT_FUNDS'],
+            ],
+        ]);
+
+        $this->postJson('/api/webhooks/asaas', $payload, $this->validAuthHeaders())->assertOk();
+
+        $subscription->refresh();
+        $this->assertSame('canceled', $subscription->status);
+
+        $forensic = AuditLog::where('action', 'subscription.payment_instruction_refused_after_cancel')
+            ->where('target_type', Organization::class)
+            ->where('target_id', $org->id)
+            ->first();
+        $this->assertNotNull($forensic);
+    }
+
+    public function test_payment_instruction_cancelled_writes_audit_no_state_change(): void
+    {
+        [$org, $subscription] = $this->provisionAsaasSubscription('active');
+
+        $this->postJson(
+            '/api/webhooks/asaas',
+            $this->buildPayload('PIX_AUTOMATIC_RECURRING_PAYMENT_INSTRUCTION_CANCELLED'),
+            $this->validAuthHeaders(),
+        )->assertOk();
+
+        $subscription->refresh();
+        $this->assertSame('active', $subscription->status);
+
+        $this->assertDatabaseHas('audit_logs', [
+            'action' => 'subscription.payment_instruction_cancelled',
+            'target_type' => Organization::class,
+            'target_id' => $org->id,
+        ]);
+    }
+
+    public function test_payment_instruction_created_writes_audit_no_state_change(): void
+    {
+        [$org, $subscription] = $this->provisionAsaasSubscription('active');
+
+        $this->postJson(
+            '/api/webhooks/asaas',
+            $this->buildPayload('PIX_AUTOMATIC_RECURRING_PAYMENT_INSTRUCTION_CREATED'),
+            $this->validAuthHeaders(),
+        )->assertOk();
+
+        $subscription->refresh();
+        $this->assertSame('active', $subscription->status);
+
+        $this->assertDatabaseHas('audit_logs', [
+            'action' => 'subscription.payment_instruction_created',
+            'target_type' => Organization::class,
+            'target_id' => $org->id,
+        ]);
+    }
+
+    public function test_payment_instruction_scheduled_writes_audit_no_state_change(): void
+    {
+        [$org, $subscription] = $this->provisionAsaasSubscription('active');
+
+        $this->postJson(
+            '/api/webhooks/asaas',
+            $this->buildPayload('PIX_AUTOMATIC_RECURRING_PAYMENT_INSTRUCTION_SCHEDULED'),
+            $this->validAuthHeaders(),
+        )->assertOk();
+
+        $subscription->refresh();
+        $this->assertSame('active', $subscription->status);
+
+        $this->assertDatabaseHas('audit_logs', [
+            'action' => 'subscription.payment_instruction_scheduled',
             'target_type' => Organization::class,
             'target_id' => $org->id,
         ]);
@@ -1391,7 +1664,13 @@ class AsaasWebhookControllerTest extends TestCase
             'PAYMENT_REFUNDED', 'PAYMENT_REFUND_IN_PROGRESS',
             'PAYMENT_CHARGEBACK_REQUESTED', 'PAYMENT_CHARGEBACK_DISPUTE',
             'SUBSCRIPTION_DELETED', 'SUBSCRIPTION_INACTIVATED',
-            'pix/automatic/authorization/active', 'pix/automatic/authorization/revoked',
+            'PIX_AUTOMATIC_RECURRING_AUTHORIZATION_ACTIVATED', 'PIX_AUTOMATIC_RECURRING_AUTHORIZATION_CANCELLED',
+            'PIX_AUTOMATIC_RECURRING_AUTHORIZATION_EXPIRED', 'PIX_AUTOMATIC_RECURRING_AUTHORIZATION_REFUSED',
+            'PIX_AUTOMATIC_RECURRING_AUTHORIZATION_CREATED',
+            'PIX_AUTOMATIC_RECURRING_PAYMENT_INSTRUCTION_CREATED',
+            'PIX_AUTOMATIC_RECURRING_PAYMENT_INSTRUCTION_SCHEDULED',
+            'PIX_AUTOMATIC_RECURRING_PAYMENT_INSTRUCTION_REFUSED',
+            'PIX_AUTOMATIC_RECURRING_PAYMENT_INSTRUCTION_CANCELLED',
         ];
 
         foreach ($events as $event) {
@@ -1493,7 +1772,7 @@ class AsaasWebhookControllerTest extends TestCase
         $this->assertSame($subscription->id, $auditRow->metadata['subscription_id']);
     }
 
-    public function test_pix_authorization_active_round_trip_surfaces_in_billing_snapshot_history(): void
+    public function test_pix_authorization_activated_round_trip_surfaces_in_billing_snapshot_history(): void
     {
         [$org, $subscription] = $this->provisionAsaasSubscription('trialing');
 
@@ -1509,7 +1788,7 @@ class AsaasWebhookControllerTest extends TestCase
         $this->app->instance(BillingProvider::class, $billing);
 
         $authorizationId = 'aut_'.Str::random(16);
-        $payload = $this->buildPayload('pix/automatic/authorization/active', [
+        $payload = $this->buildPayload('PIX_AUTOMATIC_RECURRING_AUTHORIZATION_ACTIVATED', [
             'authorization' => [
                 'id' => $authorizationId,
                 'status' => 'ACTIVE',
@@ -1525,13 +1804,13 @@ class AsaasWebhookControllerTest extends TestCase
         $response->assertOk();
 
         $history = $response->json('history');
-        $row = collect($history)->firstWhere('action', 'subscription.pix_authorization_active');
+        $row = collect($history)->firstWhere('action', 'subscription.pix_authorization_activated');
         $this->assertNotNull(
             $row,
             'pix_authorization_active must surface in /billing history',
         );
 
-        $auditRow = AuditLog::where('action', 'subscription.pix_authorization_active')
+        $auditRow = AuditLog::where('action', 'subscription.pix_authorization_activated')
             ->where('target_type', Organization::class)
             ->where('target_id', $org->id)
             ->first();

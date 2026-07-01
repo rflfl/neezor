@@ -192,8 +192,15 @@ final class AsaasWebhookController extends Controller
             'PAYMENT_CHARGEBACK_REQUESTED', 'PAYMENT_CHARGEBACK_DISPUTE' => $this->handlePaymentChargeback($row, $subscription, $payload),
             'SUBSCRIPTION_DELETED' => $this->handleSubscriptionDeleted($row, $subscription, $payload),
             'SUBSCRIPTION_INACTIVATED' => $this->handleSubscriptionInactivated($row, $subscription, $payload),
-            'pix/automatic/authorization/active' => $this->handlePixAuthorizationActive($row, $subscription, $payload),
-            'pix/automatic/authorization/revoked' => $this->handlePixAuthorizationRevoked($row, $subscription, $payload),
+            'PIX_AUTOMATIC_RECURRING_AUTHORIZATION_ACTIVATED' => $this->handlePixAuthorizationActivated($row, $subscription, $payload),
+            'PIX_AUTOMATIC_RECURRING_AUTHORIZATION_CANCELLED' => $this->handlePixAuthorizationCancelled($row, $subscription, $payload),
+            'PIX_AUTOMATIC_RECURRING_AUTHORIZATION_EXPIRED' => $this->handlePixAuthorizationExpired($row, $subscription, $payload),
+            'PIX_AUTOMATIC_RECURRING_AUTHORIZATION_REFUSED' => $this->handlePixAuthorizationRefused($row, $subscription, $payload),
+            'PIX_AUTOMATIC_RECURRING_AUTHORIZATION_CREATED' => $this->handlePixAuthorizationCreated($row, $subscription, $payload),
+            'PIX_AUTOMATIC_RECURRING_PAYMENT_INSTRUCTION_CREATED' => $this->handlePaymentInstructionCreated($row, $subscription, $payload),
+            'PIX_AUTOMATIC_RECURRING_PAYMENT_INSTRUCTION_SCHEDULED' => $this->handlePaymentInstructionScheduled($row, $subscription, $payload),
+            'PIX_AUTOMATIC_RECURRING_PAYMENT_INSTRUCTION_REFUSED' => $this->handlePaymentInstructionRefused($row, $subscription, $payload),
+            'PIX_AUTOMATIC_RECURRING_PAYMENT_INSTRUCTION_CANCELLED' => $this->handlePaymentInstructionCancelled($row, $subscription, $payload),
             default => $this->handleUnhandled($row, $event),
         };
     }
@@ -386,13 +393,18 @@ final class AsaasWebhookController extends Controller
 
     private function handleSubscriptionInactivated(AsaasWebhookEvent $row, Subscription $subscription, array $payload): void
     {
-        if ($subscription->status === SubscriptionStatus::Canceled->value) {
+        if (in_array($subscription->status, [
+            SubscriptionStatus::Canceled->value,
+            SubscriptionStatus::Suspended->value,
+        ], true)) {
             $this->recordForensicSkip(
                 row: $row,
                 subscription: $subscription,
                 payload: $payload,
                 event: 'SUBSCRIPTION_INACTIVATED',
-                auditAction: 'subscription.suspended_by_asaas_after_cancel',
+                auditAction: $subscription->status === SubscriptionStatus::Canceled->value
+                    ? 'subscription.suspended_by_asaas_after_cancel'
+                    : 'subscription.suspended_by_asaas_after_suspension',
             );
 
             return;
@@ -422,7 +434,7 @@ final class AsaasWebhookController extends Controller
         ]);
     }
 
-    private function handlePixAuthorizationActive(AsaasWebhookEvent $row, Subscription $subscription, array $payload): void
+    private function handlePixAuthorizationActivated(AsaasWebhookEvent $row, Subscription $subscription, array $payload): void
     {
         $authId = (string) (
             $payload['authorization']['id']
@@ -436,7 +448,7 @@ final class AsaasWebhookController extends Controller
                 'processing_error' => 'missing_authorization_id',
             ]);
 
-            Log::warning('[asaas.webhook] pix_authorization_active missing authorization id', [
+            Log::warning('[asaas.webhook] pix_authorization_activated missing authorization id', [
                 'asaas_event_id' => $payload['id'] ?? null,
                 'subscription_id' => $subscription->id,
             ]);
@@ -457,7 +469,7 @@ final class AsaasWebhookController extends Controller
 
             app(AuditLogger::class)->log(
                 actor: null,
-                action: 'subscription.pix_authorization_active',
+                action: 'subscription.pix_authorization_activated',
                 target: $subscription->organization,
                 metadata: [
                     'asaas_event_id' => $payload['id'] ?? null,
@@ -474,7 +486,7 @@ final class AsaasWebhookController extends Controller
         ]);
     }
 
-    private function handlePixAuthorizationRevoked(AsaasWebhookEvent $row, Subscription $subscription, array $payload): void
+    private function handlePixAuthorizationCancelled(AsaasWebhookEvent $row, Subscription $subscription, array $payload): void
     {
         if (in_array($subscription->status, [
             SubscriptionStatus::Canceled->value,
@@ -484,10 +496,10 @@ final class AsaasWebhookController extends Controller
                 row: $row,
                 subscription: $subscription,
                 payload: $payload,
-                event: 'pix/automatic/authorization/revoked',
+                event: 'PIX_AUTOMATIC_RECURRING_AUTHORIZATION_CANCELLED',
                 auditAction: $subscription->status === SubscriptionStatus::Canceled->value
-                    ? 'subscription.pix_authorization_revoked_after_cancel'
-                    : 'subscription.pix_authorization_revoked_after_suspension',
+                    ? 'subscription.pix_authorization_cancelled_after_cancel'
+                    : 'subscription.pix_authorization_cancelled_after_suspension',
             );
 
             return;
@@ -502,7 +514,245 @@ final class AsaasWebhookController extends Controller
 
             app(AuditLogger::class)->log(
                 actor: null,
-                action: 'subscription.pix_authorization_revoked',
+                action: 'subscription.pix_authorization_cancelled',
+                target: $subscription->organization,
+                metadata: [
+                    'asaas_event_id' => $payload['id'] ?? null,
+                    'source' => 'asaas_webhook',
+                    'subscription_id' => $subscription->id,
+                ],
+            );
+        });
+
+        $row->update([
+            'processed_at' => now(),
+            'processing_error' => null,
+        ]);
+    }
+
+    private function handlePixAuthorizationExpired(AsaasWebhookEvent $row, Subscription $subscription, array $payload): void
+    {
+        if (in_array($subscription->status, [
+            SubscriptionStatus::Canceled->value,
+            SubscriptionStatus::Suspended->value,
+        ], true)) {
+            $this->recordForensicSkip(
+                row: $row,
+                subscription: $subscription,
+                payload: $payload,
+                event: 'PIX_AUTOMATIC_RECURRING_AUTHORIZATION_EXPIRED',
+                auditAction: $subscription->status === SubscriptionStatus::Canceled->value
+                    ? 'subscription.pix_authorization_expired_after_cancel'
+                    : 'subscription.pix_authorization_expired_after_suspension',
+            );
+
+            return;
+        }
+
+        DB::transaction(function () use ($subscription, $payload) {
+            $subscription->update([
+                'last_payment_status' => 'overdue',
+                'last_payment_failure_at' => now(),
+                'status' => SubscriptionStatus::PastDue->value,
+            ]);
+
+            app(AuditLogger::class)->log(
+                actor: null,
+                action: 'subscription.pix_authorization_expired',
+                target: $subscription->organization,
+                metadata: [
+                    'asaas_event_id' => $payload['id'] ?? null,
+                    'source' => 'asaas_webhook',
+                    'subscription_id' => $subscription->id,
+                ],
+            );
+        });
+
+        $row->update([
+            'processed_at' => now(),
+            'processing_error' => null,
+        ]);
+    }
+
+    private function handlePixAuthorizationRefused(AsaasWebhookEvent $row, Subscription $subscription, array $payload): void
+    {
+        if (in_array($subscription->status, [
+            SubscriptionStatus::Canceled->value,
+            SubscriptionStatus::Suspended->value,
+        ], true)) {
+            $this->recordForensicSkip(
+                row: $row,
+                subscription: $subscription,
+                payload: $payload,
+                event: 'PIX_AUTOMATIC_RECURRING_AUTHORIZATION_REFUSED',
+                auditAction: $subscription->status === SubscriptionStatus::Canceled->value
+                    ? 'subscription.pix_authorization_refused_after_cancel'
+                    : 'subscription.pix_authorization_refused_after_suspension',
+            );
+
+            return;
+        }
+
+        DB::transaction(function () use ($subscription, $payload) {
+            $subscription->update([
+                'last_payment_status' => 'overdue',
+                'last_payment_failure_at' => now(),
+                'status' => SubscriptionStatus::PastDue->value,
+            ]);
+
+            app(AuditLogger::class)->log(
+                actor: null,
+                action: 'subscription.pix_authorization_refused',
+                target: $subscription->organization,
+                metadata: [
+                    'asaas_event_id' => $payload['id'] ?? null,
+                    'source' => 'asaas_webhook',
+                    'subscription_id' => $subscription->id,
+                ],
+            );
+        });
+
+        $row->update([
+            'processed_at' => now(),
+            'processing_error' => null,
+        ]);
+    }
+
+    private function handlePixAuthorizationCreated(AsaasWebhookEvent $row, Subscription $subscription, array $payload): void
+    {
+        DB::transaction(function () use ($subscription, $payload) {
+            app(AuditLogger::class)->log(
+                actor: null,
+                action: 'subscription.pix_authorization_created',
+                target: $subscription->organization,
+                metadata: [
+                    'asaas_event_id' => $payload['id'] ?? null,
+                    'source' => 'asaas_webhook',
+                    'subscription_id' => $subscription->id,
+                ],
+            );
+        });
+
+        $row->update([
+            'processed_at' => now(),
+            'processing_error' => null,
+        ]);
+    }
+
+    private function handlePaymentInstructionCreated(AsaasWebhookEvent $row, Subscription $subscription, array $payload): void
+    {
+        DB::transaction(function () use ($subscription, $payload) {
+            app(AuditLogger::class)->log(
+                actor: null,
+                action: 'subscription.payment_instruction_created',
+                target: $subscription->organization,
+                metadata: [
+                    'asaas_event_id' => $payload['id'] ?? null,
+                    'source' => 'asaas_webhook',
+                    'subscription_id' => $subscription->id,
+                ],
+            );
+        });
+
+        $row->update([
+            'processed_at' => now(),
+            'processing_error' => null,
+        ]);
+    }
+
+    private function handlePaymentInstructionScheduled(AsaasWebhookEvent $row, Subscription $subscription, array $payload): void
+    {
+        DB::transaction(function () use ($subscription, $payload) {
+            app(AuditLogger::class)->log(
+                actor: null,
+                action: 'subscription.payment_instruction_scheduled',
+                target: $subscription->organization,
+                metadata: [
+                    'asaas_event_id' => $payload['id'] ?? null,
+                    'source' => 'asaas_webhook',
+                    'subscription_id' => $subscription->id,
+                ],
+            );
+        });
+
+        $row->update([
+            'processed_at' => now(),
+            'processing_error' => null,
+        ]);
+    }
+
+    private function handlePaymentInstructionRefused(AsaasWebhookEvent $row, Subscription $subscription, array $payload): void
+    {
+        $refusalCode = data_get($payload, 'paymentInstruction.refusalReason.code')
+            ?? data_get($payload, 'refusalReason.code')
+            ?? 'unknown';
+
+        if (in_array($subscription->status, [
+            SubscriptionStatus::Canceled->value,
+            SubscriptionStatus::Suspended->value,
+        ], true)) {
+            $this->recordForensicSkip(
+                row: $row,
+                subscription: $subscription,
+                payload: $payload,
+                event: 'PIX_AUTOMATIC_RECURRING_PAYMENT_INSTRUCTION_REFUSED',
+                auditAction: $subscription->status === SubscriptionStatus::Canceled->value
+                    ? 'subscription.payment_instruction_refused_after_cancel'
+                    : 'subscription.payment_instruction_refused_after_suspension',
+            );
+
+            return;
+        }
+
+        DB::transaction(function () use ($subscription, $payload, $refusalCode) {
+            $subscription->update([
+                'last_payment_status' => 'overdue',
+                'last_payment_failure_at' => now(),
+                'status' => SubscriptionStatus::PastDue->value,
+            ]);
+
+            app(AuditLogger::class)->log(
+                actor: null,
+                action: 'subscription.payment_instruction_refused',
+                target: $subscription->organization,
+                metadata: [
+                    'asaas_event_id' => $payload['id'] ?? null,
+                    'refusal_reason_code' => $refusalCode,
+                    'source' => 'asaas_webhook',
+                    'subscription_id' => $subscription->id,
+                ],
+            );
+        });
+
+        $row->update([
+            'processed_at' => now(),
+            'processing_error' => null,
+        ]);
+    }
+
+    private function handlePaymentInstructionCancelled(AsaasWebhookEvent $row, Subscription $subscription, array $payload): void
+    {
+        if (in_array($subscription->status, [
+            SubscriptionStatus::Canceled->value,
+            SubscriptionStatus::Suspended->value,
+        ], true)) {
+            $this->recordForensicSkip(
+                row: $row,
+                subscription: $subscription,
+                payload: $payload,
+                event: 'PIX_AUTOMATIC_RECURRING_PAYMENT_INSTRUCTION_CANCELLED',
+                auditAction: $subscription->status === SubscriptionStatus::Canceled->value
+                    ? 'subscription.payment_instruction_cancelled_after_cancel'
+                    : 'subscription.payment_instruction_cancelled_after_suspension',
+            );
+
+            return;
+        }
+
+        DB::transaction(function () use ($subscription, $payload) {
+            app(AuditLogger::class)->log(
+                actor: null,
+                action: 'subscription.payment_instruction_cancelled',
                 target: $subscription->organization,
                 metadata: [
                     'asaas_event_id' => $payload['id'] ?? null,
