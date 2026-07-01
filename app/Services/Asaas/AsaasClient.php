@@ -2,10 +2,20 @@
 
 namespace App\Services\Asaas;
 
+use App\Exceptions\Asaas\AsaasAuthException;
+use App\Exceptions\Asaas\AsaasNotFoundException;
+use App\Exceptions\Asaas\AsaasServerException;
+use App\Exceptions\Billing\AsaasValidationException;
+use App\Models\BillingSetting;
 use App\Services\Asaas\Dto\AsaasCustomer;
+use App\Services\Asaas\Dto\AsaasPayment;
 use App\Services\Asaas\Dto\AsaasPixAuthorization;
 use App\Services\Asaas\Dto\AsaasSubscription;
-use LogicException;
+use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Http\Client\PendingRequest;
+use Illuminate\Http\Client\RequestException;
+use Illuminate\Support\Facades\Http;
+use Throwable;
 
 class AsaasClient
 {
@@ -43,63 +53,178 @@ class AsaasClient
         );
     }
 
+    public static function fromBillingSetting(BillingSetting $setting): self
+    {
+        $sandbox = (bool) $setting->sandbox;
+        $baseUrl = $sandbox
+            ? (string) config('billing.asaas.base_url_sandbox', 'https://sandbox.asaas.com/api/v3')
+            : (string) config('billing.asaas.base_url_production', 'https://api.asaas.com/v3');
+
+        $timeout = (int) config('billing.asaas.timeout', 15);
+        $maxRetries = (int) config('billing.asaas.retry_attempts', 3);
+
+        return new self(
+            baseUrl: $baseUrl,
+            accessToken: $setting->api_key,
+            timeout: $timeout,
+            maxRetries: $maxRetries,
+        );
+    }
+
     public function getSubscription(string $subscriptionId): AsaasSubscription
     {
-        $this->guardAsaasUnimplemented(__FUNCTION__, $subscriptionId);
+        $payload = $this->request('GET', "/subscriptions/{$subscriptionId}");
+
+        return AsaasSubscription::fromArray($payload);
     }
 
     public function createCustomer(string $name, string $email, string $cpfCnpj): AsaasCustomer
     {
-        $this->guardAsaasUnimplemented(__FUNCTION__);
+        $orgId = auth()->user()?->current_organization_id ?? 0;
+
+        $payload = $this->request('POST', '/customers', [
+            'name' => $name,
+            'email' => $email,
+            'cpfCnpj' => $cpfCnpj,
+            'externalReference' => $orgId > 0 ? "neezor-org-{$orgId}" : null,
+        ]);
+
+        return AsaasCustomer::fromArray($payload);
     }
 
     public function createPixAutomaticAuthorization(string $customerId, string $planSlug, int $valueCents): AsaasPixAuthorization
     {
-        $this->guardAsaasUnimplemented(__FUNCTION__);
+        $payload = $this->request('POST', '/pix/automatic/authorizations', [
+            'customer' => $customerId,
+            'externalReference' => $planSlug,
+            'value' => $valueCents / 100,
+            'paymentCreationMode' => 'SUBSCRIPTION',
+            'retryPolicy' => 'ALLOW_THREE_IN_SEVEN_DAYS',
+            'frequency' => 'MONTHLY',
+            'immediateQrCode' => [
+                'enabled' => true,
+                'expirationSeconds' => 300,
+            ],
+        ]);
+
+        return AsaasPixAuthorization::fromArray($payload);
     }
 
     public function getPixAutomaticAuthorization(string $authorizationId): AsaasPixAuthorization
     {
-        $this->guardAsaasUnimplemented(__FUNCTION__);
+        $payload = $this->request('GET', "/pix/automatic/authorizations/{$authorizationId}");
+
+        return AsaasPixAuthorization::fromArray($payload);
     }
 
     public function cancelPixAutomaticAuthorization(string $authorizationId): void
     {
-        $this->guardAsaasUnimplemented(__FUNCTION__);
+        $this->request('DELETE', "/pix/automatic/authorizations/{$authorizationId}");
     }
 
     public function updateSubscriptionValue(string $subscriptionId, int $newValueCents): AsaasSubscription
     {
-        $this->guardAsaasUnimplemented(__FUNCTION__);
+        $payload = $this->request('PUT', "/subscriptions/{$subscriptionId}", [
+            'value' => $newValueCents / 100,
+        ]);
+
+        return AsaasSubscription::fromArray($payload);
     }
 
     public function cancelSubscription(string $subscriptionId): void
     {
-        $this->guardAsaasUnimplemented(__FUNCTION__);
+        $this->request('DELETE', "/subscriptions/{$subscriptionId}");
     }
 
     public function listPayments(string $subscriptionId, int $limit = 5): array
     {
-        $this->guardAsaasUnimplemented(__FUNCTION__);
+        $payload = $this->request('GET', '/payments', [
+            'subscription' => $subscriptionId,
+            'limit' => $limit,
+        ]);
+
+        $data = $payload['data'] ?? [];
+
+        return array_map(
+            static fn (array $row): AsaasPayment => AsaasPayment::fromArray($row),
+            $data,
+        );
     }
 
-    private function guardAsaasUnimplemented(string $method, string $context = ''): never
+    public function testConnection(): void
     {
-        $suffix = $context !== '' ? sprintf(' (context: %s)', $context) : '';
+        $this->request('GET', '/customers', ['limit' => 1]);
+    }
 
-        $message = sprintf(
-            'AsaasClient::%s is not implemented%s. The Asaas HTTP client is planned for '
-            .'Phase 3 (see .compozy/tasks/subscription-flow-phase-3-asaas/task_05.md). '
-            .'Resolve by completing the Phase 3 implementation; do not invoke Asaas API '
-            .'calls from this stub in production.',
-            $method,
-            $suffix,
-        );
+    private function request(string $method, string $path, ?array $body = null): array
+    {
+        $pending = Http::withHeaders($this->headers())
+            ->withToken($this->accessToken)
+            ->acceptJson()
+            ->asJson()
+            ->timeout($this->timeout)
+            ->retry($this->maxRetries, 1000, throw: false)
+            ->baseUrl($this->baseUrl);
 
-        if (app()->environment('production')) {
-            throw new LogicException($message);
+        try {
+            $response = match (strtoupper($method)) {
+                'GET' => $pending->get($path, $body ?? []),
+                'POST' => $pending->post($path, $body ?? []),
+                'PUT' => $pending->put($path, $body ?? []),
+                'DELETE' => $pending->delete($path, $body ?? []),
+                default => throw new AsaasServerException("Unsupported HTTP method: {$method}"),
+            };
+        } catch (ConnectionException $e) {
+            throw new AsaasServerException('Asaas connection failed: '.$e->getMessage(), $e);
         }
 
-        throw new \BadMethodCallException($message);
+        return $this->handleResponse($response, $path, $method);
+    }
+
+    private function handleResponse(\Illuminate\Http\Client\Response $response, string $path, string $method): array
+    {
+        $status = $response->status();
+
+        if ($status >= 200 && $status < 300) {
+            $body = $response->json();
+
+            return is_array($body) ? $body : [];
+        }
+
+        if ($status === 401 || $status === 403) {
+            throw new AsaasAuthException(
+                "Asaas auth failed ({$method} {$path}): ".$response->body(),
+            );
+        }
+
+        if ($status === 404) {
+            throw new AsaasNotFoundException(
+                "Asaas resource not found ({$method} {$path}): ".$response->body(),
+            );
+        }
+
+        if ($status >= 400 && $status < 500) {
+            $errors = $response->json('errors') ?? [];
+            $message = $response->json('message') ?? $response->body();
+
+            throw new AsaasValidationException(
+                "Asaas validation failed ({$method} {$path}): {$message}",
+                is_array($errors) ? $errors : [],
+            );
+        }
+
+        throw new AsaasServerException(
+            "Asaas server error ({$status}) on ({$method} {$path}): ".$response->body(),
+        );
+    }
+
+    private function headers(): array
+    {
+        $appVersion = trim((string) config('app.version', '0.1.0'));
+
+        return [
+            'User-Agent' => "Neezor/{$appVersion}",
+            'Content-Type' => 'application/json',
+        ];
     }
 }

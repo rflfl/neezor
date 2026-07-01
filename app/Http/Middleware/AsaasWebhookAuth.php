@@ -5,11 +5,14 @@ namespace App\Http\Middleware;
 use App\Services\Billing\BillingSettingsRepository;
 use Closure;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 use Symfony\Component\HttpFoundation\Response;
 
 final class AsaasWebhookAuth
 {
+    private const TOKEN_CACHE_KEY = 'asaas.webhook_access_token';
+
     public function __construct(
         private readonly BillingSettingsRepository $settings,
     ) {}
@@ -19,7 +22,8 @@ final class AsaasWebhookAuth
         $headerToken = (string) $request->header('asaas-access-token', '');
 
         $configuredToken = (string) (
-            $this->settings->get()->webhook_access_token
+            Cache::get(self::TOKEN_CACHE_KEY)
+            ?: $this->settings->get()->webhook_access_token
             ?: config('billing.asaas.webhook_access_token')
             ?? ''
         );

@@ -33,12 +33,19 @@ final class ReconcileAsaasCommand extends Command
 
     public function handle(): int
     {
+        $runId = uniqid('reconcile-asaas-', true);
+
+        Log::withContext(['run_id' => $runId]);
+
+        Log::info('[subscriptions:reconcile-asaas] Started');
+
         $subscriptions = Subscription::withoutGlobalScope('organization')
             ->where('provider', 'asaas')
             ->whereIn('status', self::RECONCILIABLE_STATUSES)
             ->get();
 
         $failed = 0;
+        $transientFailed = 0;
         $processed = 0;
 
         foreach ($subscriptions as $subscription) {
@@ -70,12 +77,18 @@ final class ReconcileAsaasCommand extends Command
                     'local_status' => $subscription->fresh()->status,
                 ]);
             } catch (Throwable $e) {
-                $failed++;
+                $transient = $this->isTransientFailure($e);
+                if ($transient) {
+                    $transientFailed++;
+                } else {
+                    $failed++;
+                }
 
                 Log::error('[subscriptions:reconcile-asaas] Failed', [
                     'subscription_id' => $subscription->id,
                     'organization_id' => $subscription->organization_id,
                     'exception' => $e->getMessage(),
+                    'transient' => $transient,
                 ]);
 
                 continue;
@@ -85,20 +98,29 @@ final class ReconcileAsaasCommand extends Command
         Log::info('[subscriptions:reconcile-asaas] Finalized', [
             'processed' => $processed,
             'failed' => $failed,
+            'transient_failed' => $transientFailed,
         ]);
 
         return $failed > 0 ? self::FAILURE : self::SUCCESS;
     }
 
+    private function isTransientFailure(Throwable $e): bool
+    {
+        return str_contains($e->getMessage(), 'connection')
+            || str_contains($e->getMessage(), 'timeout')
+            || str_contains($e->getMessage(), 'temporarily')
+            || str_contains($e->getMessage(), 'AsaasServer');
+    }
+
     /**
      * Cosmetic drift = changes that do NOT change business state (status,
      * payment failure) and therefore do not write an audit row. The
-     * `AsaasSubscription` DTO currently exposes `nextDueDate`; the local
-     * `subscriptions.current_period_end` already mirrors that field on
-     * webhook delivery, so we only log a debug-level marker if they diverge.
-     * Once the `subscriptions.next_charge_at` column is added (a future
-     * migration in task_01 follow-up work), this method can be expanded to
-     * actually persist the drift.
+     * `AsaasSubscription` DTO exposes `nextDueDate`; the local
+     * `subscriptions.next_charge_at` column was added in the round-15 fix
+     * and is the canonical field for the "Próxima cobrança" widget. When
+     * the local and remote next-charge dates diverge, persist the remote
+     * value locally (without an audit row, since this is a cosmetic
+     * reconciliation, not a state transition).
      */
     private function applyCosmeticDrift(Subscription $local, AsaasSubscription $remote): void
     {
@@ -112,7 +134,7 @@ final class ReconcileAsaasCommand extends Command
             return;
         }
 
-        $localNext = $local->current_period_end;
+        $localNext = $local->next_charge_at;
 
         $drift = $localNext === null
             || ! $localNext->equalTo($remoteNext);
@@ -121,7 +143,9 @@ final class ReconcileAsaasCommand extends Command
             return;
         }
 
-        Log::debug('[subscriptions:reconcile-asaas] Cosmetic drift observed (not persisted)', [
+        $local->update(['next_charge_at' => $remoteNext]);
+
+        Log::debug('[subscriptions:reconcile-asaas] Cosmetic drift persisted', [
             'subscription_id' => $local->id,
             'local_next' => $localNext?->toIso8601String(),
             'remote_next' => $remoteNext->toIso8601String(),

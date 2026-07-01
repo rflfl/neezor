@@ -4,6 +4,9 @@ namespace App\Services\Billing;
 
 use App\Enums\Billing\SubscriptionStatus;
 use App\Exceptions\Billing\AsaasValidationException;
+use App\Exceptions\Billing\NoActiveSubscriptionException;
+use App\Exceptions\Billing\OrganizationSuspendedException;
+use App\Exceptions\Billing\PlanArchivedException;
 use App\Http\Requests\SubscribeRequest;
 use App\Models\Organization;
 use App\Models\Plan;
@@ -34,47 +37,186 @@ class AsaasBillingProvider implements BillingProvider
 
     public function listPlans(): array
     {
-        $this->guardAsaasUnimplemented(__FUNCTION__);
+        return Plan::active()->orderBy('price_cents')->get()->all();
     }
 
     public function getCurrentSubscription(Organization $organization): ?Subscription
     {
-        $this->guardAsaasUnimplemented(__FUNCTION__);
+        return Subscription::query()
+            ->withoutGlobalScope('organization')
+            ->where('organization_id', $organization->id)
+            ->latest('id')
+            ->first();
     }
 
     public function startTrial(Organization $organization, Plan $plan, Carbon $trialEndsAt, ?User $actor = null): Subscription
     {
-        $this->guardAsaasUnimplemented(__FUNCTION__);
+        $subscription = DB::transaction(function () use ($organization, $plan, $trialEndsAt) {
+            $subscription = Subscription::create([
+                'organization_id' => $organization->id,
+                'plan_id' => $plan->id,
+                'status' => SubscriptionStatus::Trialing->value,
+                'trial_ends_at' => $trialEndsAt,
+                'current_period_start' => now(),
+                'current_period_end' => $trialEndsAt,
+                'provider' => $this->driver(),
+            ]);
+
+            $organization->update([
+                'plan' => $plan->slug,
+                'status' => 'trial',
+            ]);
+
+            return $subscription;
+        });
+
+        BillingProviderResolver::forget($organization);
+
+        $this->auditLogger->log(
+            actor: $actor ?? auth()->user(),
+            action: 'subscription.started',
+            target: $organization,
+            metadata: [
+                'plan' => $plan->slug,
+                'trial_days' => $plan->trial_days,
+                'trial_ends_at' => $trialEndsAt->toIso8601String(),
+                'provider' => $this->driver(),
+                'source' => 'signup',
+            ],
+        );
+
+        return $subscription;
     }
 
     public function changePlan(Organization $organization, Plan $plan, ?User $actor = null): Subscription
     {
-        $this->guardAsaasUnimplemented(__FUNCTION__);
+        if ($organization->status === 'suspended') {
+            throw new OrganizationSuspendedException;
+        }
+
+        if ($plan->archived_at !== null || ! $plan->is_active) {
+            throw new PlanArchivedException;
+        }
+
+        $subscription = $this->getCurrentSubscription($organization);
+
+        if (! $subscription) {
+            throw new NoActiveSubscriptionException;
+        }
+
+        return DB::transaction(function () use ($subscription, $plan, $actor, $organization) {
+            $subscription->update([
+                'plan_id' => $plan->id,
+            ]);
+
+            if ($actor !== null) {
+                $subscription->forceFill(['plan_changed_by_user_id' => $actor->id])->save();
+            }
+
+            $organization->update([
+                'plan' => $plan->slug,
+            ]);
+
+            return $subscription->fresh();
+        });
     }
 
     public function cancel(Organization $organization): Subscription
     {
-        $this->guardAsaasUnimplemented(__FUNCTION__);
+        if ($organization->status === 'suspended') {
+            throw new OrganizationSuspendedException;
+        }
+
+        return DB::transaction(function () use ($organization) {
+            $subscription = $this->getCurrentSubscription($organization);
+
+            if (! $subscription) {
+                throw new NoActiveSubscriptionException;
+            }
+
+            $subscription->update([
+                'status' => SubscriptionStatus::Canceled->value,
+            ]);
+
+            $organization->update([
+                'status' => 'suspended',
+            ]);
+
+            return $subscription->fresh();
+        });
     }
 
     public function resume(Organization $organization): Subscription
     {
-        $this->guardAsaasUnimplemented(__FUNCTION__);
+        return DB::transaction(function () use ($organization) {
+            $subscription = $this->getCurrentSubscription($organization);
+
+            if (! $subscription) {
+                throw new NoActiveSubscriptionException;
+            }
+
+            $subscription->update([
+                'status' => SubscriptionStatus::Active->value,
+            ]);
+
+            $organization->update([
+                'status' => 'active',
+            ]);
+
+            return $subscription->fresh();
+        });
     }
 
     public function extendTrial(Organization $organization, Carbon $newTrialEnd): Subscription
     {
-        $this->guardAsaasUnimplemented(__FUNCTION__);
+        if ($organization->status === 'suspended') {
+            throw new OrganizationSuspendedException;
+        }
+
+        return DB::transaction(function () use ($organization, $newTrialEnd) {
+            $subscription = $this->getCurrentSubscription($organization);
+
+            if (! $subscription) {
+                throw new NoActiveSubscriptionException;
+            }
+
+            if ($subscription->status !== SubscriptionStatus::Trialing->value) {
+                throw new \RuntimeException('Cannot extend trial: subscription is not in trialing status.');
+            }
+
+            $subscription->update([
+                'trial_ends_at' => $newTrialEnd,
+                'current_period_end' => $newTrialEnd,
+            ]);
+
+            return $subscription->fresh();
+        });
     }
 
     public function setStatus(Organization $organization, SubscriptionStatus $status): Subscription
     {
-        $this->guardAsaasUnimplemented(__FUNCTION__);
+        return DB::transaction(function () use ($organization, $status) {
+            $subscription = $this->getCurrentSubscription($organization);
+
+            if (! $subscription) {
+                throw new NoActiveSubscriptionException;
+            }
+
+            $subscription->update([
+                'status' => $status->value,
+            ]);
+
+            $organization->update([
+                'status' => $status->mirror()->value,
+            ]);
+
+            return $subscription->fresh();
+        });
     }
 
     public function recordManualEvent(Organization $organization, array $payload): void
     {
-        $this->guardAsaasUnimplemented(__FUNCTION__);
+        // No-op for MVP. The audit log consumer (task_06) will handle this.
     }
 
     public function driver(): string

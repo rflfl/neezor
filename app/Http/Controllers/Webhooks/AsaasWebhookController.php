@@ -186,6 +186,8 @@ final class AsaasWebhookController extends Controller
             'subscription_id' => $subscription->id,
         ]);
 
+        $providerSubscriptionIdChanged = $subscription->wasChanged('provider_subscription_id');
+
         match ($event) {
             'PAYMENT_RECEIVED', 'PAYMENT_CONFIRMED', 'PAYMENT_RECEIVED_IN_CASH' => $this->handlePaymentReceived($row, $subscription, $payload),
             'PAYMENT_OVERDUE', 'PAYMENT_DELETED' => $this->handlePaymentOverdue($row, $subscription, $payload),
@@ -204,6 +206,10 @@ final class AsaasWebhookController extends Controller
             'PIX_AUTOMATIC_RECURRING_PAYMENT_INSTRUCTION_CANCELLED' => $this->handlePaymentInstructionCancelled($row, $subscription, $payload),
             default => $this->handleUnhandled($row, $event),
         };
+
+        if ($providerSubscriptionIdChanged && $subscription->organization) {
+            \App\Services\Billing\BillingProviderResolver::forget($subscription->organization);
+        }
     }
 
     private function handlePaymentReceived(AsaasWebhookEvent $row, Subscription $subscription, array $payload): void

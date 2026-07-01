@@ -10,6 +10,8 @@ final class BillingSettingsRepository
 {
     private const CACHE_KEY = 'billing_settings.singleton';
 
+    private const TOKEN_CACHE_KEY = 'asaas.webhook_access_token';
+
     private const CACHE_TTL_SECONDS = 60;
 
     public function get(): BillingSetting
@@ -35,11 +37,16 @@ final class BillingSettingsRepository
 
         Cache::put(self::CACHE_KEY, $setting, self::CACHE_TTL_SECONDS);
 
+        if ($setting->webhook_access_token !== '') {
+            Cache::put(self::TOKEN_CACHE_KEY, $setting->webhook_access_token, self::CACHE_TTL_SECONDS);
+        }
+
         return $setting;
     }
 
     public function forget(): void
     {
         Cache::forget(self::CACHE_KEY);
+        Cache::forget(self::TOKEN_CACHE_KEY);
     }
 }

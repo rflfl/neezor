@@ -102,7 +102,14 @@ final class BillingController extends Controller
 
         $previousPlanSlug = $organization->plan;
 
-        $subscription = $this->billing->changePlan($organization, $plan, $user);
+        try {
+            $subscription = $this->billing->changePlan($organization, $plan, $user);
+        } catch (AsaasValidationException $e) {
+            return response()->json([
+                'message' => $e->getMessage(),
+                'errors' => $e->errors,
+            ], 422);
+        }
 
         $paymentStatus = $this->resolvePaymentStatusForAudit($organization);
 
