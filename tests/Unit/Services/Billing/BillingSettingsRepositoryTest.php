@@ -99,4 +99,30 @@ class BillingSettingsRepositoryTest extends TestCase
             'Second get() call must not hit the database after the placeholder was created.',
         );
     }
+
+    public function test_get_concurrent_cache_miss_only_creates_one_row(): void
+    {
+        DB::table('billing_settings')->where('id', 1)->delete();
+        $this->assertSame(0, DB::table('billing_settings')->count());
+
+        $results = [];
+        DB::transaction(function () use (&$results) {
+            $results[] = $this->repo->get();
+        });
+        DB::transaction(function () use (&$results) {
+            $results[] = $this->repo->get();
+        });
+
+        $this->assertCount(2, $results);
+        $this->assertSame(
+            1,
+            DB::table('billing_settings')->count(),
+            'Concurrent cache-miss invocations must not produce duplicate billing_settings rows.',
+        );
+        $this->assertSame(
+            $results[0]->id,
+            $results[1]->id,
+            'Both concurrent get() calls must return the same singleton row.',
+        );
+    }
 }

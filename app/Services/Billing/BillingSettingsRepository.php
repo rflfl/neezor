@@ -4,6 +4,7 @@ namespace App\Services\Billing;
 
 use App\Models\BillingSetting;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 
 final class BillingSettingsRepository
 {
@@ -19,15 +20,18 @@ final class BillingSettingsRepository
             return $cached;
         }
 
-        $setting = BillingSetting::find(1);
-
-        if (! $setting) {
-            $setting = BillingSetting::create([
-                'sandbox' => true,
-                'api_key' => '',
-                'webhook_access_token' => '',
-            ]);
-        }
+        $setting = DB::transaction(function () {
+            return BillingSetting::query()
+                ->lockForUpdate()
+                ->firstOrCreate(
+                    ['id' => 1],
+                    [
+                        'sandbox' => true,
+                        'api_key' => '',
+                        'webhook_access_token' => '',
+                    ],
+                );
+        });
 
         Cache::put(self::CACHE_KEY, $setting, self::CACHE_TTL_SECONDS);
 

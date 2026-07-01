@@ -215,7 +215,7 @@ final class AsaasWebhookController extends Controller
                 row: $row,
                 subscription: $subscription,
                 payload: $payload,
-                event: 'PAYMENT_RECEIVED',
+                event: (string) $payload['event'],
                 auditAction: 'subscription.payment_received_after_cancel',
             );
 
@@ -346,7 +346,7 @@ final class AsaasWebhookController extends Controller
                 row: $row,
                 subscription: $subscription,
                 payload: $payload,
-                event: 'PAYMENT_REFUNDED',
+                event: (string) $payload['event'],
                 auditAction: $subscription->status === SubscriptionStatus::Canceled->value
                     ? 'subscription.charge_refunded_after_cancel'
                     : 'subscription.charge_refunded_after_suspension',
@@ -684,11 +684,15 @@ final class AsaasWebhookController extends Controller
         }
 
         DB::transaction(function () use ($subscription, $payload, $refusalCode, $authId) {
-            $subscription->update([
+            $updates = [
                 'last_payment_status' => $refusalCode,
                 'last_payment_failure_at' => now(),
                 'status' => SubscriptionStatus::PastDue->value,
-            ]);
+            ];
+            if ($authId !== '' && (string) $subscription->asaas_pix_authorization_id === $authId) {
+                $updates['asaas_pix_authorization_id'] = null;
+            }
+            $subscription->update($updates);
 
             app(AuditLogger::class)->log(
                 actor: null,
@@ -746,6 +750,23 @@ final class AsaasWebhookController extends Controller
 
     private function handlePaymentInstructionCreated(AsaasWebhookEvent $row, Subscription $subscription, array $payload): void
     {
+        if (in_array($subscription->status, [
+            SubscriptionStatus::Canceled->value,
+            SubscriptionStatus::Suspended->value,
+        ], true)) {
+            $this->recordForensicSkip(
+                row: $row,
+                subscription: $subscription,
+                payload: $payload,
+                event: (string) $payload['event'],
+                auditAction: $subscription->status === SubscriptionStatus::Canceled->value
+                    ? 'subscription.payment_instruction_created_after_cancel'
+                    : 'subscription.payment_instruction_created_after_suspension',
+            );
+
+            return;
+        }
+
         $nextChargeAt = data_get($payload, 'paymentInstruction.dueDate')
             ?? data_get($payload, 'paymentInstruction.scheduledDate')
             ?? data_get($payload, 'dueDate');

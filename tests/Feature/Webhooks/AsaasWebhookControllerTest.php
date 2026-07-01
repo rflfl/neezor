@@ -748,6 +748,93 @@ class AsaasWebhookControllerTest extends TestCase
         $this->assertSame('subscription_canceled', $row->processing_error);
     }
 
+    public function test_payment_confirmed_does_not_recover_canceled_subscription_and_records_real_source_event(): void
+    {
+        [$org, $subscription] = $this->provisionAsaasSubscription('canceled');
+        $org->update(['status' => 'suspended']);
+
+        $payload = $this->buildPayload('PAYMENT_CONFIRMED');
+
+        $this->postJson('/api/webhooks/asaas', $payload, $this->validAuthHeaders())->assertOk();
+
+        $subscription->refresh();
+        $this->assertSame('canceled', $subscription->status);
+
+        $forensic = AuditLog::where('action', 'subscription.payment_received_after_cancel')
+            ->where('target_type', Organization::class)
+            ->where('target_id', $org->id)
+            ->first();
+
+        $this->assertNotNull($forensic);
+        $this->assertSame(
+            'PAYMENT_CONFIRMED',
+            $forensic->metadata['source_event'],
+            'Forensic audit row must record the actual dispatched event name (PAYMENT_CONFIRMED), not the hardcoded PAYMENT_RECEIVED.',
+        );
+
+        $row = AsaasWebhookEvent::query()->where('asaas_event_id', $payload['id'])->first();
+        $this->assertNotNull($row);
+        $this->assertSame('subscription_canceled', $row->processing_error);
+    }
+
+    public function test_payment_received_in_cash_does_not_recover_canceled_subscription_and_records_real_source_event(): void
+    {
+        [$org, $subscription] = $this->provisionAsaasSubscription('canceled');
+        $org->update(['status' => 'suspended']);
+
+        $payload = $this->buildPayload('PAYMENT_RECEIVED_IN_CASH');
+
+        $this->postJson('/api/webhooks/asaas', $payload, $this->validAuthHeaders())->assertOk();
+
+        $subscription->refresh();
+        $this->assertSame('canceled', $subscription->status);
+
+        $forensic = AuditLog::where('action', 'subscription.payment_received_after_cancel')
+            ->where('target_type', Organization::class)
+            ->where('target_id', $org->id)
+            ->first();
+
+        $this->assertNotNull($forensic);
+        $this->assertSame(
+            'PAYMENT_RECEIVED_IN_CASH',
+            $forensic->metadata['source_event'],
+            'Forensic audit row must record the actual dispatched event name (PAYMENT_RECEIVED_IN_CASH), not the hardcoded PAYMENT_RECEIVED.',
+        );
+    }
+
+    public function test_payment_refund_in_progress_does_not_resurrect_canceled_subscription_and_records_real_source_event(): void
+    {
+        [$org, $subscription] = $this->provisionAsaasSubscription('canceled');
+        $org->update(['status' => 'suspended']);
+        $originalLastPaymentStatus = $subscription->last_payment_status;
+
+        $payload = $this->buildPayload('PAYMENT_REFUND_IN_PROGRESS');
+
+        $this->postJson('/api/webhooks/asaas', $payload, $this->validAuthHeaders())->assertOk();
+
+        $subscription->refresh();
+        $this->assertSame('canceled', $subscription->status);
+        $this->assertSame($originalLastPaymentStatus, $subscription->last_payment_status);
+
+        $forensic = AuditLog::where('action', 'subscription.charge_refunded_after_cancel')
+            ->where('target_type', Organization::class)
+            ->where('target_id', $org->id)
+            ->first();
+
+        $this->assertNotNull($forensic);
+        $this->assertSame(
+            'PAYMENT_REFUND_IN_PROGRESS',
+            $forensic->metadata['source_event'],
+            'Forensic audit row must record the actual dispatched event name (PAYMENT_REFUND_IN_PROGRESS), not the hardcoded PAYMENT_REFUNDED.',
+        );
+        $this->assertSame('asaas_webhook', $forensic->metadata['source']);
+        $this->assertSame($subscription->id, $forensic->metadata['subscription_id']);
+
+        $row = AsaasWebhookEvent::query()->where('asaas_event_id', $payload['id'])->first();
+        $this->assertNotNull($row);
+        $this->assertSame('subscription_canceled', $row->processing_error);
+    }
+
     public function test_payment_refunded_does_not_resurrect_suspended_subscription(): void
     {
         [$org, $subscription] = $this->provisionAsaasSubscription('suspended');
@@ -1457,6 +1544,53 @@ class AsaasWebhookControllerTest extends TestCase
         $this->assertSame('BANK_REJECTED', $auditRow->metadata['refusal_reason_code']);
     }
 
+    public function test_pix_authorization_refused_nulls_authorization_id_when_matching(): void
+    {
+        [$org, $subscription] = $this->provisionAsaasSubscription('active');
+        $authorizationId = 'aut_'.Str::random(16);
+        $subscription->update(['asaas_pix_authorization_id' => $authorizationId]);
+
+        $payload = $this->buildPayload('PIX_AUTOMATIC_RECURRING_AUTHORIZATION_REFUSED', [
+            'authorization' => [
+                'id' => $authorizationId,
+                'refusalReason' => ['code' => 'BANK_REJECTED'],
+            ],
+        ]);
+
+        $this->postJson('/api/webhooks/asaas', $payload, $this->validAuthHeaders())->assertOk();
+
+        $subscription->refresh();
+        $this->assertSame('past_due', $subscription->status);
+        $this->assertNull(
+            $subscription->asaas_pix_authorization_id,
+            'asaas_pix_authorization_id must be nulled when the refused authorization matches the local column.',
+        );
+    }
+
+    public function test_pix_authorization_refused_preserves_authorization_id_when_payload_id_differs(): void
+    {
+        [$org, $subscription] = $this->provisionAsaasSubscription('active');
+        $localAuthorizationId = 'aut_local_'.Str::random(8);
+        $refusedAuthorizationId = 'aut_other_'.Str::random(8);
+        $subscription->update(['asaas_pix_authorization_id' => $localAuthorizationId]);
+
+        $payload = $this->buildPayload('PIX_AUTOMATIC_RECURRING_AUTHORIZATION_REFUSED', [
+            'authorization' => [
+                'id' => $refusedAuthorizationId,
+                'refusalReason' => ['code' => 'BANK_REJECTED'],
+            ],
+        ]);
+
+        $this->postJson('/api/webhooks/asaas', $payload, $this->validAuthHeaders())->assertOk();
+
+        $subscription->refresh();
+        $this->assertSame(
+            $localAuthorizationId,
+            $subscription->asaas_pix_authorization_id,
+            'asaas_pix_authorization_id must be preserved when the refused authorization id does not match the local column.',
+        );
+    }
+
     public function test_pix_authorization_created_writes_audit_no_state_change(): void
     {
         [$org, $subscription] = $this->provisionAsaasSubscription('active');
@@ -1619,6 +1753,90 @@ class AsaasWebhookControllerTest extends TestCase
             ->first();
         $this->assertNotNull($auditRow);
         $this->assertNotNull($auditRow->metadata['next_charge_at']);
+    }
+
+    public function test_payment_instruction_created_does_not_resurrect_canceled_subscription(): void
+    {
+        [$org, $subscription] = $this->provisionAsaasSubscription('canceled');
+
+        $payload = $this->buildPayload('PIX_AUTOMATIC_RECURRING_PAYMENT_INSTRUCTION_CREATED', [
+            'paymentInstruction' => [
+                'id' => 'pi_123',
+                'dueDate' => '2026-08-15 00:00:00',
+            ],
+        ]);
+
+        $this->postJson('/api/webhooks/asaas', $payload, $this->validAuthHeaders())->assertOk();
+
+        $subscription->refresh();
+        $this->assertSame('canceled', $subscription->status);
+        $this->assertNull(
+            $subscription->next_charge_at,
+            'next_charge_at must not be overwritten on a canceled subscription.',
+        );
+
+        $this->assertDatabaseMissing('audit_logs', [
+            'action' => 'subscription.payment_instruction_created',
+            'target_type' => Organization::class,
+            'target_id' => $org->id,
+        ]);
+
+        $forensic = AuditLog::where('action', 'subscription.payment_instruction_created_after_cancel')
+            ->where('target_type', Organization::class)
+            ->where('target_id', $org->id)
+            ->first();
+        $this->assertNotNull($forensic);
+        $this->assertSame(
+            'PIX_AUTOMATIC_RECURRING_PAYMENT_INSTRUCTION_CREATED',
+            $forensic->metadata['source_event'],
+        );
+        $this->assertSame('canceled', $forensic->metadata['previous_status']);
+
+        $row = AsaasWebhookEvent::query()->where('asaas_event_id', $payload['id'])->first();
+        $this->assertNotNull($row);
+        $this->assertSame('subscription_canceled', $row->processing_error);
+    }
+
+    public function test_payment_instruction_created_does_not_resurrect_suspended_subscription(): void
+    {
+        [$org, $subscription] = $this->provisionAsaasSubscription('suspended');
+
+        $payload = $this->buildPayload('PIX_AUTOMATIC_RECURRING_PAYMENT_INSTRUCTION_CREATED', [
+            'paymentInstruction' => [
+                'id' => 'pi_123',
+                'dueDate' => '2026-08-15 00:00:00',
+            ],
+        ]);
+
+        $this->postJson('/api/webhooks/asaas', $payload, $this->validAuthHeaders())->assertOk();
+
+        $subscription->refresh();
+        $this->assertSame('suspended', $subscription->status);
+        $this->assertNull(
+            $subscription->next_charge_at,
+            'next_charge_at must not be overwritten on a suspended subscription.',
+        );
+
+        $this->assertDatabaseMissing('audit_logs', [
+            'action' => 'subscription.payment_instruction_created',
+            'target_type' => Organization::class,
+            'target_id' => $org->id,
+        ]);
+
+        $forensic = AuditLog::where('action', 'subscription.payment_instruction_created_after_suspension')
+            ->where('target_type', Organization::class)
+            ->where('target_id', $org->id)
+            ->first();
+        $this->assertNotNull($forensic);
+        $this->assertSame(
+            'PIX_AUTOMATIC_RECURRING_PAYMENT_INSTRUCTION_CREATED',
+            $forensic->metadata['source_event'],
+        );
+        $this->assertSame('suspended', $forensic->metadata['previous_status']);
+
+        $row = AsaasWebhookEvent::query()->where('asaas_event_id', $payload['id'])->first();
+        $this->assertNotNull($row);
+        $this->assertSame('subscription_suspended', $row->processing_error);
     }
 
     public function test_payment_instruction_scheduled_writes_audit_no_state_change(): void
