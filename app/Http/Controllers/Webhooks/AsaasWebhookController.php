@@ -150,19 +150,20 @@ final class AsaasWebhookController extends Controller
                 ->first();
 
             if ($organization) {
-                $subscription = Subscription::query()
-                    ->withoutGlobalScope('organization')
-                    ->where('organization_id', $organization->id)
-                    ->orderByDesc('id')
-                    ->first();
+                DB::transaction(function () use ($organization, $subscriptionId, &$subscription) {
+                    $subscription = Subscription::query()
+                        ->withoutGlobalScope('organization')
+                        ->where('organization_id', $organization->id)
+                        ->orderByDesc('id')
+                        ->lockForUpdate()
+                        ->first();
 
-                if ($subscription && $subscriptionId && (string) $subscription->provider_subscription_id !== (string) $subscriptionId) {
-                    DB::transaction(function () use ($subscription, $subscriptionId) {
+                    if ($subscription && $subscriptionId && (string) $subscription->provider_subscription_id !== (string) $subscriptionId) {
                         $subscription->update([
                             'provider_subscription_id' => (string) $subscriptionId,
                         ]);
-                    });
-                }
+                    }
+                });
             }
         }
 
@@ -209,9 +210,26 @@ final class AsaasWebhookController extends Controller
     {
         $previousStatus = $subscription->status;
 
-        DB::transaction(function () use ($subscription, $previousStatus, $payload) {
+        if ($previousStatus === SubscriptionStatus::Canceled->value) {
+            $this->recordForensicSkip(
+                row: $row,
+                subscription: $subscription,
+                payload: $payload,
+                event: 'PAYMENT_RECEIVED',
+                auditAction: 'subscription.payment_received_after_cancel',
+            );
+
+            return;
+        }
+
+        $chargeAt = data_get($payload, 'payment.paymentDate')
+            ?? data_get($payload, 'payment.confirmedDate')
+            ?? data_get($payload, 'payment.clientPaymentDate')
+            ?? now();
+
+        DB::transaction(function () use ($subscription, $previousStatus, $payload, $chargeAt) {
             $subscription->update([
-                'last_charge_at' => now(),
+                'last_charge_at' => $chargeAt,
                 'last_payment_status' => 'paid',
             ]);
 
@@ -320,6 +338,23 @@ final class AsaasWebhookController extends Controller
 
     private function handlePaymentRefunded(AsaasWebhookEvent $row, Subscription $subscription, array $payload): void
     {
+        if (in_array($subscription->status, [
+            SubscriptionStatus::Canceled->value,
+            SubscriptionStatus::Suspended->value,
+        ], true)) {
+            $this->recordForensicSkip(
+                row: $row,
+                subscription: $subscription,
+                payload: $payload,
+                event: 'PAYMENT_REFUNDED',
+                auditAction: $subscription->status === SubscriptionStatus::Canceled->value
+                    ? 'subscription.charge_refunded_after_cancel'
+                    : 'subscription.charge_refunded_after_suspension',
+            );
+
+            return;
+        }
+
         DB::transaction(function () use ($subscription, $payload) {
             $subscription->update([
                 'last_payment_status' => 'refunded',
@@ -345,14 +380,37 @@ final class AsaasWebhookController extends Controller
 
     private function handlePaymentChargeback(AsaasWebhookEvent $row, Subscription $subscription, array $payload): void
     {
-        DB::transaction(function () use ($subscription, $payload) {
+        $eventName = $payload['event'] === 'PAYMENT_CHARGEBACK_DISPUTE' ? 'PAYMENT_CHARGEBACK_DISPUTE' : 'PAYMENT_CHARGEBACK_REQUESTED';
+
+        if (in_array($subscription->status, [
+            SubscriptionStatus::Canceled->value,
+            SubscriptionStatus::Suspended->value,
+        ], true)) {
+            $this->recordForensicSkip(
+                row: $row,
+                subscription: $subscription,
+                payload: $payload,
+                event: $eventName,
+                auditAction: $subscription->status === SubscriptionStatus::Canceled->value
+                    ? 'subscription.charge_chargeback_after_cancel'
+                    : 'subscription.charge_chargeback_after_suspension',
+            );
+
+            return;
+        }
+
+        DB::transaction(function () use ($subscription, $payload, $eventName) {
+            $subscription->update([
+                'last_payment_status' => 'chargeback',
+            ]);
+
             app(AuditLogger::class)->log(
                 actor: null,
                 action: 'subscription.charge_chargeback',
                 target: $subscription->organization,
                 metadata: [
                     'asaas_event_id' => $payload['id'] ?? null,
-                    'source_event' => $payload['event'] ?? null,
+                    'source_event' => $eventName,
                     'source' => 'asaas_webhook',
                     'subscription_id' => $subscription->id,
                 ],
@@ -488,6 +546,12 @@ final class AsaasWebhookController extends Controller
 
     private function handlePixAuthorizationCancelled(AsaasWebhookEvent $row, Subscription $subscription, array $payload): void
     {
+        $authId = (string) (
+            $payload['authorization']['id']
+            ?? $payload['authorizationId']
+            ?? ''
+        );
+
         if (in_array($subscription->status, [
             SubscriptionStatus::Canceled->value,
             SubscriptionStatus::Suspended->value,
@@ -505,12 +569,16 @@ final class AsaasWebhookController extends Controller
             return;
         }
 
-        DB::transaction(function () use ($subscription, $payload) {
-            $subscription->update([
+        DB::transaction(function () use ($subscription, $payload, $authId) {
+            $updates = [
                 'last_payment_status' => 'overdue',
                 'last_payment_failure_at' => now(),
                 'status' => SubscriptionStatus::PastDue->value,
-            ]);
+            ];
+            if ($authId !== '' && (string) $subscription->asaas_pix_authorization_id === $authId) {
+                $updates['asaas_pix_authorization_id'] = null;
+            }
+            $subscription->update($updates);
 
             app(AuditLogger::class)->log(
                 actor: null,
@@ -518,6 +586,7 @@ final class AsaasWebhookController extends Controller
                 target: $subscription->organization,
                 metadata: [
                     'asaas_event_id' => $payload['id'] ?? null,
+                    'authorization_id' => $authId,
                     'source' => 'asaas_webhook',
                     'subscription_id' => $subscription->id,
                 ],
@@ -532,6 +601,12 @@ final class AsaasWebhookController extends Controller
 
     private function handlePixAuthorizationExpired(AsaasWebhookEvent $row, Subscription $subscription, array $payload): void
     {
+        $authId = (string) (
+            $payload['authorization']['id']
+            ?? $payload['authorizationId']
+            ?? ''
+        );
+
         if (in_array($subscription->status, [
             SubscriptionStatus::Canceled->value,
             SubscriptionStatus::Suspended->value,
@@ -549,12 +624,16 @@ final class AsaasWebhookController extends Controller
             return;
         }
 
-        DB::transaction(function () use ($subscription, $payload) {
-            $subscription->update([
+        DB::transaction(function () use ($subscription, $payload, $authId) {
+            $updates = [
                 'last_payment_status' => 'overdue',
                 'last_payment_failure_at' => now(),
                 'status' => SubscriptionStatus::PastDue->value,
-            ]);
+            ];
+            if ($authId !== '' && (string) $subscription->asaas_pix_authorization_id === $authId) {
+                $updates['asaas_pix_authorization_id'] = null;
+            }
+            $subscription->update($updates);
 
             app(AuditLogger::class)->log(
                 actor: null,
@@ -562,6 +641,7 @@ final class AsaasWebhookController extends Controller
                 target: $subscription->organization,
                 metadata: [
                     'asaas_event_id' => $payload['id'] ?? null,
+                    'authorization_id' => $authId,
                     'source' => 'asaas_webhook',
                     'subscription_id' => $subscription->id,
                 ],
@@ -576,6 +656,16 @@ final class AsaasWebhookController extends Controller
 
     private function handlePixAuthorizationRefused(AsaasWebhookEvent $row, Subscription $subscription, array $payload): void
     {
+        $authId = (string) (
+            $payload['authorization']['id']
+            ?? $payload['authorizationId']
+            ?? ''
+        );
+
+        $refusalCode = data_get($payload, 'authorization.refusalReason.code')
+            ?? data_get($payload, 'refusalReason.code')
+            ?? 'unknown';
+
         if (in_array($subscription->status, [
             SubscriptionStatus::Canceled->value,
             SubscriptionStatus::Suspended->value,
@@ -593,9 +683,9 @@ final class AsaasWebhookController extends Controller
             return;
         }
 
-        DB::transaction(function () use ($subscription, $payload) {
+        DB::transaction(function () use ($subscription, $payload, $refusalCode, $authId) {
             $subscription->update([
-                'last_payment_status' => 'overdue',
+                'last_payment_status' => $refusalCode,
                 'last_payment_failure_at' => now(),
                 'status' => SubscriptionStatus::PastDue->value,
             ]);
@@ -606,6 +696,8 @@ final class AsaasWebhookController extends Controller
                 target: $subscription->organization,
                 metadata: [
                     'asaas_event_id' => $payload['id'] ?? null,
+                    'authorization_id' => $authId,
+                    'refusal_reason_code' => $refusalCode,
                     'source' => 'asaas_webhook',
                     'subscription_id' => $subscription->id,
                 ],
@@ -620,13 +712,26 @@ final class AsaasWebhookController extends Controller
 
     private function handlePixAuthorizationCreated(AsaasWebhookEvent $row, Subscription $subscription, array $payload): void
     {
-        DB::transaction(function () use ($subscription, $payload) {
+        $authId = (string) (
+            $payload['authorization']['id']
+            ?? $payload['authorizationId']
+            ?? ''
+        );
+
+        DB::transaction(function () use ($subscription, $payload, $authId) {
+            if ($authId !== '') {
+                $subscription->update([
+                    'asaas_pix_authorization_id' => $authId,
+                ]);
+            }
+
             app(AuditLogger::class)->log(
                 actor: null,
                 action: 'subscription.pix_authorization_created',
                 target: $subscription->organization,
                 metadata: [
                     'asaas_event_id' => $payload['id'] ?? null,
+                    'authorization_id' => $authId,
                     'source' => 'asaas_webhook',
                     'subscription_id' => $subscription->id,
                 ],
@@ -641,7 +746,19 @@ final class AsaasWebhookController extends Controller
 
     private function handlePaymentInstructionCreated(AsaasWebhookEvent $row, Subscription $subscription, array $payload): void
     {
-        DB::transaction(function () use ($subscription, $payload) {
+        $nextChargeAt = data_get($payload, 'paymentInstruction.dueDate')
+            ?? data_get($payload, 'paymentInstruction.scheduledDate')
+            ?? data_get($payload, 'dueDate');
+
+        $nextChargeAtCarbon = $nextChargeAt !== null ? \Carbon\Carbon::parse($nextChargeAt) : null;
+
+        DB::transaction(function () use ($subscription, $payload, $nextChargeAtCarbon) {
+            if ($nextChargeAtCarbon) {
+                $subscription->update([
+                    'next_charge_at' => $nextChargeAtCarbon,
+                ]);
+            }
+
             app(AuditLogger::class)->log(
                 actor: null,
                 action: 'subscription.payment_instruction_created',
@@ -650,6 +767,7 @@ final class AsaasWebhookController extends Controller
                     'asaas_event_id' => $payload['id'] ?? null,
                     'source' => 'asaas_webhook',
                     'subscription_id' => $subscription->id,
+                    'next_charge_at' => $nextChargeAtCarbon?->toIso8601String(),
                 ],
             );
         });
@@ -706,7 +824,7 @@ final class AsaasWebhookController extends Controller
 
         DB::transaction(function () use ($subscription, $payload, $refusalCode) {
             $subscription->update([
-                'last_payment_status' => 'overdue',
+                'last_payment_status' => $refusalCode,
                 'last_payment_failure_at' => now(),
                 'status' => SubscriptionStatus::PastDue->value,
             ]);
