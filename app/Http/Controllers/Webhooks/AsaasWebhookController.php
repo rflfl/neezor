@@ -135,8 +135,15 @@ final class AsaasWebhookController extends Controller
             'PAYMENT_REFUNDED', 'PAYMENT_REFUND_IN_PROGRESS',
             'PAYMENT_CHARGEBACK_REQUESTED', 'PAYMENT_CHARGEBACK_DISPUTE',
             'SUBSCRIPTION_DELETED', 'SUBSCRIPTION_INACTIVATED',
-            'pix/automatic/authorization/active',
-            'pix/automatic/authorization/revoked',
+            'PIX_AUTOMATIC_RECURRING_AUTHORIZATION_ACTIVATED',
+            'PIX_AUTOMATIC_RECURRING_AUTHORIZATION_CANCELLED',
+            'PIX_AUTOMATIC_RECURRING_AUTHORIZATION_EXPIRED',
+            'PIX_AUTOMATIC_RECURRING_AUTHORIZATION_REFUSED',
+            'PIX_AUTOMATIC_RECURRING_AUTHORIZATION_CREATED',
+            'PIX_AUTOMATIC_RECURRING_PAYMENT_INSTRUCTION_CREATED',
+            'PIX_AUTOMATIC_RECURRING_PAYMENT_INSTRUCTION_SCHEDULED',
+            'PIX_AUTOMATIC_RECURRING_PAYMENT_INSTRUCTION_REFUSED',
+            'PIX_AUTOMATIC_RECURRING_PAYMENT_INSTRUCTION_CANCELLED',
         ], true) && ! empty($payload['customer'])) {
             $organization = Organization::query()
                 ->where('provider_customer_id', (string) $payload['customer'])
@@ -469,13 +476,18 @@ final class AsaasWebhookController extends Controller
 
     private function handlePixAuthorizationRevoked(AsaasWebhookEvent $row, Subscription $subscription, array $payload): void
     {
-        if ($subscription->status === SubscriptionStatus::Canceled->value) {
+        if (in_array($subscription->status, [
+            SubscriptionStatus::Canceled->value,
+            SubscriptionStatus::Suspended->value,
+        ], true)) {
             $this->recordForensicSkip(
                 row: $row,
                 subscription: $subscription,
                 payload: $payload,
                 event: 'pix/automatic/authorization/revoked',
-                auditAction: 'subscription.pix_authorization_revoked_after_cancel',
+                auditAction: $subscription->status === SubscriptionStatus::Canceled->value
+                    ? 'subscription.pix_authorization_revoked_after_cancel'
+                    : 'subscription.pix_authorization_revoked_after_suspension',
             );
 
             return;
