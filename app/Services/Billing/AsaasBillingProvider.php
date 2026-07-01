@@ -7,16 +7,13 @@ use App\Exceptions\Billing\AsaasValidationException;
 use App\Exceptions\Billing\NoActiveSubscriptionException;
 use App\Exceptions\Billing\OrganizationSuspendedException;
 use App\Exceptions\Billing\PlanArchivedException;
-use App\Http\Requests\SubscribeRequest;
 use App\Models\Organization;
 use App\Models\Plan;
 use App\Models\Subscription;
 use App\Models\User;
-use App\Providers\BillingServiceProvider;
 use App\Services\Admin\AuditLogger;
 use App\Services\Asaas\AsaasClient;
 use App\Services\Asaas\Dto\AsaasPixAuthorization;
-use BadMethodCallException;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -104,7 +101,16 @@ class AsaasBillingProvider implements BillingProvider
             throw new NoActiveSubscriptionException;
         }
 
-        return DB::transaction(function () use ($subscription, $plan, $actor, $organization) {
+        $client = $this->asaasClient();
+
+        if ($subscription->provider_subscription_id !== null) {
+            $client->updateSubscriptionValue(
+                $subscription->provider_subscription_id,
+                $plan->price_cents,
+            );
+        }
+
+        $result = DB::transaction(function () use ($subscription, $plan, $actor, $organization) {
             $subscription->update([
                 'plan_id' => $plan->id,
             ]);
@@ -119,6 +125,10 @@ class AsaasBillingProvider implements BillingProvider
 
             return $subscription->fresh();
         });
+
+        BillingProviderResolver::forget($organization);
+
+        return $result;
     }
 
     public function cancel(Organization $organization): Subscription
@@ -127,13 +137,13 @@ class AsaasBillingProvider implements BillingProvider
             throw new OrganizationSuspendedException;
         }
 
-        return DB::transaction(function () use ($organization) {
-            $subscription = $this->getCurrentSubscription($organization);
+        $subscription = $this->getCurrentSubscription($organization);
 
-            if (! $subscription) {
-                throw new NoActiveSubscriptionException;
-            }
+        if (! $subscription) {
+            throw new NoActiveSubscriptionException;
+        }
 
+        $result = DB::transaction(function () use ($subscription, $organization) {
             $subscription->update([
                 'status' => SubscriptionStatus::Canceled->value,
             ]);
@@ -144,20 +154,34 @@ class AsaasBillingProvider implements BillingProvider
 
             return $subscription->fresh();
         });
+
+        $this->cancelOnAsaas($result, $organization);
+
+        BillingProviderResolver::forget($organization);
+
+        return $result;
     }
 
     public function resume(Organization $organization): Subscription
     {
-        return DB::transaction(function () use ($organization) {
-            $subscription = $this->getCurrentSubscription($organization);
+        $subscription = $this->getCurrentSubscription($organization);
 
-            if (! $subscription) {
-                throw new NoActiveSubscriptionException;
+        if (! $subscription) {
+            throw new NoActiveSubscriptionException;
+        }
+
+        $newAuthorizationId = $this->recreateAuthorizationOnAsaas($subscription, $organization);
+
+        $result = DB::transaction(function () use ($subscription, $organization, $newAuthorizationId) {
+            $attributes = [
+                'status' => SubscriptionStatus::Active->value,
+            ];
+
+            if ($newAuthorizationId !== null) {
+                $attributes['asaas_pix_authorization_id'] = $newAuthorizationId;
             }
 
-            $subscription->update([
-                'status' => SubscriptionStatus::Active->value,
-            ]);
+            $subscription->update($attributes);
 
             $organization->update([
                 'status' => 'active',
@@ -165,6 +189,10 @@ class AsaasBillingProvider implements BillingProvider
 
             return $subscription->fresh();
         });
+
+        BillingProviderResolver::forget($organization);
+
+        return $result;
     }
 
     public function extendTrial(Organization $organization, Carbon $newTrialEnd): Subscription
@@ -195,7 +223,7 @@ class AsaasBillingProvider implements BillingProvider
 
     public function setStatus(Organization $organization, SubscriptionStatus $status): Subscription
     {
-        return DB::transaction(function () use ($organization, $status) {
+        $result = DB::transaction(function () use ($organization, $status) {
             $subscription = $this->getCurrentSubscription($organization);
 
             if (! $subscription) {
@@ -212,6 +240,10 @@ class AsaasBillingProvider implements BillingProvider
 
             return $subscription->fresh();
         });
+
+        BillingProviderResolver::forget($organization);
+
+        return $result;
     }
 
     public function recordManualEvent(Organization $organization, array $payload): void
@@ -313,37 +345,6 @@ class AsaasBillingProvider implements BillingProvider
     }
 
     /**
-     * Fail loudly when the Asaas provider is invoked before the Phase 3
-     * implementation (AsaasClient, BillingProviderResolver, DTOs, and the
-     * `subscriptions.asaas_*` migrations) is merged. The message is
-     * non-stale (it references Phase 3, not Phase 2), names the failing
-     * method, and points to the task that will deliver the real behavior.
-     *
-     * In production, a real Asaas tenant hitting this method is a
-     * configuration / deployment bug, not a runtime condition, so we throw
-     * `\LogicException` (the PHP SPL exception for "this code path must
-     * never execute"). In non-production environments we keep
-     * `BadMethodCallException` so test runs and local debugging can
-     * distinguish the stub from a genuine application error.
-     */
-    private function guardAsaasUnimplemented(string $method): never
-    {
-        $message = sprintf(
-            'AsaasBillingProvider::%s is not implemented. The Asaas integration '
-            .'is planned for Phase 3 (see .compozy/tasks/subscription-flow-phase-3-asaas/task_07.md). '
-            .'Resolve by completing the Phase 3 implementation; do not route Asaas '
-            .'tenants to this stub in production.',
-            $method,
-        );
-
-        if (app()->environment('production')) {
-            throw new LogicException($message);
-        }
-
-        throw new BadMethodCallException($message);
-    }
-
-    /**
      * Resolve the {@see AsaasClient} singleton. The constructor injection
      * keeps the seam testable (a Mockery mock can be passed in); the
      * `app()->make` fallback preserves the production behavior registered
@@ -439,7 +440,12 @@ class AsaasBillingProvider implements BillingProvider
                 }
 
                 try {
-                    $created = $client->createCustomer($organization->name, $email, $document);
+                    $created = $client->createCustomer(
+                        $organization->name,
+                        $email,
+                        $document,
+                        $organization->id,
+                    );
                 } catch (Throwable $e) {
                     if (! $e instanceof AsaasValidationException) {
                         Log::error('[asaas.billing] createCustomer failed', [
@@ -542,5 +548,109 @@ class AsaasBillingProvider implements BillingProvider
             ->where('organization_id', $organization->id)
             ->latest('id')
             ->first();
+    }
+
+    /**
+     * Mirror a local cancellation to the Asaas side. The local DB
+     * transaction has already committed; if either Asaas call fails, log
+     * the drift and write a `subscription.asaas_cancel_drift` audit row
+     * so the operator can resolve it manually (the daily
+     * `subscriptions:reconcile-asaas` cycle will also detect the drift
+     * if the local status is `canceled` but the Asaas subscription is
+     * still active).
+     *
+     * The Asaas HTTP calls are kept outside the `DB::transaction` to
+     * avoid holding the subscription row lock for the round-trip.
+     */
+    private function cancelOnAsaas(Subscription $subscription, Organization $organization): void
+    {
+        $client = $this->asaasClient();
+
+        $errors = [];
+
+        if ($subscription->asaas_pix_authorization_id !== null) {
+            try {
+                $client->cancelPixAutomaticAuthorization(
+                    $subscription->asaas_pix_authorization_id,
+                );
+            } catch (Throwable $e) {
+                $errors[] = [
+                    'call' => 'cancelPixAutomaticAuthorization',
+                    'authorization_id' => $subscription->asaas_pix_authorization_id,
+                    'exception' => $e->getMessage(),
+                ];
+            }
+        }
+
+        if ($subscription->provider_subscription_id !== null) {
+            try {
+                $client->cancelSubscription($subscription->provider_subscription_id);
+            } catch (Throwable $e) {
+                $errors[] = [
+                    'call' => 'cancelSubscription',
+                    'subscription_id' => $subscription->provider_subscription_id,
+                    'exception' => $e->getMessage(),
+                ];
+            }
+        }
+
+        if ($errors === []) {
+            return;
+        }
+
+        Log::error('[asaas.billing] cancel drift: Asaas side did not accept cancellation', [
+            'organization_id' => $organization->id,
+            'subscription_id' => $subscription->id,
+            'errors' => $errors,
+        ]);
+
+        $this->auditLogger->log(
+            actor: auth()->user(),
+            action: 'subscription.asaas_cancel_drift',
+            target: $organization,
+            metadata: [
+                'source' => 'asaas_billing_provider',
+                'subscription_id' => $subscription->id,
+                'errors' => $errors,
+            ],
+        );
+    }
+
+    /**
+     * Recreate a Pix Automático authorization for a resumed Asaas
+     * subscription. Returns the new authorization id when one is created,
+     * or `null` when the org has no `provider_customer_id` yet (e.g. the
+     * subscription was never linked to Asaas) — in that case the local
+     * `resume` proceeds without a new authorization id.
+     *
+     * The Asaas HTTP call is made before the local DB transaction; if it
+     * fails, the local subscription is left in its current (canceled)
+     * status and the exception bubbles up to the controller, which is the
+     * safe direction (we never want the tenant to see "active" locally
+     * while Asaas is unaware of any active authorization).
+     */
+    private function recreateAuthorizationOnAsaas(Subscription $subscription, Organization $organization): ?string
+    {
+        $customerId = $organization->provider_customer_id;
+
+        if (! is_string($customerId) || $customerId === '') {
+            return null;
+        }
+
+        $plan = $subscription->plan;
+
+        if ($plan === null) {
+            return null;
+        }
+
+        $client = $this->asaasClient();
+
+        $authorization = $client->createPixAutomaticAuthorization(
+            $customerId,
+            (string) $plan->slug,
+            (int) $plan->price_cents,
+        );
+
+        return $authorization->id;
     }
 }

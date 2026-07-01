@@ -3,6 +3,7 @@
 namespace App\Console\Commands;
 
 use App\Enums\Billing\SubscriptionStatus;
+use App\Exceptions\Asaas\AsaasServerException;
 use App\Models\Organization;
 use App\Models\Subscription;
 use App\Services\Admin\AuditLogger;
@@ -10,6 +11,8 @@ use App\Services\Asaas\AsaasClient;
 use App\Services\Asaas\Dto\AsaasSubscription;
 use Carbon\Carbon;
 use Illuminate\Console\Command;
+use Illuminate\Database\QueryException;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Throwable;
@@ -106,10 +109,9 @@ final class ReconcileAsaasCommand extends Command
 
     private function isTransientFailure(Throwable $e): bool
     {
-        return str_contains($e->getMessage(), 'connection')
-            || str_contains($e->getMessage(), 'timeout')
-            || str_contains($e->getMessage(), 'temporarily')
-            || str_contains($e->getMessage(), 'AsaasServer');
+        return $e instanceof AsaasServerException
+            || $e instanceof QueryException
+            || $e instanceof ConnectionException;
     }
 
     /**

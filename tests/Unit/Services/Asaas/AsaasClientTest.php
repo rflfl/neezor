@@ -75,7 +75,7 @@ class AsaasClientTest extends TestCase
         ]);
 
         $client = $this->makeClient();
-        $client->createCustomer('Test', 't@t.com', '12345678901');
+        $client->createCustomer('Test', 't@t.com', '12345678901', 42);
 
         Http::assertSent(function ($request) {
             $body = json_decode($request->body(), true);
@@ -84,7 +84,31 @@ class AsaasClientTest extends TestCase
                 && $request->url() === 'https://sandbox.asaas.com/api/v3/customers'
                 && $body['name'] === 'Test'
                 && $body['email'] === 't@t.com'
-                && $body['cpfCnpj'] === '12345678901';
+                && $body['cpfCnpj'] === '12345678901'
+                && $body['externalReference'] === 'neezor-org-42';
+        });
+    }
+
+    public function test_create_customer_omits_external_reference_when_org_id_is_null(): void
+    {
+        Http::fake([
+            'sandbox.asaas.com/*' => Http::response([
+                'id' => 'cus_1',
+                'name' => 'Test',
+                'email' => 't@t.com',
+                'cpfCnpj' => '12345678901',
+            ], 200),
+        ]);
+
+        $client = $this->makeClient();
+        $client->createCustomer('Test', 't@t.com', '12345678901');
+
+        Http::assertSent(function ($request) {
+            $body = json_decode($request->body(), true);
+
+            return $request->method() === 'POST'
+                && $request->url() === 'https://sandbox.asaas.com/api/v3/customers'
+                && ! array_key_exists('externalReference', $body);
         });
     }
 
@@ -180,6 +204,33 @@ class AsaasClientTest extends TestCase
         $sub = $client->getSubscription('sub_1');
 
         $this->assertSame('sub_1', $sub->id);
+    }
+
+    public function test_5xx_exhausts_max_retries_and_surfaces_server_exception(): void
+    {
+        Http::fake([
+            'sandbox.asaas.com/*' => Http::sequence()
+                ->push(['message' => 'internal'], 500)
+                ->push(['message' => 'internal'], 500)
+                ->push(['message' => 'internal'], 500)
+                ->push(['message' => 'internal'], 500)
+                ->push(['message' => 'internal'], 500),
+        ]);
+
+        $client = $this->makeClient(maxRetries: 3);
+
+        $threw = false;
+        try {
+            $client->getSubscription('sub_never');
+        } catch (AsaasServerException) {
+            $threw = true;
+        }
+
+        $this->assertTrue(
+            $threw,
+            'After maxRetries+1 attempts the client must surface an AsaasServerException '
+            .'(1 initial + 3 retries = 4 attempts total, all receiving 500).',
+        );
     }
 
     public function test_cancel_pix_authorization_sends_delete(): void

@@ -12,10 +12,8 @@ use App\Services\Asaas\Dto\AsaasPayment;
 use App\Services\Asaas\Dto\AsaasPixAuthorization;
 use App\Services\Asaas\Dto\AsaasSubscription;
 use Illuminate\Http\Client\ConnectionException;
-use Illuminate\Http\Client\PendingRequest;
-use Illuminate\Http\Client\RequestException;
+use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Http;
-use Throwable;
 
 class AsaasClient
 {
@@ -78,16 +76,19 @@ class AsaasClient
         return AsaasSubscription::fromArray($payload);
     }
 
-    public function createCustomer(string $name, string $email, string $cpfCnpj): AsaasCustomer
+    public function createCustomer(string $name, string $email, string $cpfCnpj, ?int $organizationId = null): AsaasCustomer
     {
-        $orgId = auth()->user()?->current_organization_id ?? 0;
-
-        $payload = $this->request('POST', '/customers', [
+        $body = [
             'name' => $name,
             'email' => $email,
             'cpfCnpj' => $cpfCnpj,
-            'externalReference' => $orgId > 0 ? "neezor-org-{$orgId}" : null,
-        ]);
+        ];
+
+        if ($organizationId !== null) {
+            $body['externalReference'] = "neezor-org-{$organizationId}";
+        }
+
+        $payload = $this->request('POST', '/customers', $body);
 
         return AsaasCustomer::fromArray($payload);
     }
@@ -163,7 +164,11 @@ class AsaasClient
             ->acceptJson()
             ->asJson()
             ->timeout($this->timeout)
-            ->retry($this->maxRetries, 1000, throw: false)
+            ->retry($this->maxRetries, function (int $attempt): int {
+                $delay = 1000 * (2 ** ($attempt - 1));
+
+                return min($delay, 8000);
+            }, throw: false)
             ->baseUrl($this->baseUrl);
 
         try {
@@ -181,7 +186,7 @@ class AsaasClient
         return $this->handleResponse($response, $path, $method);
     }
 
-    private function handleResponse(\Illuminate\Http\Client\Response $response, string $path, string $method): array
+    private function handleResponse(Response $response, string $path, string $method): array
     {
         $status = $response->status();
 
