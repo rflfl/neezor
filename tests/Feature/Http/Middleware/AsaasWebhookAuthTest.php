@@ -3,6 +3,9 @@
 namespace Tests\Feature\Http\Middleware;
 
 use App\Http\Middleware\AsaasWebhookAuth;
+use App\Models\BillingSetting;
+use App\Services\Billing\BillingSettingsRepository;
+use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
@@ -11,6 +14,8 @@ use Tests\TestCase;
 
 class AsaasWebhookAuthTest extends TestCase
 {
+    use RefreshDatabase;
+
     private const TOKEN = 'wh_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
 
     protected function setUp(): void
@@ -115,7 +120,7 @@ class AsaasWebhookAuthTest extends TestCase
 
     public function test_uses_hash_equals_for_timing_safe_comparison(): void
     {
-        $middleware = new AsaasWebhookAuth;
+        $middleware = app()->make(AsaasWebhookAuth::class);
         $request = Request::create('/_test/asaas-webhook', 'GET');
         $request->headers->set('asaas-access-token', self::TOKEN);
 
@@ -128,5 +133,37 @@ class AsaasWebhookAuthTest extends TestCase
 
         $this->assertTrue($called);
         $this->assertSame(200, $response->status());
+    }
+
+    public function test_webhook_auth_uses_billing_setting_token_when_set(): void
+    {
+        BillingSetting::find(1)->update(['webhook_access_token' => 'whsec_setting']);
+        config(['billing.asaas.webhook_access_token' => null]);
+
+        $response = $this->withHeaders(['asaas-access-token' => 'whsec_setting'])
+            ->getJson('/_test/asaas-webhook');
+
+        $response->assertOk();
+    }
+
+    public function test_webhook_auth_falls_back_to_config_when_billing_setting_token_empty(): void
+    {
+        BillingSetting::find(1)->update(['webhook_access_token' => '']);
+
+        $response = $this->withHeaders(['asaas-access-token' => self::TOKEN])
+            ->getJson('/_test/asaas-webhook');
+
+        $response->assertOk();
+    }
+
+    public function test_webhook_auth_returns_401_when_neither_setting_nor_config_match(): void
+    {
+        BillingSetting::find(1)->update(['webhook_access_token' => '']);
+        config(['billing.asaas.webhook_access_token' => null]);
+
+        $response = $this->withHeaders(['asaas-access-token' => 'whsec_wrong'])
+            ->getJson('/_test/asaas-webhook');
+
+        $response->assertStatus(401);
     }
 }
