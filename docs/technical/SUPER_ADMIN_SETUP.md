@@ -268,3 +268,92 @@ A saída deve listar **quatro** entradas (não três):
 | `subscriptions:finalize-cancellations` | `0 3 5 * *` | Novo scheduler (verificar que aparece) |
 
 A coluna "Without Overlapping" deve mostrar `3600` (em segundos) para o novo comando. Para uma checagem mais profunda (incluindo `runInBackground` e o lock TTL), use `php artisan schedule:list --json` e valide que o JSON contém a chave `command = "subscriptions:finalize-cancellations"` e `timezone = "America/Sao_Paulo"`. Como o JSON exibe o cron no **timezone de display** (`config('app.timezone')` = UTC), a `expression` para o comando BRT-registrado aparece como a conversão UTC equivalente — o que é esperado.
+
+---
+
+## 5. Billing / Asaas
+
+### Visão geral
+
+O sistema de billing suporta dois drivers: `manual` (default) e `asaas` (Pix Automático). A resolução é por-organização via `subscriptions.provider` e `BillingProviderResolver`.
+
+### 5.1 Configuração de credenciais Asaas
+
+Acesse `/admin/billing/settings` (Inertia) ou use a API:
+
+```bash
+# Atualizar credenciais (super-admin)
+curl -X PUT /admin/billing/settings \
+  -H "Content-Type: application/json" \
+  -d '{"api_key": "$aact_...", "sandbox": true, "webhook_access_token": "wh_..."}'
+```
+
+As credenciais são armazenadas criptografadas no banco (`billing_settings`).
+O sistema faz fallback para `.env` (`ASAAS_API_KEY`, `ASAAS_SANDBOX`, `ASAAS_WEBHOOK_ACCESS_TOKEN`) se não houver registro no banco.
+
+**Testar conexão:**
+
+```bash
+curl -X POST /admin/billing/settings/test-connection
+# Resposta: {"ok": true, "message": "Conexão com Asaas OK (sandbox)"}
+```
+
+### 5.2 Webhook URL
+
+Configure no painel Asaas (Integrações → Webhooks):
+
+| Campo | Valor |
+|-------|-------|
+| URL | `https://seu-dominio.com/api/webhooks/asaas` |
+| Header | `asaas-access-token: <webhook_access_token>` |
+| Eventos | `PAYMENT_RECEIVED`, `PAYMENT_OVERDUE`, `PIX_AUTOMATIC_RECURRING_AUTHORIZATION_*` |
+
+Validação: `AsaasWebhookAuth` middleware usa `hash_equals` (constant-time) para comparar o token.
+
+### 5.3 Comando de reconciliação
+
+Detecta e corrige drift entre status local e remoto no Asaas:
+
+```bash
+# Rodar manualmente
+php artisan subscriptions:reconcile-asaas
+
+# Ou agendar via cron (recomendado: diário às 4h)
+# Adicionar ao Kernel::schedule():
+# $schedule->command('subscriptions:reconcile-asaas')->dailyAt('04:00');
+```
+
+O comando processa todas as subscriptions Asaas em status `active`, `past_due`, `trialing` ou `suspended` que tenham `provider_subscription_id` preenchido.
+
+### 5.4 Fluxo de subscribe (tenant)
+
+1. Tenant acessa `/billing` e clica "Assinar"
+2. Frontend envia `POST /api/billing/subscribe` com `document` (CPF/CNPJ) e `plan_id`
+3. Backend cria customer no Asaas + solicita autorização Pix Automático
+4. Retorna QR code (payload + imagem) para o modal
+5. Frontend faz polling em `GET /api/billing/subscribe/status` até `authorized`
+6. Webhook `PIX_AUTOMATIC_RECURRING_AUTHORIZATION_ACTIVATED` confirma ativação
+
+### 5.5 Eventos webhook suportados
+
+| Evento | Efeito |
+|--------|--------|
+| `PAYMENT_RECEIVED` / `CONFIRMED` | Atualiza `last_charge_at`, limpa `past_due` |
+| `PAYMENT_OVERDUE` / `DELETED` | Seta `past_due`, registra falha |
+| `PIX_AUTOMATIC_RECURRING_AUTHORIZATION_ACTIVATED` | Transição `trialing` → `active` |
+| `PIX_AUTOMATIC_RECURRING_AUTHORIZATION_CANCELLED` | Transição para `past_due` |
+| `PIX_AUTOMATIC_RECURRING_AUTHORIZATION_EXPIRED` | Transição para `past_due` |
+| `PIX_AUTOMATIC_RECURRING_AUTHORIZATION_REFUSED` | Transição para `past_due` + código de recusa |
+| `SUBSCRIPTION_DELETED` | Transição para `canceled` |
+| `SUBSCRIPTION_INACTIVATED` | Transição para `suspended` |
+
+### 5.6 Testes
+
+```bash
+# Rodar todos os testes de billing
+php artisan test --filter=Billing
+php artisan test --filter=Asaas
+
+# Smoke test end-to-end
+php artisan test --filter=AsaasHappyPathTest
+```

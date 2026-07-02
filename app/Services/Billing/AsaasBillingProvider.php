@@ -518,6 +518,10 @@ class AsaasBillingProvider implements BillingProvider
                 $existing = $fresh->provider_customer_id;
 
                 if (is_string($existing) && $existing !== '') {
+                    if ($fresh->billing_document === null) {
+                        $fresh->update(['billing_document' => $document]);
+                    }
+
                     return $existing;
                 }
 
@@ -538,7 +542,10 @@ class AsaasBillingProvider implements BillingProvider
                     throw $e;
                 }
 
-                $fresh->update(['provider_customer_id' => $created->id]);
+                $fresh->update([
+                    'provider_customer_id' => $created->id,
+                    'billing_document' => $document,
+                ]);
 
                 $persisted = $fresh->fresh()->provider_customer_id;
 

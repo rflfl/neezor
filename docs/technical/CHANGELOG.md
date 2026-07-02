@@ -5,6 +5,60 @@
 
 ---
 
+## [0.5.0] — 2026-07-01
+
+### Commit principal
+Integração Asaas — Pix Automático, webhooks, reconciliação e console de billing.
+
+### Status do Projeto
+**Fase:** MVP Operacional + Asaas Billing
+**Branch:** `develop`
+**Testes:** ~800 passando (~2.500 assertions)
+
+---
+
+### Funcionalidades Implementadas Nesta Versão
+
+#### 1. Integração Asaas (Pix Automático)
+| Aspecto | Detalhe |
+|---------|---------|
+| **Problema** | Só existia billing manual; sem cobrança automática, sem recorrência. |
+| **Solução** | `AsaasBillingProvider` com fluxo Pix Automático completo: criação de customer, autorização QR code, polling de status, webhooks, reconciliação. |
+| **Backend** | `AsaasClient` (8 métodos HTTP), `AsaasBillingProvider` (16 métodos), DTOs (`AsaasCustomer`, `AsaasPayment`, `AsaasSubscription`, `AsaasPixAuthorization`). |
+| **Webhooks** | 16 eventos tratados (`PAYMENT_RECEIVED/CONFIRMED/OVERDUE/DELETED`, `PIX_AUTOMATIC_RECURRING_AUTHORIZATION_*`, `PAYMENT_INSTRUCTION_*`). Idempotência via `asaas_webhook_events`. |
+| **Reconciliação** | Comando `subscriptions:reconcile-asaas` com `ReconcileAsaasRowJob` — detecta drift de status e cosmetic drift. |
+
+#### 2. Billing Settings (Console Super-Admin)
+| Aspecto | Detalhe |
+|---------|---------|
+| **Problema** | Credenciais Asaas só podiam vir de `.env`, sem override por ambiente. |
+| **Solução** | Tabela `billing_settings` com colunas criptografadas, CRUD em `/admin/billing/settings`, validação de conexão. |
+| **Backend** | `BillingSettingsRepository` (singleton, cache 60s), `BillingSettingsController`, `AsaasWebhookAuth` middleware. |
+
+#### 3. BillingProvider Architecture
+| Aspecto | Detalhe |
+|---------|---------|
+| **Interface** | `BillingProvider` com 16 métodos (subscribe, changePlan, cancel, resume, etc.) |
+| **Resolução** | `BillingProviderResolver` — roteamento por org, cache 60s, fallback para `default_signup_provider`. |
+| **Drivers** | `ManualBillingProvider` (completo), `AsaasBillingProvider` (completo), `StripeBillingProvider` (stub). |
+
+#### 4. Security Hardening
+| Aspecto | Detalhe |
+|---------|---------|
+| **Webhook auth** | Constant-time `hash_equals` via `AsaasWebhookAuth` middleware. |
+| **Idempotência** | `asaas_event_id` único — rejeita duplicatas. |
+| **Tenant guard** | Tentativa de acesso sem tenant válido → 403. |
+| **Audit log** | Toda ação state-changing grava `audit_logs` com `reason` obrigatória. |
+
+---
+
+### Pendências conhecidas
+- StripeBillingProvider: stub apenas (planejado Phase 4+)
+- Real-time (Laravel Reverb) para updates ao vivo no modal de billing
+- Relatórios em PDF
+
+---
+
 ## [0.4.0] — 2026-06-16
 
 ### Commit principal

@@ -388,7 +388,7 @@ final class BillingController extends Controller
         return [
             'provider' => 'asaas',
             'status' => $status,
-            'document_masked' => null,
+            'document_masked' => $this->maskDocument($organization->billing_document),
             'next_charge_at' => $nextChargeAt,
             'next_charge_cents' => $nextChargeCents,
             'show_banner' => $showBanner,
@@ -431,5 +431,30 @@ final class BillingController extends Controller
         }
 
         return $lastFailure->gt(now()->subDays(7));
+    }
+
+    /**
+     * Mask a CPF or CNPJ document, showing only the last two digits.
+     *
+     * CPF:  ***.123.456-**
+     * CNPJ: **.123.456/7890-**
+     */
+    private function maskDocument(?string $document): ?string
+    {
+        if ($document === null || $document === '') {
+            return null;
+        }
+
+        $digits = preg_replace('/\D/', '', $document);
+
+        if (strlen($digits) === 11) {
+            return '***.' . substr($digits, 3, 3) . '.' . substr($digits, 6, 3) . '-' . substr($digits, 9, 2);
+        }
+
+        if (strlen($digits) === 14) {
+            return '**.' . substr($digits, 2, 3) . '.' . substr($digits, 5, 3) . '/' . substr($digits, 8, 4) . '-' . substr($digits, 12, 2);
+        }
+
+        return str_repeat('*', strlen($document) - 2) . substr($document, -2);
     }
 }
