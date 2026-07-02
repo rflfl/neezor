@@ -29,6 +29,13 @@ php artisan test --filter=CustomerApiTest
 
 **Testes:** PHPUnit, SQLite in-memory, `RefreshDatabase`, ~800 passando (~2.500 assertions) — inclui suítes Admin (TenantManagement, UserManagement, Impersonation, AuditLog, BillingPages, etc.).
 
+**Composer local (PHP 8.4+):** O pacote `php-symfony-console` do sistema (v5.4.4) gera dezenas de `Deprecation Notice: ... Implicitly marking parameter as nullable` ao rodar `composer run dev` no PHP 8.4+. Solução: o projeto inclui `composer.phar` na raiz (v2.10.1, ignorado pelo git). Se o composer do sistema estiver sendo chamado, instale o phar local com:
+
+```bash
+curl -fsSL -o composer.phar https://getcomposer.org/download/latest-stable/composer.phar
+chmod +x composer.phar
+```
+
 ---
 
 ## Multi-tenancy (v0.3.0) — O que você PRECISA saber

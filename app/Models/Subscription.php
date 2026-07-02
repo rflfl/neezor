@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Models\Concerns\BelongsToOrganization;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -18,19 +19,43 @@ class Subscription extends Model
         'trial_ends_at',
         'current_period_start',
         'current_period_end',
+        'last_charge_at',
+        'last_payment_status',
+        'last_payment_failure_at',
+        'next_charge_at',
         'provider',
         'provider_subscription_id',
+        'asaas_pix_authorization_id',
+        'cancel_at_period_end',
+        'cancel_scheduled_at',
+        'plan_changed_by_user_id',
     ];
 
     protected $casts = [
         'trial_ends_at' => 'datetime',
         'current_period_start' => 'datetime',
         'current_period_end' => 'datetime',
+        'last_charge_at' => 'datetime',
+        'last_payment_failure_at' => 'datetime',
+        'next_charge_at' => 'datetime',
         'status' => 'string',
+        'last_payment_status' => 'string',
+        'cancel_at_period_end' => 'boolean',
+        'cancel_scheduled_at' => 'datetime',
     ];
 
     public function plan(): BelongsTo
     {
         return $this->belongsTo(Plan::class);
+    }
+
+    public function planChangedByUser(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'plan_changed_by_user_id');
+    }
+
+    public function scopeExpiredTrial(Builder $query): void
+    {
+        $query->where('status', 'trialing')->where('trial_ends_at', '<', now());
     }
 }

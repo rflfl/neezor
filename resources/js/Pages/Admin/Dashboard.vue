@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, onBeforeUnmount, nextTick } from 'vue';
 import { Link, usePage } from '@inertiajs/vue3';
-import { PhChartLine, PhBuildings, PhUsers, PhTrendUp, PhTrendDown, PhWallet, PhClock, PhWarning, PhCurrencyDollar, PhRocket, PhMapPin, PhShieldCheck } from '@phosphor-icons/vue';
+import { PhChartLine, PhBuildings, PhUsers, PhTrendUp, PhTrendDown, PhWallet, PhClock, PhWarning, PhCurrencyDollar, PhRocket, PhMapPin, PhShieldCheck, PhArrowsClockwise, PhReceipt, PhArrowRight } from '@phosphor-icons/vue';
 import AdminLayout from '@/Layouts/AdminLayout.vue';
 
 interface KpiData {
@@ -55,12 +55,37 @@ interface LeastActiveTenant {
   last_activity: string | null;
 }
 
+interface RecentPlanChange {
+  id: number;
+  at: string | null;
+  action: 'subscription.plan_changed_by_tenant' | 'tenant.change_plan';
+  source: 'self_service' | 'admin' | 'scheduler' | string;
+  from_plan: string | null;
+  to_plan: string | null;
+  payment_status: string | null;
+  actor_name: string;
+  organization_id: number | null;
+  organization_name: string | null;
+}
+
+interface CollectionPreviewRow {
+  id: number;
+  at: string | null;
+  organization_id: number | null;
+  organization_name: string | null;
+  plan_slug: string | null;
+  price_cents: number;
+  actor_name: string;
+}
+
 interface DashboardData {
   kpis: KpiData;
   mrr: MrrData;
   acquisition_chart: AcquisitionChart;
   per_tenant: PerTenantRow[];
   least_active: LeastActiveTenant[];
+  recent_plan_changes: RecentPlanChange[];
+  collections_preview: CollectionPreviewRow[];
 }
 
 const page = usePage<DashboardData>();
@@ -70,6 +95,8 @@ const mrr = computed(() => page.props.mrr);
 const acquisitionChart = computed(() => page.props.acquisition_chart);
 const perTenant = computed(() => page.props.per_tenant);
 const leastActive = computed(() => page.props.least_active);
+const recentPlanChanges = computed<RecentPlanChange[]>(() => page.props.recent_plan_changes ?? []);
+const collectionsPreview = computed<CollectionPreviewRow[]>(() => page.props.collections_preview ?? []);
 
 const sortField = ref<string>('name');
 const sortDir = ref<'asc' | 'desc'>('asc');
@@ -315,6 +342,59 @@ function renderCharts() {
           </div>
         </div>
 
+        <!-- Cobranças pendentes (F7) -->
+        <div class="bg-white dark:bg-zinc-900 rounded-2xl border border-border/50 overflow-hidden">
+          <div class="p-6 border-b border-border/50 flex items-center gap-3">
+            <div class="w-8 h-8 rounded-lg bg-amber-100 dark:bg-amber-900/20 flex items-center justify-center">
+              <PhReceipt class="w-4 h-4 text-amber-600 dark:text-amber-400" />
+            </div>
+            <div>
+              <h3 class="text-lg font-semibold text-text dark:text-white">Cobranças pendentes</h3>
+              <p class="text-sm text-muted">Self-service plan changes awaiting manual collection</p>
+            </div>
+          </div>
+          <div class="overflow-x-auto">
+            <table class="w-full text-sm">
+              <thead>
+                <tr class="border-b border-border/50 text-muted">
+                  <th class="text-left px-4 py-3 font-medium">Organization</th>
+                  <th class="text-left px-4 py-3 font-medium">Plan</th>
+                  <th class="text-right px-4 py-3 font-medium">Value</th>
+                  <th class="text-left px-4 py-3 font-medium">By</th>
+                  <th class="text-left px-4 py-3 font-medium">At</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr v-for="row in collectionsPreview" :key="row.id" class="border-b border-border/30 hover:bg-secondary/20 transition-colors">
+                  <td class="px-4 py-3">
+                    <Link v-if="row.organization_id" :href="`/admin/tenants/${row.organization_id}`" class="font-medium text-text dark:text-white hover:text-primary transition-colors">
+                      {{ row.organization_name }}
+                    </Link>
+                    <span v-else class="text-muted">—</span>
+                  </td>
+                  <td class="px-4 py-3 capitalize">
+                    <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400">
+                      {{ row.plan_slug ?? '—' }}
+                    </span>
+                  </td>
+                  <td class="px-4 py-3 text-right font-medium text-text dark:text-white">{{ formatCurrency(row.price_cents) }}</td>
+                  <td class="px-4 py-3 text-muted">{{ row.actor_name }}</td>
+                  <td class="px-4 py-3 text-muted">{{ formatDateTime(row.at) }}</td>
+                </tr>
+                <tr v-if="collectionsPreview.length === 0">
+                  <td colspan="5" class="text-center py-10 text-muted">No pending collections — every self-service change has been reconciled.</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="p-4 border-t border-border/50 flex justify-end">
+            <Link href="/admin/billing/collections" class="inline-flex items-center gap-1 text-sm font-medium text-teal-600 dark:text-teal-400 hover:underline">
+              Ver todas
+              <PhArrowRight class="w-4 h-4" />
+            </Link>
+          </div>
+        </div>
+
         <!-- Charts Section -->
         <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
           <!-- MRR by Plan (Donut) -->
@@ -338,6 +418,59 @@ function renderCharts() {
               <h3 class="text-lg font-semibold text-text dark:text-white">New Signups per Day</h3>
             </div>
             <div id="acquisition-chart"></div>
+          </div>
+        </div>
+
+        <!-- Recent Plan Changes (F7) -->
+        <div class="bg-white dark:bg-zinc-900 rounded-2xl border border-border/50 overflow-hidden">
+          <div class="p-6 border-b border-border/50 flex items-center gap-3">
+            <div class="w-8 h-8 rounded-lg bg-indigo-100 dark:bg-indigo-900/20 flex items-center justify-center">
+              <PhArrowsClockwise class="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
+            </div>
+            <div>
+              <h3 class="text-lg font-semibold text-text dark:text-white">Recent plan changes</h3>
+              <p class="text-sm text-muted">Latest 10 plan transitions across all tenants</p>
+            </div>
+          </div>
+          <div class="overflow-x-auto">
+            <table class="w-full text-sm">
+              <thead>
+                <tr class="border-b border-border/50 text-muted">
+                  <th class="text-left px-4 py-3 font-medium">Organization</th>
+                  <th class="text-left px-4 py-3 font-medium">Change</th>
+                  <th class="text-left px-4 py-3 font-medium">By</th>
+                  <th class="text-left px-4 py-3 font-medium">At</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr v-for="change in recentPlanChanges" :key="change.id" class="border-b border-border/30 hover:bg-secondary/20 transition-colors">
+                  <td class="px-4 py-3">
+                    <Link v-if="change.organization_id" :href="`/admin/tenants/${change.organization_id}`" class="font-medium text-text dark:text-white hover:text-primary transition-colors">
+                      {{ change.organization_name }}
+                    </Link>
+                    <span v-else class="text-muted">—</span>
+                  </td>
+                  <td class="px-4 py-3">
+                    <div class="flex items-center gap-2 flex-wrap">
+                      <span class="capitalize text-text dark:text-white">{{ change.from_plan ?? '—' }}</span>
+                      <span class="text-muted">→</span>
+                      <span class="capitalize font-medium text-text dark:text-white">{{ change.to_plan ?? '—' }}</span>
+                      <span
+                        v-if="change.source === 'self_service'"
+                        class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400"
+                      >
+                        Autoatendimento
+                      </span>
+                    </div>
+                  </td>
+                  <td class="px-4 py-3 text-muted">{{ change.actor_name }}</td>
+                  <td class="px-4 py-3 text-muted">{{ formatDateTime(change.at) }}</td>
+                </tr>
+                <tr v-if="recentPlanChanges.length === 0">
+                  <td colspan="4" class="text-center py-10 text-muted">No plan changes yet.</td>
+                </tr>
+              </tbody>
+            </table>
           </div>
         </div>
 

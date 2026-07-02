@@ -334,6 +334,7 @@ class TenantManagementTest extends TestCase
         $this->assertDatabaseHas('subscriptions', [
             'organization_id' => $this->org->id,
             'plan_id' => $newPlan->id,
+            'plan_changed_by_user_id' => $this->superAdmin->id,
         ]);
 
         $this->assertDatabaseHas('organizations', [

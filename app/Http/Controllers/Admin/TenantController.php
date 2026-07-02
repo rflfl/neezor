@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Enums\Billing\OrganizationStatus;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\ChangePlanRequest;
 use App\Http\Requests\Admin\ChangeStatusRequest;
@@ -177,30 +178,26 @@ class TenantController extends Controller
         $validated = $request->validated();
         $plan = Plan::findOrFail($validated['plan_id']);
 
-        $result = DB::transaction(function () use ($organization, $plan, $validated) {
-            $previousPlan = $organization->plan;
+        $previousPlan = $organization->plan;
 
-            $subscription = $this->billing->changePlan($organization, $plan);
+        $subscription = $this->billing->changePlan($organization, $plan, auth()->user());
 
-            $this->auditLogger->log(
-                AuditLogger::superAdminActor(),
-                'tenant.change_plan',
-                $organization,
-                [
-                    'reason' => $validated['reason'],
-                    'previous_plan' => $previousPlan,
-                    'new_plan' => $plan->slug,
-                ]
-            );
-
-            return $subscription;
-        });
+        $this->auditLogger->log(
+            AuditLogger::superAdminActor(),
+            'tenant.change_plan',
+            $organization,
+            [
+                'reason' => $validated['reason'],
+                'previous_plan' => $previousPlan,
+                'new_plan' => $plan->slug,
+            ]
+        );
 
         $this->metrics->invalidate();
 
         return response()->json([
             'message' => 'Plan changed successfully.',
-            'subscription' => $result,
+            'subscription' => $subscription,
         ]);
     }
 
@@ -210,30 +207,29 @@ class TenantController extends Controller
 
         $validated = $request->validated();
 
-        $result = DB::transaction(function () use ($organization, $validated) {
-            $previousStatus = $organization->status;
+        $previousStatus = $organization->status;
 
-            $subscription = $this->billing->setStatus($organization, $validated['status']);
+        $subscription = $this->billing->setStatus(
+            $organization,
+            OrganizationStatus::from($validated['status'])->toSubscriptionStatus(),
+        );
 
-            $this->auditLogger->log(
-                AuditLogger::superAdminActor(),
-                'tenant.change_status',
-                $organization,
-                [
-                    'reason' => $validated['reason'],
-                    'previous_status' => $previousStatus,
-                    'new_status' => $validated['status'],
-                ]
-            );
-
-            return $subscription;
-        });
+        $this->auditLogger->log(
+            AuditLogger::superAdminActor(),
+            'tenant.change_status',
+            $organization,
+            [
+                'reason' => $validated['reason'],
+                'previous_status' => $previousStatus,
+                'new_status' => $validated['status'],
+            ]
+        );
 
         $this->metrics->invalidate();
 
         return response()->json([
             'message' => 'Status changed successfully.',
-            'subscription' => $result,
+            'subscription' => $subscription,
         ]);
     }
 
@@ -244,38 +240,34 @@ class TenantController extends Controller
         $validated = $request->validated();
         $newTrialEnd = Carbon::now()->addDays((int) $validated['days']);
 
+        $currentSubscription = Subscription::where('organization_id', $organization->id)
+            ->latest()
+            ->first();
+        $previousTrialEndsAt = $currentSubscription?->trial_ends_at;
+
         try {
-        $result = DB::transaction(function () use ($organization, $newTrialEnd, $validated) {
-            $currentSubscription = Subscription::where('organization_id', $organization->id)
-                ->latest()
-                ->first();
-            $previousTrialEndsAt = $currentSubscription?->trial_ends_at;
-
             $subscription = $this->billing->extendTrial($organization, $newTrialEnd);
-
-            $this->auditLogger->log(
-                AuditLogger::superAdminActor(),
-                'tenant.extend_trial',
-                $organization,
-                [
-                    'reason' => $validated['reason'],
-                    'days_added' => (int) $validated['days'],
-                    'previous_trial_ends_at' => $previousTrialEndsAt?->toDateTimeString(),
-                    'new_trial_ends_at' => $newTrialEnd->toDateTimeString(),
-                ]
-            );
-
-            return $subscription;
-        });
         } catch (\RuntimeException $e) {
             return response()->json(['message' => $e->getMessage()], 422);
         }
+
+        $this->auditLogger->log(
+            AuditLogger::superAdminActor(),
+            'tenant.extend_trial',
+            $organization,
+            [
+                'reason' => $validated['reason'],
+                'days_added' => (int) $validated['days'],
+                'previous_trial_ends_at' => $previousTrialEndsAt?->toDateTimeString(),
+                'new_trial_ends_at' => $newTrialEnd->toDateTimeString(),
+            ]
+        );
 
         $this->metrics->invalidate();
 
         return response()->json([
             'message' => 'Trial extended successfully.',
-            'subscription' => $result,
+            'subscription' => $subscription,
         ]);
     }
 }

@@ -67,6 +67,7 @@ class BillingPagesTest extends TestCase
     public function test_super_admin_can_create_plan()
     {
         $response = $this->actingAs($this->superAdmin)
+            ->fromRoute('admin.admin.billing.plans.index')
             ->postJson('/api/admin/billing/plans', [
                 'slug' => 'test-plan',
                 'name' => 'Test Plan',
@@ -74,8 +75,7 @@ class BillingPagesTest extends TestCase
                 'description' => 'A test plan',
             ]);
 
-        $response->assertCreated();
-        $response->assertJsonFragment(['slug' => 'test-plan']);
+        $response->assertRedirect(route('admin.admin.billing.plans.index'));
 
         $this->assertDatabaseHas('plans', [
             'slug' => 'test-plan',
@@ -133,17 +133,101 @@ class BillingPagesTest extends TestCase
         $plan = Plan::factory()->create(['price_cents' => 1000]);
 
         $response = $this->actingAs($this->superAdmin)
+            ->fromRoute('admin.admin.billing.plans.index')
             ->putJson("/api/admin/billing/plans/{$plan->id}", [
                 'price_cents' => 2000,
             ]);
 
-        $response->assertOk();
-        $response->assertJsonFragment(['price_cents' => 2000]);
+        $response->assertRedirect(route('admin.admin.billing.plans.index'));
+
+        $this->assertDatabaseHas('plans', [
+            'id' => $plan->id,
+            'price_cents' => 2000,
+        ]);
 
         $this->assertDatabaseHas('audit_logs', [
-            'action' => 'plan.update_price',
+            'action' => 'plan.update',
             'target_id' => $plan->id,
         ]);
+    }
+
+    public function test_inertia_put_to_update_plan_price_succeeds()
+    {
+        $plan = Plan::factory()->create(['price_cents' => 1000]);
+
+        $response = $this->actingAs($this->superAdmin)
+            ->call(
+                'PUT',
+                "/api/admin/billing/plans/{$plan->id}",
+                [],
+                [],
+                [],
+                array_merge(
+                    $this->transformHeadersToServerVars([
+                        'HTTP_ACCEPT' => 'text/html, application/xhtml+xml',
+                        'HTTP_X_INERTIA' => 'true',
+                        'HTTP_X_INERTIA_VERSION' => 'test',
+                        'HTTP_X_REQUESTED_WITH' => 'XMLHttpRequest',
+                        'HTTP_X_CSRF_TOKEN' => session()->token(),
+                        'CONTENT_TYPE' => 'application/json',
+                    ]),
+                    ['HTTP_REFERER' => route('admin.admin.billing.plans.index')]
+                ),
+                json_encode(['price_cents' => 2000])
+            );
+
+        $response->assertStatus(303);
+        $response->assertRedirect(route('admin.admin.billing.plans.index'));
+
+        $this->assertDatabaseHas('plans', [
+            'id' => $plan->id,
+            'price_cents' => 2000,
+        ]);
+
+        $this->assertDatabaseHas('audit_logs', [
+            'action' => 'plan.update',
+            'target_id' => $plan->id,
+        ]);
+    }
+
+    public function test_app_blade_contains_csrf_meta_tag()
+    {
+        $source = file_get_contents(resource_path('views/app.blade.php'));
+
+        $this->assertMatchesRegularExpression(
+            '/<meta\s+name="csrf-token"\s+content="{{\s*csrf_token\(\)\s*}}"\s*>/i',
+            $source,
+            'app.blade.php must include <meta name="csrf-token" content="{{ csrf_token() }}"> so bootstrap.js can read the CSRF token and set X-CSRF-TOKEN on the axios instance used by Inertia v2. Without it, Inertia non-GET requests to API admin routes fail CSRF validation, which for Accept: text/html redirects (302) to the referer instead of returning a 419 JSON, causing the browser to follow the redirect with PUT to the Inertia page route (405).'
+        );
+    }
+
+    public function test_inertia_validation_error_returns_json_with_errors_field()
+    {
+        $plan = Plan::factory()->create(['price_cents' => 1000]);
+
+        $response = $this->actingAs($this->superAdmin)
+            ->call(
+                'PUT',
+                "/api/admin/billing/plans/{$plan->id}",
+                [],
+                [],
+                [],
+                array_merge(
+                    $this->transformHeadersToServerVars([
+                        'HTTP_ACCEPT' => 'text/html, application/xhtml+xml',
+                        'HTTP_X_INERTIA' => 'true',
+                        'HTTP_X_INERTIA_VERSION' => 'test',
+                        'HTTP_X_REQUESTED_WITH' => 'XMLHttpRequest',
+                        'HTTP_X_CSRF_TOKEN' => session()->token(),
+                        'CONTENT_TYPE' => 'application/json',
+                    ]),
+                    ['HTTP_REFERER' => route('admin.admin.billing.plans.index')]
+                ),
+                json_encode(['price_cents' => 'not-a-number'])
+            );
+
+        $response->assertStatus(422);
+        $response->assertJsonValidationErrors(['price_cents']);
     }
 
     public function test_update_plan_price_rejects_impact_exceeding_threshold()
@@ -163,11 +247,13 @@ class BillingPagesTest extends TestCase
         $newPrice = 1000 + $threshold + 1;
 
         $response = $this->actingAs($this->superAdmin)
+            ->fromRoute('admin.admin.billing.plans.index')
             ->putJson("/api/admin/billing/plans/{$plan->id}", [
                 'price_cents' => $newPrice,
             ]);
 
         $response->assertStatus(422);
+        $response->assertJsonValidationErrors(['price_cents']);
         $response->assertJsonFragment(['message' => 'Price change rejected: the MRR impact exceeds the configured threshold.']);
     }
 
@@ -188,11 +274,12 @@ class BillingPagesTest extends TestCase
         $newPrice = 1000 + (int) floor($threshold / 2);
 
         $response = $this->actingAs($this->superAdmin)
+            ->fromRoute('admin.admin.billing.plans.index')
             ->putJson("/api/admin/billing/plans/{$plan->id}", [
                 'price_cents' => $newPrice,
             ]);
 
-        $response->assertOk();
+        $response->assertRedirect(route('admin.admin.billing.plans.index'));
     }
 
     public function test_update_plan_returns_403_for_tenant_user()
@@ -223,12 +310,39 @@ class BillingPagesTest extends TestCase
         $newPrice = 1000 + 50;
 
         $response = $this->actingAs($this->superAdmin)
+            ->fromRoute('admin.admin.billing.plans.index')
             ->putJson("/api/admin/billing/plans/{$plan->id}", [
                 'price_cents' => $newPrice,
             ]);
 
         $response->assertStatus(422);
         $response->assertJsonFragment(['message' => 'Price change rejected: the MRR impact exceeds the configured threshold.']);
+    }
+
+    public function test_update_plan_price_allows_change_when_no_active_subscriptions_exist()
+    {
+        $plan = Plan::factory()->create(['price_cents' => 1000]);
+
+        $this->assertSame(
+            0,
+            Subscription::query()
+                ->whereIn('status', ['active', 'trialing'])
+                ->count(),
+            'Pre-condition: platform has zero active+trialing subscriptions.'
+        );
+
+        $response = $this->actingAs($this->superAdmin)
+            ->fromRoute('admin.admin.billing.plans.index')
+            ->putJson("/api/admin/billing/plans/{$plan->id}", [
+                'price_cents' => 4990,
+            ]);
+
+        $response->assertRedirect(route('admin.admin.billing.plans.index'));
+
+        $this->assertDatabaseHas('plans', [
+            'id' => $plan->id,
+            'price_cents' => 4990,
+        ]);
     }
 
     public function test_update_plan_uses_sql_aggregate_for_total_mrr()
@@ -254,11 +368,12 @@ class BillingPagesTest extends TestCase
         $expectedTotalMrr = 5 * 1000 + 2 * 5000;
 
         $response = $this->actingAs($this->superAdmin)
+            ->fromRoute('admin.admin.billing.plans.index')
             ->putJson("/api/admin/billing/plans/{$planA->id}", [
                 'price_cents' => 1001,
             ]);
 
-        $response->assertOk();
+        $response->assertRedirect(route('admin.admin.billing.plans.index'));
     }
 
     public function test_update_plan_returns_401_for_guest()
@@ -282,11 +397,12 @@ class BillingPagesTest extends TestCase
         ]);
 
         $response = $this->actingAs($this->superAdmin)
+            ->fromRoute('admin.admin.billing.plans.index')
             ->postJson("/api/admin/billing/plans/{$plan->id}/archive", [
                 'reason' => 'This plan is no longer needed',
             ]);
 
-        $response->assertOk();
+        $response->assertRedirect(route('admin.admin.billing.plans.index'));
 
         $plan->refresh();
         $this->assertNotNull($plan->archived_at);
@@ -305,12 +421,13 @@ class BillingPagesTest extends TestCase
         ]);
 
         $response = $this->actingAs($this->superAdmin)
+            ->fromRoute('admin.admin.billing.plans.index')
             ->postJson("/api/admin/billing/plans/{$plan->id}/archive", [
                 'reason' => 'Trying to archive again',
             ]);
 
         $response->assertStatus(422);
-        $response->assertJsonFragment(['message' => 'Plan is already archived.']);
+        $response->assertJsonValidationErrors(['plan']);
     }
 
     public function test_archive_plan_requires_reason()
@@ -447,7 +564,7 @@ class BillingPagesTest extends TestCase
         AuditLog::factory()->create(['action' => 'subscription.resume']);
         AuditLog::factory()->create(['action' => 'subscription.extend_trial']);
         AuditLog::factory()->create(['action' => 'subscription.manual_event']);
-        AuditLog::factory()->create(['action' => 'plan.update_price']);
+        AuditLog::factory()->create(['action' => 'plan.update']);
         AuditLog::factory()->create(['action' => 'plan.archive']);
         AuditLog::factory()->create(['action' => 'plan.create']);
         AuditLog::factory()->create(['action' => 'tenant.suspend']);

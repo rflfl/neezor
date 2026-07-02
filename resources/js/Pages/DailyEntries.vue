@@ -173,11 +173,11 @@ async function deleteEntry(entry: any) {
 
 function changeDate(days: number) {
   if (urlFilterStartDate.value && urlFilterEndDate.value) {
-    const start = new Date(urlFilterStartDate.value);
-    start.setDate(start.getDate() + days);
+    const [sy, sm, sd] = urlFilterStartDate.value.split('-').map(Number);
+    const start = new Date(sy, sm - 1, sd + days);
     urlFilterStartDate.value = localDateStr(start);
-    const end = new Date(urlFilterEndDate.value);
-    end.setDate(end.getDate() + days);
+    const [ey, em, ed] = urlFilterEndDate.value.split('-').map(Number);
+    const end = new Date(ey, em - 1, ed + days);
     urlFilterEndDate.value = localDateStr(end);
 
     const params = new URLSearchParams(window.location.search);
@@ -188,8 +188,8 @@ function changeDate(days: number) {
     }
     router.replace({ url: `${window.location.pathname}?${params.toString()}` });
   } else {
-    const date = new Date(selectedDate.value);
-    date.setDate(date.getDate() + days);
+    const [y, m, d] = selectedDate.value.split('-').map(Number);
+    const date = new Date(y, m - 1, d + days);
     selectedDate.value = localDateStr(date);
   }
   fetchEntries();

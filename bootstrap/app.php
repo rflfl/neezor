@@ -1,6 +1,11 @@
 <?php
 
+use App\Exceptions\Billing\NoActiveSubscriptionException;
+use App\Exceptions\Billing\OrganizationSuspendedException;
+use App\Exceptions\Billing\PlanArchivedException;
+use App\Exceptions\Billing\PlanLimitExceededException;
 use App\Http\Middleware\AbsoluteSessionTimeout;
+use App\Http\Middleware\AsaasWebhookAuth;
 use App\Http\Middleware\EnsureReconsentMiddleware;
 use App\Http\Middleware\EnsureSuperAdmin;
 use App\Http\Middleware\HandleInertiaRequests;
@@ -12,8 +17,10 @@ use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Foundation\Http\Middleware\VerifyCsrfToken;
 use Illuminate\Http\Middleware\AddLinkHeadersForPreloadedAssets;
+use Illuminate\Http\Request;
 use Illuminate\Session\Middleware\StartSession;
 use Illuminate\Support\Facades\Route;
+use Illuminate\Validation\ValidationException;
 
 return Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
@@ -35,11 +42,16 @@ return Application::configure(basePath: dirname(__DIR__))
                         ->name('admin.api.')
                         ->group(base_path('routes/api-admin.php'));
                 });
+
+            Route::middleware(['api'])
+                ->prefix('api/webhooks')
+                ->group(base_path('routes/webhooks.php'));
         },
     )
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->alias([
             'super-admin' => EnsureSuperAdmin::class,
+            'asaas.webhook' => AsaasWebhookAuth::class,
         ]);
 
         $middleware->web(append: [
@@ -64,20 +76,40 @@ return Application::configure(basePath: dirname(__DIR__))
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         $exceptions->dontReport([
-            \App\Exceptions\Billing\NoActiveSubscriptionException::class,
-            \App\Exceptions\Billing\OrganizationSuspendedException::class,
-            \App\Exceptions\Billing\PlanArchivedException::class,
+            NoActiveSubscriptionException::class,
+            OrganizationSuspendedException::class,
+            PlanArchivedException::class,
+            PlanLimitExceededException::class,
         ]);
 
-        $exceptions->render(function (\App\Exceptions\Billing\NoActiveSubscriptionException $e) {
+        $exceptions->render(function (NoActiveSubscriptionException $e) {
             return response()->json(['message' => $e->getMessage()], 422);
         });
 
-        $exceptions->render(function (\App\Exceptions\Billing\OrganizationSuspendedException $e) {
+        $exceptions->render(function (OrganizationSuspendedException $e) {
             return response()->json(['message' => $e->getMessage()], 422);
         });
 
-        $exceptions->render(function (\App\Exceptions\Billing\PlanArchivedException $e) {
+        $exceptions->render(function (PlanArchivedException $e) {
             return response()->json(['message' => $e->getMessage()], 422);
+        });
+
+        $exceptions->render(function (PlanLimitExceededException $e) {
+            return response()->json([
+                'message' => $e->getMessage(),
+                'error' => 'plan_limit_exceeded',
+                'resource' => $e->resource,
+                'limit' => $e->limit,
+                'used' => $e->used,
+            ], 422);
+        });
+
+        $exceptions->render(function (ValidationException $e, Request $request) {
+            if ($request->header('X-Inertia')) {
+                return response()->json([
+                    'message' => $e->getMessage(),
+                    'errors' => $e->errors(),
+                ], 422);
+            }
         });
     })->create();
