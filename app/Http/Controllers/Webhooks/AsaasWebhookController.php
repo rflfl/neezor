@@ -233,6 +233,8 @@ final class AsaasWebhookController extends Controller
         $chargeAt = data_get($payload, 'payment.paymentDate')
             ?? data_get($payload, 'payment.confirmedDate')
             ?? data_get($payload, 'payment.clientPaymentDate')
+            ?? data_get($payload, 'dateCreated')
+            ?? data_get($payload, 'eventDate')
             ?? now();
 
         DB::transaction(function () use ($subscription, $previousStatus, $payload, $chargeAt) {
@@ -857,7 +859,7 @@ final class AsaasWebhookController extends Controller
                 row: $row,
                 subscription: $subscription,
                 payload: $payload,
-                event: (string) $payload['event'],
+                event: 'PIX_AUTOMATIC_RECURRING_PAYMENT_INSTRUCTION_SCHEDULED',
                 auditAction: $subscription->status === SubscriptionStatus::Canceled->value
                     ? 'subscription.payment_instruction_scheduled_after_cancel'
                     : 'subscription.payment_instruction_scheduled_after_suspension',
