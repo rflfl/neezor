@@ -8,6 +8,8 @@ use App\Models\AsaasWebhookEvent;
 use App\Models\Organization;
 use App\Models\Subscription;
 use App\Services\Admin\AuditLogger;
+use App\Services\Billing\BillingProviderResolver;
+use Carbon\Carbon;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -208,7 +210,7 @@ final class AsaasWebhookController extends Controller
         };
 
         if ($providerSubscriptionIdChanged && $subscription->organization) {
-            \App\Services\Billing\BillingProviderResolver::forget($subscription->organization);
+            BillingProviderResolver::forget($subscription->organization);
         }
     }
 
@@ -777,7 +779,7 @@ final class AsaasWebhookController extends Controller
             ?? data_get($payload, 'paymentInstruction.scheduledDate')
             ?? data_get($payload, 'dueDate');
 
-        $nextChargeAtCarbon = $nextChargeAt !== null ? \Carbon\Carbon::parse($nextChargeAt) : null;
+        $nextChargeAtCarbon = $nextChargeAt !== null ? Carbon::parse($nextChargeAt) : null;
 
         DB::transaction(function () use ($subscription, $payload, $nextChargeAtCarbon) {
             if ($nextChargeAtCarbon) {
@@ -936,7 +938,7 @@ final class AsaasWebhookController extends Controller
                     'asaas_event_id' => $payload['id'] ?? null,
                     'source_event' => $event,
                     'source' => 'asaas_webhook',
-                    'previous_status' => $subscription->status,
+                    'previous_status' => $terminalStatus,
                     'subscription_id' => $subscription->id,
                 ],
             );

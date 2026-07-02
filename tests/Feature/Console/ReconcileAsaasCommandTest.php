@@ -3,6 +3,7 @@
 namespace Tests\Feature\Console;
 
 use App\Console\Commands\ReconcileAsaasCommand;
+use App\Jobs\ReconcileAsaasRowJob;
 use App\Models\AuditLog;
 use App\Models\Organization;
 use App\Models\Subscription;
@@ -12,6 +13,7 @@ use App\Services\Asaas\Dto\AsaasSubscription;
 use App\Services\TenantManager;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Queue;
 use Mockery;
 use RuntimeException;
 use Tests\TestCase;
@@ -390,7 +392,7 @@ class ReconcileAsaasCommandTest extends TestCase
         );
     }
 
-    public function test_network_error_on_one_row_others_proceed_and_returns_failure(): void
+    public function test_network_error_on_one_row_others_proceed_dispatches_jobs_for_each(): void
     {
         Log::spy();
 
@@ -432,14 +434,15 @@ class ReconcileAsaasCommandTest extends TestCase
 
         $exitCode = $this->artisan('subscriptions:reconcile-asaas')->run();
 
-        $this->assertSame(1, $exitCode);
+        $this->assertSame(0, $exitCode, 'command always returns SUCCESS after dispatching (per-row error handling moved to the job)');
         $this->assertSame('active', Subscription::where('organization_id', $org1->id)->first()->status);
         $this->assertSame('active', Subscription::where('organization_id', $org2->id)->first()->status);
         $this->assertSame('active', Subscription::where('organization_id', $org3->id)->first()->status);
 
         Log::shouldHaveReceived('error')->once()->withArgs(function (string $message, array $context) {
             return $message === '[subscriptions:reconcile-asaas] Failed'
-                && $context['subscription_id'] !== null;
+                && $context['subscription_id'] !== null
+                && $context['transient'] === false;
         });
     }
 
@@ -600,19 +603,45 @@ class ReconcileAsaasCommandTest extends TestCase
         });
     }
 
-    public function test_uses_explicit_asaas_client_in_dependency_injection(): void
+    public function test_dispatches_one_reconcile_job_per_reconcilable_subscription(): void
     {
+        Log::spy();
+
+        $org1 = Organization::factory()->create();
+        $org2 = Organization::factory()->create();
+        $manualOrg = Organization::factory()->create();
+
+        Subscription::factory()->create([
+            'organization_id' => $org1->id,
+            'provider' => 'asaas',
+            'provider_subscription_id' => 'sub_1',
+            'status' => 'active',
+        ]);
+        Subscription::factory()->create([
+            'organization_id' => $org2->id,
+            'provider' => 'asaas',
+            'provider_subscription_id' => 'sub_2',
+            'status' => 'past_due',
+        ]);
+        Subscription::factory()->create([
+            'organization_id' => $manualOrg->id,
+            'provider' => 'manual',
+            'provider_subscription_id' => null,
+            'status' => 'active',
+        ]);
+
         $client = Mockery::mock(AsaasClient::class);
         $client->shouldNotReceive('getSubscription');
         $this->app->instance(AsaasClient::class, $client);
 
-        $command = $this->app->make(ReconcileAsaasCommand::class);
+        Queue::fake();
 
-        $reflection = new \ReflectionClass($command);
-        $asaasClientProperty = $reflection->getProperty('asaasClient');
-        $asaasClientProperty->setAccessible(true);
+        $exitCode = $this->artisan('subscriptions:reconcile-asaas')->run();
 
-        $this->assertSame($client, $asaasClientProperty->getValue($command));
+        $this->assertSame(0, $exitCode);
+        Queue::assertPushed(ReconcileAsaasRowJob::class, 2);
+        Queue::assertPushed(ReconcileAsaasRowJob::class, fn ($job) => $job->subscriptionId === Subscription::where('organization_id', $org1->id)->first()->id);
+        Queue::assertPushed(ReconcileAsaasRowJob::class, fn ($job) => $job->subscriptionId === Subscription::where('organization_id', $org2->id)->first()->id);
     }
 
     public function test_overdue_beyond_grace_rolls_back_when_audit_log_throws(): void

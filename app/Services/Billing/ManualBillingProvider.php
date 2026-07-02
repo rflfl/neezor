@@ -31,8 +31,10 @@ class ManualBillingProvider implements BillingProvider
 
     public function getCurrentSubscription(Organization $organization): ?Subscription
     {
-        return Subscription::where('organization_id', $organization->id)
-            ->latest()
+        return Subscription::query()
+            ->withoutGlobalScope('organization')
+            ->where('organization_id', $organization->id)
+            ->latest('id')
             ->first();
     }
 

@@ -103,17 +103,34 @@ class AsaasBillingProvider implements BillingProvider
 
         $client = $this->asaasClient();
 
+        $updatedRemote = null;
+
         if ($subscription->provider_subscription_id !== null) {
-            $client->updateSubscriptionValue(
+            $updatedRemote = $client->updateSubscriptionValue(
                 $subscription->provider_subscription_id,
                 $plan->price_cents,
             );
         }
 
-        $result = DB::transaction(function () use ($subscription, $plan, $actor, $organization) {
-            $subscription->update([
+        $result = DB::transaction(function () use ($subscription, $plan, $actor, $organization, $updatedRemote) {
+            $attributes = [
                 'plan_id' => $plan->id,
-            ]);
+            ];
+
+            $remoteNext = $updatedRemote?->nextDueDate;
+
+            if (is_string($remoteNext) && $remoteNext !== '') {
+                try {
+                    $attributes['next_charge_at'] = Carbon::parse($remoteNext);
+                } catch (Throwable) {
+                    // Malformed Asaas date — defer to the daily reconcile-asaas
+                    // command (ADR-006) to backfill. The plan change itself
+                    // still succeeds because we only persist what Asaas
+                    // accepted.
+                }
+            }
+
+            $subscription->update($attributes);
 
             if ($actor !== null) {
                 $subscription->forceFill(['plan_changed_by_user_id' => $actor->id])->save();
@@ -170,29 +187,94 @@ class AsaasBillingProvider implements BillingProvider
             throw new NoActiveSubscriptionException;
         }
 
-        $newAuthorizationId = $this->recreateAuthorizationOnAsaas($subscription, $organization);
+        $newAuthorizationId = null;
 
-        $result = DB::transaction(function () use ($subscription, $organization, $newAuthorizationId) {
-            $attributes = [
-                'status' => SubscriptionStatus::Active->value,
-            ];
+        try {
+            $newAuthorizationId = $this->recreateAuthorizationOnAsaas($subscription, $organization);
 
-            if ($newAuthorizationId !== null) {
-                $attributes['asaas_pix_authorization_id'] = $newAuthorizationId;
-            }
+            $result = DB::transaction(function () use ($subscription, $organization, $newAuthorizationId) {
+                $attributes = [
+                    'status' => SubscriptionStatus::Active->value,
+                ];
 
-            $subscription->update($attributes);
+                if ($newAuthorizationId !== null) {
+                    $attributes['asaas_pix_authorization_id'] = $newAuthorizationId;
+                }
 
-            $organization->update([
-                'status' => 'active',
+                $subscription->update($attributes);
+
+                $organization->update([
+                    'status' => 'active',
+                ]);
+
+                return $subscription->fresh();
+            });
+
+            BillingProviderResolver::forget($organization);
+
+            return $result;
+        } catch (Throwable $e) {
+            $this->rollbackOrphanedAuthorization($organization, $subscription, $newAuthorizationId, $e);
+
+            throw $e;
+        }
+    }
+
+    /**
+     * Cancel a newly-created Asaas authorization that the local DB
+     * transaction failed to commit, and write an audit row so the
+     * operator can reconcile manually if the rollback itself fails.
+     *
+     * The Asaas HTTP call is made outside the `DB::transaction` (it is
+     * itself a remote call that can fail); the audit log is best-effort.
+     * If the rollback call throws, we log both errors so the operator
+     * has a clear trail — the local `Subscription` row stays at its
+     * pre-resume status (`canceled` / `suspended`), and Asaas has an
+     * orphaned authorization that must be canceled manually via the
+     * Asaas dashboard.
+     */
+    private function rollbackOrphanedAuthorization(
+        Organization $organization,
+        Subscription $subscription,
+        ?string $newAuthorizationId,
+        Throwable $originalError,
+    ): void {
+        if ($newAuthorizationId === null) {
+            return;
+        }
+
+        try {
+            $this->asaasClient()->cancelPixAutomaticAuthorization($newAuthorizationId);
+        } catch (Throwable $rollbackError) {
+            Log::error('[asaas.billing] resume rollback failed: orphaned authorization', [
+                'organization_id' => $organization->id,
+                'subscription_id' => $subscription->id,
+                'orphaned_authorization_id' => $newAuthorizationId,
+                'original_error' => $originalError->getMessage(),
+                'rollback_error' => $rollbackError->getMessage(),
             ]);
 
-            return $subscription->fresh();
-        });
-
-        BillingProviderResolver::forget($organization);
-
-        return $result;
+            try {
+                $this->auditLogger->log(
+                    actor: auth()->user(),
+                    action: 'subscription.asaas_resume_orphan',
+                    target: $organization,
+                    metadata: [
+                        'source' => 'asaas_billing_provider',
+                        'subscription_id' => $subscription->id,
+                        'orphaned_authorization_id' => $newAuthorizationId,
+                        'original_error' => $originalError->getMessage(),
+                        'rollback_error' => $rollbackError->getMessage(),
+                    ],
+                );
+            } catch (Throwable $auditError) {
+                Log::error('[asaas.billing] resume rollback audit log write failed', [
+                    'organization_id' => $organization->id,
+                    'subscription_id' => $subscription->id,
+                    'audit_error' => $auditError->getMessage(),
+                ]);
+            }
+        }
     }
 
     public function extendTrial(Organization $organization, Carbon $newTrialEnd): Subscription
