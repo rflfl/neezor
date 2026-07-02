@@ -91,17 +91,28 @@ class ManualBillingProvider implements BillingProvider
         }
 
         return DB::transaction(function () use ($subscription, $plan, $actor, $organization) {
-            $subscription->update([
-                'plan_id' => $plan->id,
-            ]);
+            if ($subscription->status === 'trialing') {
+                $subscription->update([
+                    'plan_id' => $plan->id,
+                    'scheduled_plan_id' => null,
+                    'scheduled_plan_starts_at' => null,
+                ]);
+
+                $organization->update([
+                    'plan' => $plan->slug,
+                ]);
+            } else {
+                $scheduledStartsAt = $subscription->current_period_end ?? now();
+
+                $subscription->update([
+                    'scheduled_plan_id' => $plan->id,
+                    'scheduled_plan_starts_at' => $scheduledStartsAt,
+                ]);
+            }
 
             if ($actor !== null) {
                 $subscription->forceFill(['plan_changed_by_user_id' => $actor->id])->save();
             }
-
-            $organization->update([
-                'plan' => $plan->slug,
-            ]);
 
             return $subscription->fresh();
         });

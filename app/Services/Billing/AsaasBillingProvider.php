@@ -103,42 +103,44 @@ class AsaasBillingProvider implements BillingProvider
 
         $client = $this->asaasClient();
 
-        $updatedRemote = null;
-
         if ($subscription->provider_subscription_id !== null) {
-            $updatedRemote = $client->updateSubscriptionValue(
-                $subscription->provider_subscription_id,
-                $plan->price_cents,
-            );
+            try {
+                $client->updateSubscriptionValue(
+                    $subscription->provider_subscription_id,
+                    $plan->price_cents,
+                );
+            } catch (Throwable $e) {
+                Log::warning('[asaas.billing] changePlan: failed to update remote subscription value', [
+                    'organization_id' => $organization->id,
+                    'subscription_id' => $subscription->id,
+                    'exception' => $e->getMessage(),
+                ]);
+            }
         }
 
-        $result = DB::transaction(function () use ($subscription, $plan, $actor, $organization, $updatedRemote) {
-            $attributes = [
-                'plan_id' => $plan->id,
-            ];
+        $result = DB::transaction(function () use ($subscription, $plan, $actor, $organization) {
+            if ($subscription->status === 'trialing') {
+                $subscription->update([
+                    'plan_id' => $plan->id,
+                    'scheduled_plan_id' => null,
+                    'scheduled_plan_starts_at' => null,
+                ]);
 
-            $remoteNext = $updatedRemote?->nextDueDate;
+                $organization->update([
+                    'plan' => $plan->slug,
+                ]);
+            } else {
+                $scheduledStartsAt = $subscription->current_period_end ?? now();
 
-            if (is_string($remoteNext) && $remoteNext !== '') {
-                try {
-                    $attributes['next_charge_at'] = Carbon::parse($remoteNext);
-                } catch (Throwable) {
-                    // Malformed Asaas date — defer to the daily reconcile-asaas
-                    // command (ADR-006) to backfill. The plan change itself
-                    // still succeeds because we only persist what Asaas
-                    // accepted.
-                }
+                $subscription->update([
+                    'scheduled_plan_id' => $plan->id,
+                    'scheduled_plan_starts_at' => $scheduledStartsAt,
+                ]);
             }
-
-            $subscription->update($attributes);
 
             if ($actor !== null) {
                 $subscription->forceFill(['plan_changed_by_user_id' => $actor->id])->save();
             }
-
-            $organization->update([
-                'plan' => $plan->slug,
-            ]);
 
             return $subscription->fresh();
         });

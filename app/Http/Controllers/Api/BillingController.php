@@ -11,6 +11,7 @@ use App\Models\Organization;
 use App\Models\Plan;
 use App\Models\Subscription;
 use App\Services\Admin\AuditLogger;
+use App\Services\Billing\AsaasBillingProvider;
 use App\Services\Billing\BillingProvider;
 use App\Services\Billing\PlanEntitlement;
 use App\Services\TenantManager;
@@ -229,7 +230,7 @@ final class BillingController extends Controller
         $email = (string) ($request->input('email') ?? ($user?->email ?? ''));
 
         try {
-            $payload = $this->billing->subscribe($organization, $document, $email, $user);
+            $payload = $this->resolveAsaasProvider()->subscribe($organization, $document, $email, $user);
         } catch (AsaasValidationException $e) {
             return response()->json([
                 'message' => $e->getMessage(),
@@ -248,7 +249,7 @@ final class BillingController extends Controller
 
         $this->authorize('view', $organization);
 
-        $status = $this->billing->getAuthorizationStatus($organization);
+        $status = $this->resolveAsaasProvider()->getAuthorizationStatus($organization);
 
         return response()->json([
             'status' => $status,
@@ -268,6 +269,16 @@ final class BillingController extends Controller
     }
 
     /**
+     * Resolve the Asaas billing provider directly. Used by the subscribe
+     * flow which must always go through Asaas regardless of the tenant's
+     * current provider (manual tenants are switching TO Asaas).
+     */
+    private function resolveAsaasProvider(): AsaasBillingProvider
+    {
+        return app(AsaasBillingProvider::class);
+    }
+
+    /**
      * Project a subscription to the snapshot response shape.
      *
      * @return array<string, mixed>
@@ -275,6 +286,7 @@ final class BillingController extends Controller
     private function serializeSubscription(Subscription $subscription): array
     {
         $plan = $subscription->plan;
+        $scheduledPlan = $subscription->scheduledPlan;
 
         return [
             'id' => $subscription->id,
@@ -292,6 +304,14 @@ final class BillingController extends Controller
             'cancel_at_period_end' => (bool) $subscription->cancel_at_period_end,
             'cancel_scheduled_at' => optional($subscription->cancel_scheduled_at)->toIso8601String(),
             'plan_changed_by_user_id' => $subscription->plan_changed_by_user_id,
+            'scheduled_plan' => $scheduledPlan ? [
+                'id' => $scheduledPlan->id,
+                'slug' => $scheduledPlan->slug,
+                'name' => $scheduledPlan->name,
+                'price_cents' => $scheduledPlan->price_cents,
+                'currency' => $scheduledPlan->currency,
+            ] : null,
+            'scheduled_plan_starts_at' => optional($subscription->scheduled_plan_starts_at)->toIso8601String(),
         ];
     }
 

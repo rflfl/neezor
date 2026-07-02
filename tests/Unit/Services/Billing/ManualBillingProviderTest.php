@@ -201,23 +201,28 @@ class ManualBillingProviderTest extends TestCase
 
     // --- changePlan ---
 
-    public function test_change_plan_updates_subscription_plan_id()
+    public function test_change_plan_sets_scheduled_plan_id()
     {
         $newPlan = Plan::factory()->create(['slug' => 'enterprise', 'price_cents' => 49900]);
         Subscription::factory()->create([
             'organization_id' => $this->organization->id,
             'plan_id' => $this->plan->id,
+            'current_period_end' => now()->addDays(15),
         ]);
 
         $result = $this->billing->changePlan($this->organization, $newPlan);
 
         $this->assertDatabaseHas('subscriptions', [
             'id' => $result->id,
+            'scheduled_plan_id' => $newPlan->id,
+        ]);
+        $this->assertDatabaseMissing('subscriptions', [
+            'id' => $result->id,
             'plan_id' => $newPlan->id,
         ]);
     }
 
-    public function test_change_plan_mirrors_organization_plan()
+    public function test_change_plan_does_not_immediately_update_organization_plan()
     {
         $newPlan = Plan::factory()->create(['slug' => 'enterprise', 'price_cents' => 49900]);
         Subscription::factory()->create([
@@ -225,9 +230,15 @@ class ManualBillingProviderTest extends TestCase
             'plan_id' => $this->plan->id,
         ]);
 
+        $originalPlanSlug = $this->organization->plan;
+
         $this->billing->changePlan($this->organization, $newPlan);
 
         $this->assertDatabaseHas('organizations', [
+            'id' => $this->organization->id,
+            'plan' => $originalPlanSlug,
+        ]);
+        $this->assertDatabaseMissing('organizations', [
             'id' => $this->organization->id,
             'plan' => $newPlan->slug,
         ]);
