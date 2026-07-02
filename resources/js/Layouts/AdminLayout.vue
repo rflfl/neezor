@@ -34,17 +34,35 @@ const showingSidebar = ref(false);
 
 interface AdminNavItem {
   name: string;
-  href: string;
+  href?: string;
   icon: object;
+  children?: { name: string; href: string }[];
 }
 
 const adminNav: AdminNavItem[] = [
   { name: 'Dashboard', href: '/admin', icon: PhGauge },
   { name: 'Tenants', href: '/admin/tenants', icon: PhBuildings },
   { name: 'Users', href: '/admin/users', icon: PhUsers },
-  { name: 'Billing', href: '/admin/billing/plans', icon: PhCreditCard },
+  {
+    name: 'Billing',
+    icon: PhCreditCard,
+    children: [
+      { name: 'Plans', href: '/admin/billing/plans' },
+      { name: 'Settings', href: '/admin/billing/settings' },
+    ],
+  },
   { name: 'Audit Log', href: '/admin/audit-log', icon: PhClipboardText },
 ];
+
+const openMenus = ref<Set<string>>(new Set());
+
+function toggleMenu(name: string): void {
+  if (openMenus.value.has(name)) {
+    openMenus.value.delete(name);
+  } else {
+    openMenus.value.add(name);
+  }
+}
 </script>
 
 <template>
@@ -85,16 +103,50 @@ const adminNav: AdminNavItem[] = [
 
       <!-- Admin navigation -->
       <nav class="flex-1 p-4 space-y-1 overflow-y-auto">
-        <Link
-          v-for="item in adminNav"
-          :key="item.name"
-          :href="item.href"
-          class="flex items-center gap-3 px-4 py-3 rounded-xl text-muted hover:text-primary hover:bg-primary/5 transition-all group"
-          :class="{ 'bg-primary/10 text-primary': $page.url === item.href }"
-        >
-          <component :is="item.icon" class="w-5 h-5 group-hover:scale-110 transition-transform" />
-          <span class="font-medium">{{ item.name }}</span>
-        </Link>
+        <template v-for="item in adminNav" :key="item.name">
+          <!-- Regular nav item -->
+          <Link
+            v-if="!item.children"
+            :href="item.href!"
+            class="flex items-center gap-3 px-4 py-3 rounded-xl text-muted hover:text-primary hover:bg-primary/5 transition-all group"
+            :class="{ 'bg-primary/10 text-primary': $page.url.startsWith(item.href!) }"
+          >
+            <component :is="item.icon" class="w-5 h-5 group-hover:scale-110 transition-transform" />
+            <span class="font-medium">{{ item.name }}</span>
+          </Link>
+
+          <!-- Accordion submenu -->
+          <div v-else>
+            <button
+              @click="toggleMenu(item.name)"
+              class="w-full flex items-center gap-3 px-4 py-3 rounded-xl text-muted hover:text-primary hover:bg-primary/5 transition-all group"
+            >
+              <component :is="item.icon" class="w-5 h-5 group-hover:scale-110 transition-transform shrink-0" />
+              <span class="font-medium">{{ item.name }}</span>
+              <svg
+                class="ml-auto w-4 h-4 transition-transform"
+                :class="openMenus.has(item.name) ? 'rotate-90' : ''"
+                fill="none"
+                viewBox="0 0 24 24"
+                stroke="currentColor"
+              >
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" />
+              </svg>
+            </button>
+
+            <div v-show="openMenus.has(item.name)" class="ml-4 space-y-1 border-l-2 border-border/50 pl-2">
+              <Link
+                v-for="child in item.children"
+                :key="child.name"
+                :href="child.href"
+                class="flex items-center gap-3 px-4 py-2 rounded-lg text-sm text-muted hover:text-primary hover:bg-primary/5 transition-all group"
+                :class="{ 'text-primary font-semibold': $page.url === child.href }"
+              >
+                <span>{{ child.name }}</span>
+              </Link>
+            </div>
+          </div>
+        </template>
       </nav>
     </aside>
 

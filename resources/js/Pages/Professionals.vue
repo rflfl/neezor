@@ -2,11 +2,14 @@
 import { ref, reactive, onMounted } from 'vue';
 import { PhUsers, PhPlus, PhMagnifyingGlass, PhX, PhPencil, PhTrash, PhPhone, PhEnvelope, PhPercent } from '@phosphor-icons/vue';
 import AppLayout from '@/Layouts/AppLayout.vue';
+import PlanCapLimitErrorBanner from '@/Components/PlanCapLimitErrorBanner.vue';
 import { useApi } from '@/composables/useApi';
 import { useMask } from '@/composables/useMask';
+import { usePlanCapLimitError } from '@/composables/usePlanCapLimitError';
 
 const api = useApi();
 const { maskPhone } = useMask();
+const { capLimitError, reset: resetCapLimitError, handleApiError: handleCapLimitError } = usePlanCapLimitError();
 
 const professionals = ref([]);
 const search = ref('');
@@ -55,6 +58,8 @@ function openModal(professional = null) {
   } else {
     editingProfessional.value = null;
     Object.assign(form, initialState);
+    errors.value = {};
+    resetCapLimitError();
   }
   showModal.value = true;
 }
@@ -64,11 +69,13 @@ function closeModal() {
   editingProfessional.value = null;
   Object.assign(form, initialState);
   errors.value = {};
+  resetCapLimitError();
 }
 
 async function saveProfessional() {
   loading.value = true;
   errors.value = {};
+  resetCapLimitError();
   try {
     if (editingProfessional.value) {
       await api.put(`/professionals/${editingProfessional.value.id}`, { ...form });
@@ -78,7 +85,7 @@ async function saveProfessional() {
     closeModal();
     fetchProfessionals();
   } catch (e: any) {
-    if (e.response?.data?.errors) {
+    if (!handleCapLimitError(e) && e.response?.data?.errors) {
       errors.value = e.response.data.errors;
     }
     console.error('Erro ao salvar profissional:', e);
@@ -205,6 +212,11 @@ async function deleteProfessional(professional: any) {
           </div>
 
           <form @submit.prevent="saveProfessional" class="space-y-4">
+            <PlanCapLimitErrorBanner
+              :message="capLimitError ?? ''"
+              test-id="professional-cap-limit-error"
+              @dismiss="resetCapLimitError"
+            />
             <div>
               <label class="block text-sm font-medium text-text dark:text-white mb-2">Nome *</label>
               <input v-model="form.name" type="text" required class="w-full px-4 py-2 bg-secondary/30 dark:bg-zinc-800 border border-border/50 rounded-xl focus:border-teal-600 focus:ring-2 focus:ring-teal-600/20 outline-none" />

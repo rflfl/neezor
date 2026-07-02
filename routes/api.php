@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Api\AppointmentController;
+use App\Http\Controllers\Api\BillingController;
 use App\Http\Controllers\Api\CashRegisterController;
 use App\Http\Controllers\Api\CashTransactionController;
 use App\Http\Controllers\Api\CustomerController;
@@ -24,6 +25,14 @@ Route::get('/user', function (Request $request) {
 
 Route::middleware(['auth', TenantMiddleware::class, 'throttle:120,1'])->group(function () {
     Route::get('/dashboard', DashboardController::class);
+
+    // Billing portal
+    Route::get('/billing/snapshot', [BillingController::class, 'snapshot']);
+    Route::post('/billing/change-plan', [BillingController::class, 'changePlan']);
+    Route::post('/billing/schedule-cancel', [BillingController::class, 'scheduleCancel']);
+    Route::post('/billing/cancel-scheduled-cancel', [BillingController::class, 'cancelScheduledCancel']);
+    Route::post('/billing/subscribe', [BillingController::class, 'subscribe']);
+    Route::get('/billing/subscribe/status', [BillingController::class, 'subscribeStatus']);
 
     // Rotas específicas DEVEM vir antes dos apiResource para evitar conflito
     Route::get('/services/categories', [ServiceController::class, 'categories']);

@@ -3,38 +3,44 @@
 namespace Database\Seeders;
 
 use App\Models\Plan;
+use App\Support\Billing\PlanDefaults;
 use Illuminate\Database\Seeder;
+use InvalidArgumentException;
 
 class PlanSeeder extends Seeder
 {
+    private const METADATA = [
+        'basic' => [
+            'name' => 'Basic',
+            'description' => 'Plano básico para pequenos salões',
+        ],
+        'pro' => [
+            'name' => 'Pro',
+            'description' => 'Plano profissional para salões em crescimento',
+        ],
+        'enterprise' => [
+            'name' => 'Enterprise',
+            'description' => 'Plano enterprise para grandes redes',
+        ],
+    ];
+
     public function run(): void
     {
-        $plans = [
-            [
-                'slug' => 'basic',
-                'name' => 'Basic',
-                'price_cents' => 0, // TODO: definir preco via admin UI
-                'description' => 'Plano básico para pequenos salões',
-            ],
-            [
-                'slug' => 'pro',
-                'name' => 'Pro',
-                'price_cents' => 0, // TODO: definir preco via admin UI
-                'description' => 'Plano profissional para salões em crescimento',
-            ],
-            [
-                'slug' => 'enterprise',
-                'name' => 'Enterprise',
-                'price_cents' => 0, // TODO: definir preco via admin UI
-                'description' => 'Plano enterprise para grandes redes',
-            ],
-        ];
+        foreach (PlanDefaults::LAUNCH_PLANS as $slug => $defaults) {
+            $payload = ['slug' => $slug] + self::metadataFor($slug) + $defaults;
 
-        foreach ($plans as $plan) {
-            Plan::firstOrCreate(
-                ['slug' => $plan['slug']],
-                $plan
+            Plan::firstOrCreate(['slug' => $payload['slug']], $payload);
+        }
+    }
+
+    public function metadataFor(string $slug): array
+    {
+        if (! isset(self::METADATA[$slug])) {
+            throw new InvalidArgumentException(
+                "PlanSeeder is missing metadata for plan slug [{$slug}]"
             );
         }
+
+        return self::METADATA[$slug];
     }
 }

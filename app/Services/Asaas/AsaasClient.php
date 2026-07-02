@@ -1,0 +1,235 @@
+<?php
+
+namespace App\Services\Asaas;
+
+use App\Exceptions\Asaas\AsaasAuthException;
+use App\Exceptions\Asaas\AsaasNotFoundException;
+use App\Exceptions\Asaas\AsaasServerException;
+use App\Exceptions\Billing\AsaasValidationException;
+use App\Models\BillingSetting;
+use App\Services\Asaas\Dto\AsaasCustomer;
+use App\Services\Asaas\Dto\AsaasPayment;
+use App\Services\Asaas\Dto\AsaasPixAuthorization;
+use App\Services\Asaas\Dto\AsaasSubscription;
+use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Http\Client\Response;
+use Illuminate\Support\Facades\Http;
+
+class AsaasClient
+{
+    public function __construct(
+        private readonly string $baseUrl,
+        private readonly string $accessToken,
+        private readonly int $timeout = 15,
+        private readonly int $maxRetries = 3,
+    ) {}
+
+    public static function fromConfig(): self
+    {
+        $config = config('billing.asaas', []);
+
+        $sandbox = (bool) ($config['sandbox'] ?? true);
+        $baseUrl = $sandbox
+            ? (string) ($config['base_url_sandbox'] ?? 'https://sandbox.asaas.com/api/v3')
+            : (string) ($config['base_url_production'] ?? 'https://api.asaas.com/v3');
+
+        $timeout = (int) ($config['timeout'] ?? 15);
+        if ($timeout < 1) {
+            $timeout = 15;
+        }
+
+        $maxRetries = (int) ($config['retry_attempts'] ?? 3);
+        if ($maxRetries < 0) {
+            $maxRetries = 0;
+        }
+
+        return new self(
+            baseUrl: $baseUrl,
+            accessToken: (string) ($config['api_key'] ?? ''),
+            timeout: $timeout,
+            maxRetries: $maxRetries,
+        );
+    }
+
+    public static function fromBillingSetting(BillingSetting $setting): self
+    {
+        $sandbox = (bool) $setting->sandbox;
+        $baseUrl = $sandbox
+            ? (string) config('billing.asaas.base_url_sandbox', 'https://sandbox.asaas.com/api/v3')
+            : (string) config('billing.asaas.base_url_production', 'https://api.asaas.com/v3');
+
+        $timeout = (int) config('billing.asaas.timeout', 15);
+        $maxRetries = (int) config('billing.asaas.retry_attempts', 3);
+
+        return new self(
+            baseUrl: $baseUrl,
+            accessToken: $setting->api_key,
+            timeout: $timeout,
+            maxRetries: $maxRetries,
+        );
+    }
+
+    public function getSubscription(string $subscriptionId): AsaasSubscription
+    {
+        $payload = $this->request('GET', "/subscriptions/{$subscriptionId}");
+
+        return AsaasSubscription::fromArray($payload);
+    }
+
+    public function createCustomer(string $name, string $email, string $cpfCnpj, ?int $organizationId = null): AsaasCustomer
+    {
+        $body = [
+            'name' => $name,
+            'email' => $email,
+            'cpfCnpj' => $cpfCnpj,
+        ];
+
+        if ($organizationId !== null) {
+            $body['externalReference'] = "neezor-org-{$organizationId}";
+        }
+
+        $payload = $this->request('POST', '/customers', $body);
+
+        return AsaasCustomer::fromArray($payload);
+    }
+
+    public function createPixAutomaticAuthorization(string $customerId, string $planSlug, int $valueCents): AsaasPixAuthorization
+    {
+        $payload = $this->request('POST', '/pix/automatic/authorizations', [
+            'customer' => $customerId,
+            'externalReference' => $planSlug,
+            'value' => $valueCents / 100,
+            'paymentCreationMode' => 'SUBSCRIPTION',
+            'retryPolicy' => 'ALLOW_THREE_IN_SEVEN_DAYS',
+            'frequency' => 'MONTHLY',
+            'immediateQrCode' => [
+                'enabled' => true,
+                'expirationSeconds' => 300,
+            ],
+        ]);
+
+        return AsaasPixAuthorization::fromArray($payload);
+    }
+
+    public function getPixAutomaticAuthorization(string $authorizationId): AsaasPixAuthorization
+    {
+        $payload = $this->request('GET', "/pix/automatic/authorizations/{$authorizationId}");
+
+        return AsaasPixAuthorization::fromArray($payload);
+    }
+
+    public function cancelPixAutomaticAuthorization(string $authorizationId): void
+    {
+        $this->request('DELETE', "/pix/automatic/authorizations/{$authorizationId}");
+    }
+
+    public function updateSubscriptionValue(string $subscriptionId, int $newValueCents): AsaasSubscription
+    {
+        $payload = $this->request('PUT', "/subscriptions/{$subscriptionId}", [
+            'value' => $newValueCents / 100,
+        ]);
+
+        return AsaasSubscription::fromArray($payload);
+    }
+
+    public function cancelSubscription(string $subscriptionId): void
+    {
+        $this->request('DELETE', "/subscriptions/{$subscriptionId}");
+    }
+
+    public function listPayments(string $subscriptionId, int $limit = 5): array
+    {
+        $payload = $this->request('GET', '/payments', [
+            'subscription' => $subscriptionId,
+            'limit' => $limit,
+        ]);
+
+        $data = $payload['data'] ?? [];
+
+        return array_map(
+            static fn (array $row): AsaasPayment => AsaasPayment::fromArray($row),
+            $data,
+        );
+    }
+
+    public function testConnection(): void
+    {
+        $this->request('GET', '/customers', ['limit' => 1]);
+    }
+
+    private function request(string $method, string $path, ?array $body = null): array
+    {
+        $pending = Http::withHeaders($this->headers())
+            ->acceptJson()
+            ->asJson()
+            ->timeout($this->timeout)
+            ->retry($this->maxRetries, function (int $attempt): int {
+                $delay = 1000 * (2 ** ($attempt - 1));
+
+                return min($delay, 8000);
+            }, throw: false)
+            ->baseUrl($this->baseUrl);
+
+        try {
+            $response = match (strtoupper($method)) {
+                'GET' => $pending->get($path, $body ?? []),
+                'POST' => $pending->post($path, $body ?? []),
+                'PUT' => $pending->put($path, $body ?? []),
+                'DELETE' => $pending->delete($path, $body ?? []),
+                default => throw new AsaasServerException("Unsupported HTTP method: {$method}"),
+            };
+        } catch (ConnectionException $e) {
+            throw new AsaasServerException('Asaas connection failed: '.$e->getMessage(), $e);
+        }
+
+        return $this->handleResponse($response, $path, $method);
+    }
+
+    private function handleResponse(Response $response, string $path, string $method): array
+    {
+        $status = $response->status();
+
+        if ($status >= 200 && $status < 300) {
+            $body = $response->json();
+
+            return is_array($body) ? $body : [];
+        }
+
+        if ($status === 401 || $status === 403) {
+            throw new AsaasAuthException(
+                "Asaas auth failed ({$method} {$path}): ".$response->body(),
+            );
+        }
+
+        if ($status === 404) {
+            throw new AsaasNotFoundException(
+                "Asaas resource not found ({$method} {$path}): ".$response->body(),
+            );
+        }
+
+        if ($status >= 400 && $status < 500) {
+            $errors = $response->json('errors') ?? [];
+            $message = $response->json('message') ?? $response->body();
+
+            throw new AsaasValidationException(
+                "Asaas validation failed ({$method} {$path}): {$message}",
+                is_array($errors) ? $errors : [],
+            );
+        }
+
+        throw new AsaasServerException(
+            "Asaas server error ({$status}) on ({$method} {$path}): ".$response->body(),
+        );
+    }
+
+    private function headers(): array
+    {
+        $appVersion = trim((string) config('app.version', '0.1.0'));
+
+        return [
+            'User-Agent' => "Neezor/{$appVersion}",
+            'Content-Type' => 'application/json',
+            'access_token' => $this->accessToken,
+        ];
+    }
+}

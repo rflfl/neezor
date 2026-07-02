@@ -4,6 +4,7 @@ namespace Tests\Unit\Models;
 
 use App\Models\Plan;
 use Carbon\Carbon;
+use Illuminate\Database\Eloquent\Casts\ArrayObject;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -45,5 +46,38 @@ class PlanTest extends TestCase
         $plan = Plan::factory()->create(['is_active' => true]);
 
         $this->assertTrue($plan->is_active);
+    }
+
+    public function test_features_reads_through_as_array_object_cast()
+    {
+        $plan = Plan::factory()->create(['features' => ['max_customers' => 50]]);
+
+        $this->assertInstanceOf(ArrayObject::class, $plan->features);
+        $this->assertSame(50, $plan->fresh()->features->max_customers);
+    }
+
+    public function test_features_mutation_round_trips_through_cast()
+    {
+        $plan = Plan::factory()->create(['features' => ['max_customers' => 50]]);
+
+        $plan->features->max_customers = 100;
+        $plan->save();
+
+        $this->assertSame(100, $plan->fresh()->features->max_customers);
+    }
+
+    public function test_factory_default_trial_days_is_14()
+    {
+        $plan = Plan::factory()->create();
+
+        $this->assertSame(14, $plan->trial_days);
+    }
+
+    public function test_trial_days_is_cast_to_integer()
+    {
+        $plan = Plan::factory()->create(['trial_days' => 7]);
+
+        $this->assertIsInt($plan->fresh()->trial_days);
+        $this->assertSame(7, $plan->fresh()->trial_days);
     }
 }

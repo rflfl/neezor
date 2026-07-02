@@ -115,8 +115,8 @@ async function fetchServiceCategories() {
 }
 
 function changeDate(days: number) {
-  const date = new Date(selectedDate.value);
-  date.setDate(date.getDate() + days);
+  const [y, m, d] = selectedDate.value.split('-').map(Number);
+  const date = new Date(y, m - 1, d + days);
   selectedDate.value = localDateStr(date);
   currentMonth.value = new Date(date.getFullYear(), date.getMonth(), 1);
   fetchAppointments();

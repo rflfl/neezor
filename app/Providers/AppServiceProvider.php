@@ -15,13 +15,13 @@ use App\Models\Service;
 use App\Models\ServiceCategory;
 use App\Models\User;
 use App\Policies\AppointmentPolicy;
+use App\Policies\BillingPolicy;
 use App\Policies\CashRegisterPolicy;
 use App\Policies\CashTransactionPolicy;
 use App\Policies\CustomerPolicy;
 use App\Policies\DailyServiceEntryPolicy;
 use App\Policies\ExpenseCategoryPolicy;
 use App\Policies\MonthlyExpensePolicy;
-use App\Policies\OrganizationPolicy;
 use App\Policies\ProfessionalPolicy;
 use App\Policies\ServiceCategoryPolicy;
 use App\Policies\ServicePolicy;
@@ -54,7 +54,7 @@ class AppServiceProvider extends ServiceProvider
         Gate::policy(DailyServiceEntry::class, DailyServiceEntryPolicy::class);
         Gate::policy(CashTransaction::class, CashTransactionPolicy::class);
         Gate::policy(MonthlyExpense::class, MonthlyExpensePolicy::class);
-        Gate::policy(Organization::class, OrganizationPolicy::class);
+        Gate::policy(Organization::class, BillingPolicy::class);
         Gate::policy(ServiceCategory::class, ServiceCategoryPolicy::class);
         Gate::policy(ExpenseCategory::class, ExpenseCategoryPolicy::class);
 

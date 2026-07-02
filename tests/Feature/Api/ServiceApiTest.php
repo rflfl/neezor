@@ -6,13 +6,16 @@ use App\Models\Organization;
 use App\Models\Service;
 use App\Models\ServiceCategory;
 use App\Models\User;
+use App\Services\TenantManager;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\Concerns\SeedsBasicPlan;
 use Tests\TestCase;
 
 class ServiceApiTest extends TestCase
 {
     use RefreshDatabase;
+    use SeedsBasicPlan;
 
     protected User $user;
 
@@ -421,5 +424,125 @@ class ServiceApiTest extends TestCase
             ->assertJsonValidationErrors(['category_ids']);
 
         $this->assertTrue($service->categories()->where('service_categories.id', $category->id)->exists(), 'Existing categories must not be detached by null');
+    }
+
+    // --- Cap enforcement (task_09) ---
+
+    // test
+    public function test_create_returns_cap_exceeded_422_when_at_max_services()
+    {
+        $this->seedBasicPlanWithCap(1, 'services');
+        Service::factory()->create(['organization_id' => $this->organization->id]);
+
+        $response = $this->actingAs($this->user)
+            ->postJson('/api/services', [
+                'name' => 'Second Service',
+                'duration_minutes' => 30,
+                'price' => 50,
+                'professional_percentage' => 50,
+                'salon_percentage' => 50,
+            ]);
+
+        $response->assertStatus(422)
+            ->assertJsonFragment([
+                'error' => 'plan_limit_exceeded',
+                'resource' => 'services',
+                'limit' => 1,
+                'used' => 1,
+            ]);
+
+        $this->assertDatabaseCount('services', 1);
+    }
+
+    // test
+    public function test_super_admin_bypasses_service_cap()
+    {
+        $this->seedBasicPlanWithCap(0, 'services');
+
+        $superAdmin = User::factory()->superAdmin()->create();
+        TenantManager::clearCurrentTenant();
+
+        $response = $this->actingAs($superAdmin)
+            ->postJson('/api/services', [
+                'name' => 'Super Admin Service',
+                'duration_minutes' => 30,
+                'price' => 50,
+                'professional_percentage' => 50,
+                'salon_percentage' => 50,
+            ]);
+
+        $response->assertCreated()
+            ->assertJsonFragment(['name' => 'Super Admin Service']);
+    }
+
+    // test
+    public function test_soft_deleted_services_do_not_count_toward_cap()
+    {
+        $this->seedBasicPlanWithCap(1, 'services');
+        $softDeleted = Service::factory()->create(['organization_id' => $this->organization->id]);
+        $softDeleted->delete();
+
+        $response = $this->actingAs($this->user)
+            ->postJson('/api/services', [
+                'name' => 'New Service',
+                'duration_minutes' => 30,
+                'price' => 50,
+                'professional_percentage' => 50,
+                'salon_percentage' => 50,
+            ]);
+
+        $response->assertCreated()
+            ->assertJsonFragment(['name' => 'New Service']);
+    }
+
+    // test
+    public function test_create_response_shape_is_unchanged_below_cap()
+    {
+        $this->seedBasicPlanWithCap(10, 'services');
+
+        $response = $this->actingAs($this->user)
+            ->postJson('/api/services', [
+                'name' => 'Corte Feminino',
+                'duration_minutes' => 60,
+                'price' => 80.00,
+                'professional_percentage' => 40,
+                'salon_percentage' => 60,
+            ]);
+
+        $response->assertCreated()
+            ->assertJsonStructure([
+                'id',
+                'name',
+                'duration_minutes',
+                'price',
+                'professional_percentage',
+                'salon_percentage',
+                'organization_id',
+                'created_at',
+                'updated_at',
+            ])
+            ->assertJsonFragment(['name' => 'Corte Feminino'])
+            ->assertJsonFragment(['organization_id' => $this->organization->id]);
+    }
+
+    // test
+    public function test_cross_field_percentage_check_runs_before_cap_check()
+    {
+        $this->seedBasicPlanWithCap(1, 'services');
+        Service::factory()->create(['organization_id' => $this->organization->id]);
+
+        $response = $this->actingAs($this->user)
+            ->postJson('/api/services', [
+                'name' => 'Bad Percentages',
+                'duration_minutes' => 30,
+                'price' => 50,
+                'professional_percentage' => 30,
+                'salon_percentage' => 60,
+            ]);
+
+        $response->assertUnprocessable()
+            ->assertJsonValidationErrors(['salon_percentage']);
+
+        $this->assertDatabaseCount('services', 1);
     }
 }

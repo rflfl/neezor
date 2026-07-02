@@ -4,10 +4,14 @@ namespace App\Http\Middleware;
 
 use Closure;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Log;
+use Symfony\Component\HttpFoundation\Response;
 
 class SecurityHeaders
 {
-    public function handle(Request $request, Closure $next)
+    private static bool $warnedUnknownScheme = false;
+
+    public function handle(Request $request, Closure $next): Response
     {
         $response = $next($request);
 
@@ -24,12 +28,13 @@ class SecurityHeaders
         }
 
         $viteHost = env('VITE_DEV_HOST', 'http://127.0.0.1:5173');
+        $viteWsHost = $this->deriveWebSocketHost($viteHost);
         $isDev = ! app()->environment('production');
 
         $scriptSrc = "'self' 'unsafe-inline' 'unsafe-eval' https://static.cloudflareinsights.com"
             .($isDev ? ' '.$viteHost : '');
         $connectSrc = "'self' https://static.cloudflareinsights.com"
-            .($isDev ? ' ws://127.0.0.1:5173 http://127.0.0.1:5173' : '');
+            .($isDev ? ' '.$viteWsHost.' '.$viteHost : '');
 
         $csp = "default-src 'self'; "
              ."script-src {$scriptSrc}; "
@@ -46,5 +51,42 @@ class SecurityHeaders
         $response->headers->remove('X-Powered-By');
 
         return $response;
+    }
+
+    /**
+     * Derive the WebSocket host from a `VITE_DEV_HOST` value.
+     *
+     * Handles http, https, ws, wss, and empty string (falls back to
+     * the documented default). Unrecognized schemes produce a warning
+     * logged once per process lifetime.
+     */
+    private function deriveWebSocketHost(string $viteHost): string
+    {
+        if ($viteHost === '') {
+            $viteHost = 'http://127.0.0.1:5173';
+        }
+
+        $scheme = parse_url($viteHost, PHP_URL_SCHEME);
+
+        return match ($scheme) {
+            'https' => preg_replace('/^https:/', 'wss:', $viteHost),
+            'http' => preg_replace('/^http:/', 'ws:', $viteHost),
+            'ws', 'wss' => $viteHost,
+            default => $this->warnUnknownScheme($viteHost),
+        };
+    }
+
+    private function warnUnknownScheme(string $viteHost): string
+    {
+        if (self::$warnedUnknownScheme) {
+            return $viteHost;
+        }
+        self::$warnedUnknownScheme = true;
+
+        Log::warning('[security-headers] VITE_DEV_HOST has no recognized scheme; WebSocket CSP entry will be invalid', [
+            'vite_host' => $viteHost,
+        ]);
+
+        return $viteHost;
     }
 }

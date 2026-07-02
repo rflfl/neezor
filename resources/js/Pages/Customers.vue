@@ -3,11 +3,14 @@ import { ref, reactive, onMounted } from 'vue';
 import { router } from '@inertiajs/vue3';
 import { PhUsers, PhPlus, PhMagnifyingGlass, PhX, PhPencil, PhTrash, PhPhone, PhEnvelope, PhCalendar, PhCake, PhEye, PhCaretLeft, PhCaretRight } from '@phosphor-icons/vue';
 import AppLayout from '@/Layouts/AppLayout.vue';
+import PlanCapLimitErrorBanner from '@/Components/PlanCapLimitErrorBanner.vue';
 import { useApi } from '@/composables/useApi';
 import { useMask } from '@/composables/useMask';
+import { usePlanCapLimitError } from '@/composables/usePlanCapLimitError';
 
 const api = useApi();
 const { maskPhone } = useMask();
+const { capLimitError, reset: resetCapLimitError, handleApiError: handleCapLimitError } = usePlanCapLimitError();
 
 const customers = ref([]);
 const search = ref('');
@@ -69,6 +72,8 @@ function onStatusFilterChange() {
 }
 
 function openModal(customer = null) {
+  errors.value = {};
+  resetCapLimitError();
   if (customer) {
     editingCustomer.value = customer;
     form.name = customer.name;
@@ -80,7 +85,6 @@ function openModal(customer = null) {
   } else {
     editingCustomer.value = null;
     Object.assign(form, initialState);
-    errors.value = {};
   }
   showModal.value = true;
 }
@@ -90,11 +94,13 @@ function closeModal() {
   editingCustomer.value = null;
   Object.assign(form, initialState);
   errors.value = {};
+  resetCapLimitError();
 }
 
 async function saveCustomer() {
   loading.value = true;
   errors.value = {};
+  resetCapLimitError();
   try {
     if (editingCustomer.value) {
       await api.put(`/customers/${editingCustomer.value.id}`, { ...form });
@@ -104,7 +110,9 @@ async function saveCustomer() {
     closeModal();
     fetchCustomers();
   } catch (e: any) {
-    if (e.response?.data?.errors) {
+    if (handleCapLimitError(e)) {
+      // cap-limit branch already populated capLimitError
+    } else if (e.response?.data?.errors) {
       errors.value = e.response.data.errors;
     } else {
       console.error('Erro ao salvar cliente:', e);
@@ -282,6 +290,11 @@ async function deleteCustomer(customer: any) {
           </div>
 
           <form @submit.prevent="saveCustomer" class="space-y-4">
+            <PlanCapLimitErrorBanner
+              :message="capLimitError ?? ''"
+              test-id="customer-cap-limit-error"
+              @dismiss="resetCapLimitError"
+            />
             <div>
               <label class="block text-sm font-medium text-text dark:text-white mb-2">Nome *</label>
               <input v-model="form.name" type="text" required class="w-full px-4 py-2 bg-secondary/30 dark:bg-zinc-800 border border-border/50 rounded-xl focus:border-teal-600 focus:ring-2 focus:ring-teal-600/20 outline-none" />

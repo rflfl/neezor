@@ -7,12 +7,12 @@ use App\Http\Requests\Admin\Billing\ArchivePlanRequest;
 use App\Http\Requests\Admin\Billing\StorePlanRequest;
 use App\Http\Requests\Admin\Billing\UpdatePlanRequest;
 use App\Models\Plan;
-use App\Models\Subscription;
 use App\Services\Admin\AuditLogger;
-use Illuminate\Http\JsonResponse;
+use App\Support\Billing\PlanDefaults;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -21,6 +21,24 @@ class PlanController extends Controller
     public function __construct(
         private AuditLogger $auditLogger,
     ) {}
+
+    /**
+     * Project a plan to the audited-attribute snapshot used for the
+     * `before`/`after` blocks of plan audit rows. Every attribute that the
+     * update form can change must be captured here so a super-admin cannot
+     * silently change a limit or trial window without a diff being written.
+     *
+     * @return array<string, mixed>
+     */
+    private function auditSnapshot(Plan $plan): array
+    {
+        return [
+            'name' => $plan->name,
+            'price_cents' => $plan->price_cents,
+            'features' => $plan->features,
+            'trial_days' => $plan->trial_days,
+        ];
+    }
 
     public function index(Request $request): Response
     {
@@ -89,7 +107,7 @@ class PlanController extends Controller
         ];
     }
 
-    public function store(StorePlanRequest $request): JsonResponse
+    public function store(StorePlanRequest $request)
     {
         Gate::authorize('access-admin');
 
@@ -102,6 +120,8 @@ class PlanController extends Controller
                 'price_cents' => $validated['price_cents'],
                 'currency' => $validated['currency'] ?? 'BRL',
                 'description' => $validated['description'] ?? null,
+                'features' => $validated['features'] ?? null,
+                'trial_days' => $validated['trial_days'] ?? PlanDefaults::BASIC['trial_days'],
                 'is_active' => true,
                 'archived_at' => null,
             ]);
@@ -110,23 +130,19 @@ class PlanController extends Controller
                 AuditLogger::superAdminActor(),
                 'plan.create',
                 $plan,
-                [
-                    'slug' => $plan->slug,
-                    'name' => $plan->name,
-                    'price_cents' => $plan->price_cents,
-                ]
+                array_merge(
+                    ['slug' => $plan->slug],
+                    $this->auditSnapshot($plan),
+                )
             );
 
             return $plan;
         });
 
-        return response()->json([
-            'message' => 'Plan created successfully.',
-            'plan' => $plan,
-        ], 201);
+        return back(303)->with('success', 'Plan created successfully.');
     }
 
-    public function update(UpdatePlanRequest $request, Plan $plan): JsonResponse
+    public function update(UpdatePlanRequest $request, Plan $plan)
     {
         Gate::authorize('access-admin');
 
@@ -145,56 +161,62 @@ class PlanController extends Controller
                 ->whereIn('subscriptions.status', ['active', 'trialing'])
                 ->sum('plans.price_cents');
 
-            $threshold = (int) round($totalMrr * (float) config('billing.mrr_change_threshold'));
+            $threshold = $totalMrr > 0
+                ? (int) round($totalMrr * (float) config('billing.mrr_change_threshold'))
+                : PHP_INT_MAX;
 
             if (abs($impactCents) > $threshold) {
-                return response()->json([
-                    'message' => 'Price change rejected: the MRR impact exceeds the configured threshold.',
-                    'impact_cents' => $impactCents,
-                    'threshold_cents' => $threshold,
-                    'total_mrr_cents' => $totalMrr,
-                ], 422);
+                $this->auditLogger->log(
+                    AuditLogger::superAdminActor(),
+                    'plan.update_rejected',
+                    $plan,
+                    [
+                        'reason' => 'mrr_threshold_exceeded',
+                        'attempted_price_cents' => (int) $validated['price_cents'],
+                        'current_price_cents' => (int) $plan->price_cents,
+                        'impact_cents' => (int) $impactCents,
+                        'threshold_cents' => $threshold,
+                        'active_subscriptions_count' => $activeSubscriptionsCount,
+                    ]
+                );
+
+                throw ValidationException::withMessages([
+                    'price_cents' => 'Price change rejected: the MRR impact exceeds the configured threshold.',
+                ]);
             }
         }
 
         $plan = DB::transaction(function () use ($plan, $validated) {
-            $before = [
-                'price_cents' => $plan->price_cents,
-                'name' => $plan->name,
-            ];
+            $before = $this->auditSnapshot($plan);
 
             $plan->update($validated);
 
+            $after = $plan->fresh();
+
             $this->auditLogger->log(
                 AuditLogger::superAdminActor(),
-                'plan.update_price',
+                'plan.update',
                 $plan,
                 [
                     'before' => $before,
-                    'after' => [
-                        'price_cents' => $plan->fresh()->price_cents,
-                        'name' => $plan->fresh()->name,
-                    ],
+                    'after' => $this->auditSnapshot($after),
                 ]
             );
 
-            return $plan->fresh();
+            return $after;
         });
 
-        return response()->json([
-            'message' => 'Plan updated successfully.',
-            'plan' => $plan,
-        ]);
+        return back(303)->with('success', 'Plan updated successfully.');
     }
 
-    public function archive(ArchivePlanRequest $request, Plan $plan): JsonResponse
+    public function archive(ArchivePlanRequest $request, Plan $plan)
     {
         Gate::authorize('access-admin');
 
         if ($plan->archived_at !== null) {
-            return response()->json([
-                'message' => 'Plan is already archived.',
-            ], 422);
+            throw ValidationException::withMessages([
+                'plan' => 'Plan is already archived.',
+            ]);
         }
 
         $validated = $request->validated();
@@ -217,9 +239,6 @@ class PlanController extends Controller
             return $plan->fresh();
         });
 
-        return response()->json([
-            'message' => 'Plan archived successfully.',
-            'plan' => $plan,
-        ]);
+        return back(303)->with('success', 'Plan archived successfully.');
     }
 }

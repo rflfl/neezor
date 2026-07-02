@@ -1,15 +1,64 @@
 <script setup lang="ts">
-import { ref, computed, onMounted } from 'vue';
+import { ref, computed, onMounted, onUnmounted, watch } from 'vue';
 import { Head } from '@inertiajs/vue3';
 import { PhArrowRight, PhCalendarCheck, PhUsers, PhChartLineUp, PhCoins, PhScissors, PhCheckCircle, PhStar, PhQuotes, PhCaretDown } from '@phosphor-icons/vue';
 import { Link } from '@inertiajs/vue3';
 
 const isScrolled = ref(false);
+const jsonLdScript = ref<HTMLScriptElement | null>(null);
+
+// SEO + Schema
+const jsonLd = computed(() => ({
+  '@context': 'https://schema.org',
+  '@type': 'SoftwareApplication',
+  'name': 'Neezor',
+  'applicationCategory': 'BusinessApplication',
+  'description': 'Neezor é o sistema completo para gestão de salão de beleza. Controle agenda, clientes, caixa, comissões e lucro mensal em uma plataforma simples e moderna.',
+  'operatingSystem': 'Web',
+  'offers': {
+    '@type': 'Offer',
+    'price': '0',
+    'priceCurrency': 'BRL',
+  },
+  'aggregateRating': {
+    '@type': 'AggregateRating',
+    'ratingValue': '4.9',
+    'ratingCount': '128',
+  },
+}));
 
 onMounted(() => {
   window.addEventListener('scroll', () => {
     isScrolled.value = window.scrollY > 20;
   });
+
+  const script = document.createElement('script');
+  script.type = 'application/ld+json';
+  script.textContent = JSON.stringify(jsonLd.value);
+  document.head.appendChild(script);
+  jsonLdScript.value = script;
+});
+
+// Keep the JSON-LD script element in sync with the `jsonLd` computed.
+// The script is created once in onMounted (above) and removed in
+// onUnmounted; the watch ensures that any reactive change to `jsonLd`
+// (FAQ items, pricing, schema.org updates) is reflected in the
+// structured data the search engine sees, not just the visible HTML.
+watch(
+  jsonLd,
+  (newValue) => {
+    if (jsonLdScript.value) {
+      jsonLdScript.value.textContent = JSON.stringify(newValue);
+    }
+  },
+  { deep: true },
+);
+
+onUnmounted(() => {
+  if (jsonLdScript.value) {
+    document.head.removeChild(jsonLdScript.value);
+    jsonLdScript.value = null;
+  }
 });
 
 // FAQ
@@ -125,25 +174,6 @@ const steps = [
   },
 ];
 
-// SEO + Schema
-const jsonLd = computed(() => ({
-  '@context': 'https://schema.org',
-  '@type': 'SoftwareApplication',
-  'name': 'Neezor',
-  'applicationCategory': 'BusinessApplication',
-  'description': 'Neezor é o sistema completo para gestão de salão de beleza. Controle agenda, clientes, caixa, comissões e lucro mensal em uma plataforma simples e moderna.',
-  'operatingSystem': 'Web',
-  'offers': {
-    '@type': 'Offer',
-    'price': '0',
-    'priceCurrency': 'BRL',
-  },
-  'aggregateRating': {
-    '@type': 'AggregateRating',
-    'ratingValue': '4.9',
-    'ratingCount': '128',
-  },
-}));
 </script>
 
 <template>
@@ -157,7 +187,6 @@ const jsonLd = computed(() => ({
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content="Neezor — Sistema para Salão de Beleza" />
     <meta name="twitter:description" content="Agenda, caixa, comissões e clientes em um só lugar." />
-    <script type="application/ld+json">{{ JSON.stringify(jsonLd) }}</script>
   </Head>
 
   <div class="min-h-screen bg-gradient-to-b from-[#020617] via-[#0b1220] to-[#020617] text-slate-100 overflow-x-hidden font-['Figtree']">

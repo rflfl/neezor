@@ -161,3 +161,199 @@ Decisões arquiteturais documentadas em `.compozy/tasks/super-admin-dashboard/ad
 - **ADR-004** — Billing pluggável: interface `BillingProvider` + `ManualBillingProvider` (MVP) + stubs Asaas/Stripe
 
 PRD, TechSpec e task files em `.compozy/tasks/super-admin-dashboard/`.
+
+---
+
+## 7. Scheduler de expiração de trial
+
+Trials com `trial_ends_at` no passado são transicionados de `trialing` para `suspended` pelo comando artisan **`subscriptions:expire-trials`** (implementado em `app/Console/Commands/ExpireTrialsCommand.php` e registrado em `routes/console.php:13-17`). O comando varre todas as assinaturas cross-tenant via `Subscription::withoutGlobalScope('organization')` — o mesmo padrão do `app:send-monthly-report` — e escreve a transição + audit log em transação por linha, usando a interface `BillingProvider`.
+
+### Cadência e cron
+
+- **Cadência:** `dailyAt('03:00')` no timezone `America/Sao_Paulo` (03:00 BRT, todos os dias). Configurado com `->withoutOverlapping(3600)` (lock de 1h, process-level, no cache store padrão) e `->runInBackground()`.
+- **Cron do host:** a entrada cron de minuto em minuto que já roda `php artisan schedule:run` na produção (a mesma que serve os outros dois comandos do projeto, `app:send-appointment-reminders` e `app:send-monthly-report`) **dispensa nova linha de cron** — o novo comando entra no mesmo `schedule:run`:
+
+```cron
+* * * * * cd /home/rafael/Cactos/neezor && php artisan schedule:run >> /dev/null 2>&1
+```
+
+Se o host ainda não tem essa entrada no `crontab -e`, adicione-a uma única vez. O Laravel decide se a tick atual é "03:00 São Paulo" antes de disparar o comando.
+
+### Execução manual (escape hatch)
+
+Se o cron estiver pausado, falhando, ou se você quiser rodar a expiração sob demanda (ex.: catch-up após deploy ou incidente), dispare o comando direto:
+
+```bash
+php artisan subscriptions:expire-trials
+```
+
+O comando é **idempotente**: linhas já `suspended` não são selecionadas (o filtro é `where('status', 'trialing')`). Rodar duas vezes no mesmo dia é no-op na segunda chamada. Exit code `0` em sucesso, `1` se alguma transação por linha falhou (ver `storage/logs/laravel.log` para `subscription.trial_expired.failed`).
+
+### Lock travado (`withoutOverlapping`)
+
+O `withoutOverlapping(3600)` cria um cache lock enquanto o processo roda. Em falha normal (crash do PHP, timeout), o lock é liberado imediatamente — o lock só persiste se o processo morrer sem soltar o handle. Se um operador ver que o comando está "preso" há horas (logs não avançam, próxima run do scheduler é bloqueada), o lock pode ser removido manualmente:
+
+```bash
+ls -la storage/framework/cache/data/ | grep '^l.*schedule-'
+# Identifica o arquivo do lock (formato: laravel_cache_<hash>)
+rm -f storage/framework/cache/data/laravel_cache_<hash>
+```
+
+> Atenção: só remova o lock se tiver certeza de que **nenhum** processo `php artisan subscriptions:expire-trials` está rodando naquele momento (cheque com `ps aux | grep expire-trials`). Remover o lock com um processo vivo pode levar a duas execuções concorrentes e entradas duplicadas no audit log.
+
+### Verificação manual pós-deploy
+
+Após um deploy, confirme que o scheduler enxerga o novo comando e que as flags críticas estão corretas:
+
+```bash
+php artisan schedule:list
+```
+
+A saída deve listar **três** entradas (não duas):
+
+| Comando | Expressão | Descrição |
+|---------|-----------|-----------|
+| `app:send-appointment-reminders` | `0 8 * * *` | Comando existente (não alterado) |
+| `app:send-monthly-report` | `0 8 1 * *` | Comando existente (não alterado) |
+| `subscriptions:expire-trials` | `0 3 * * *` | Novo comando (verificar que aparece) |
+
+A coluna "Without Overlapping" deve mostrar `3600` (em segundos) para o novo comando. **Os dois comandos existentes devem aparecer byte-idênticos** — `routes/console.php:11-12` não foi tocado por esta task.
+
+Para uma checagem mais profunda (incluindo a flag `runInBackground` e o lock TTL), use `php artisan schedule:list --json` e valide que o JSON contém a chave `command = "subscriptions:expire-trials"` e `timezone = "America/Sao_Paulo"`. Lembre-se: o JSON exibe o cron no **timezone de display** (`config('app.timezone')` = UTC), então a `expression` para o comando BRT-registrado aparece como a conversão UTC equivalente — o que é esperado.
+
+### Referência arquitetural
+
+Esta seção é a metade operator-facing do [**ADR-003: Trial-Expiration Scheduler**](../../.compozy/tasks/billing-foundation/adrs/adr-003.md). Para o rationale completo das escolhas (timezone helper, `withoutOverlapping`, cross-tenant via `withoutGlobalScope`, alternativas rejeitadas), consulte o ADR.
+
+---
+
+## 8. Scheduler de finalização de cancelamentos agendados
+
+Cancelamentos solicitados pelo tenant que ficaram agendados para o fim do período corrente (`cancel_at_period_end = true` e `current_period_end < now()`) são transicionados para `canceled` (e o `Organization.status` espelhado para `suspended`) pelo comando artisan **`subscriptions:finalize-cancellations`** (implementado em `app/Console/Commands/FinalizeCancellationsCommand.php` e registrado em `routes/console.php:18-22`). O comando segue o mesmo padrão do `subscriptions:expire-trials` — varre todas as assinaturas cross-tenant via `Subscription::withoutGlobalScope('organization')` e processa cada linha em uma transação por linha que combina `BillingProvider::setStatus(...)` (que já abre a sua própria transação), o reset das flags de cancelamento (`cancel_at_period_end = false`, `cancel_scheduled_at = null`) e a escrita do audit log com `action='subscription.cancellation_finalized'`.
+
+### Cadência e cron
+
+- **Cadência:** `dailyAt('03:05')` no timezone `America/Sao_Paulo` (03:05 BRT, todos os dias — 5 minutos após o `subscriptions:expire-trials` para evitar contenção, conforme PRD F4). Configurado com `->withoutOverlapping(3600)` (lock de 1h, process-level, no cache store padrão) e `->runInBackground()`.
+- **Cron do host:** a entrada cron de minuto em minuto que já roda `php artisan schedule:run` na produção (a mesma que cobre os outros três comandos) **dispensa nova linha de cron** — o novo comando entra no mesmo `schedule:run`:
+
+```cron
+* * * * * cd /home/rafael/Cactos/neezor && php artisan schedule:run >> /dev/null 2>&1
+```
+
+### Execução manual (escape hatch)
+
+Se o cron estiver pausado, falhando, ou se você quiser forçar a finalização sob demanda (ex.: catch-up após deploy ou incidente), dispare o comando direto:
+
+```bash
+php artisan subscriptions:finalize-cancellations
+```
+
+O comando é **idempotente**: na segunda chamada no mesmo dia, o filtro `where('cancel_at_period_end', true)` já não casa as linhas que foram finalizadas (a flag foi limpa na primeira run) e nenhum audit log novo é gerado. Exit code `0` em sucesso, `1` se alguma transação por linha falhou (ver `storage/logs/laravel.log` para `[subscriptions:finalize-cancellations] Failed`).
+
+### Verificação manual pós-deploy
+
+Após um deploy que toque este comando, confirme que o scheduler enxerga a nova entrada e que as flags críticas estão corretas:
+
+```bash
+php artisan schedule:list
+```
+
+A saída deve listar **quatro** entradas (não três):
+
+| Comando | Expressão | Descrição |
+|---------|-----------|-----------|
+| `app:send-appointment-reminders` | `0 8 * * *` | Comando existente (não alterado) |
+| `app:send-monthly-report` | `0 8 1 * *` | Comando existente (não alterado) |
+| `subscriptions:expire-trials` | `0 3 * * *` | Scheduler de expiração de trial (existente) |
+| `subscriptions:finalize-cancellations` | `0 3 5 * *` | Novo scheduler (verificar que aparece) |
+
+A coluna "Without Overlapping" deve mostrar `3600` (em segundos) para o novo comando. Para uma checagem mais profunda (incluindo `runInBackground` e o lock TTL), use `php artisan schedule:list --json` e valide que o JSON contém a chave `command = "subscriptions:finalize-cancellations"` e `timezone = "America/Sao_Paulo"`. Como o JSON exibe o cron no **timezone de display** (`config('app.timezone')` = UTC), a `expression` para o comando BRT-registrado aparece como a conversão UTC equivalente — o que é esperado.
+
+---
+
+## 5. Billing / Asaas
+
+### Visão geral
+
+O sistema de billing suporta dois drivers: `manual` (default) e `asaas` (Pix Automático). A resolução é por-organização via `subscriptions.provider` e `BillingProviderResolver`.
+
+### 5.1 Configuração de credenciais Asaas
+
+Acesse `/admin/billing/settings` (Inertia) ou use a API:
+
+```bash
+# Atualizar credenciais (super-admin)
+curl -X PUT /admin/billing/settings \
+  -H "Content-Type: application/json" \
+  -d '{"api_key": "$aact_...", "sandbox": true, "webhook_access_token": "wh_..."}'
+```
+
+As credenciais são armazenadas criptografadas no banco (`billing_settings`).
+O sistema faz fallback para `.env` (`ASAAS_API_KEY`, `ASAAS_SANDBOX`, `ASAAS_WEBHOOK_ACCESS_TOKEN`) se não houver registro no banco.
+
+**Testar conexão:**
+
+```bash
+curl -X POST /admin/billing/settings/test-connection
+# Resposta: {"ok": true, "message": "Conexão com Asaas OK (sandbox)"}
+```
+
+### 5.2 Webhook URL
+
+Configure no painel Asaas (Integrações → Webhooks):
+
+| Campo | Valor |
+|-------|-------|
+| URL | `https://seu-dominio.com/api/webhooks/asaas` |
+| Header | `asaas-access-token: <webhook_access_token>` |
+| Eventos | `PAYMENT_RECEIVED`, `PAYMENT_OVERDUE`, `PIX_AUTOMATIC_RECURRING_AUTHORIZATION_*` |
+
+Validação: `AsaasWebhookAuth` middleware usa `hash_equals` (constant-time) para comparar o token.
+
+### 5.3 Comando de reconciliação
+
+Detecta e corrige drift entre status local e remoto no Asaas:
+
+```bash
+# Rodar manualmente
+php artisan subscriptions:reconcile-asaas
+
+# Ou agendar via cron (recomendado: diário às 4h)
+# Adicionar ao Kernel::schedule():
+# $schedule->command('subscriptions:reconcile-asaas')->dailyAt('04:00');
+```
+
+O comando processa todas as subscriptions Asaas em status `active`, `past_due`, `trialing` ou `suspended` que tenham `provider_subscription_id` preenchido.
+
+### 5.4 Fluxo de subscribe (tenant)
+
+1. Tenant acessa `/billing` e clica "Assinar"
+2. Frontend envia `POST /api/billing/subscribe` com `document` (CPF/CNPJ) e `plan_id`
+3. Backend cria customer no Asaas + solicita autorização Pix Automático
+4. Retorna QR code (payload + imagem) para o modal
+5. Frontend faz polling em `GET /api/billing/subscribe/status` até `authorized`
+6. Webhook `PIX_AUTOMATIC_RECURRING_AUTHORIZATION_ACTIVATED` confirma ativação
+
+### 5.5 Eventos webhook suportados
+
+| Evento | Efeito |
+|--------|--------|
+| `PAYMENT_RECEIVED` / `CONFIRMED` | Atualiza `last_charge_at`, limpa `past_due` |
+| `PAYMENT_OVERDUE` / `DELETED` | Seta `past_due`, registra falha |
+| `PIX_AUTOMATIC_RECURRING_AUTHORIZATION_ACTIVATED` | Transição `trialing` → `active` |
+| `PIX_AUTOMATIC_RECURRING_AUTHORIZATION_CANCELLED` | Transição para `past_due` |
+| `PIX_AUTOMATIC_RECURRING_AUTHORIZATION_EXPIRED` | Transição para `past_due` |
+| `PIX_AUTOMATIC_RECURRING_AUTHORIZATION_REFUSED` | Transição para `past_due` + código de recusa |
+| `SUBSCRIPTION_DELETED` | Transição para `canceled` |
+| `SUBSCRIPTION_INACTIVATED` | Transição para `suspended` |
+
+### 5.6 Testes
+
+```bash
+# Rodar todos os testes de billing
+php artisan test --filter=Billing
+php artisan test --filter=Asaas
+
+# Smoke test end-to-end
+php artisan test --filter=AsaasHappyPathTest
+```
