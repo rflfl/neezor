@@ -28,9 +28,4 @@ final readonly class AsaasPixAuthorization
             externalReference: isset($payload['externalReference']) ? (string) $payload['externalReference'] : null,
         );
     }
-
-    public function isAuthorized(): bool
-    {
-        return $this->status === 'AUTHORIZED';
-    }
 }

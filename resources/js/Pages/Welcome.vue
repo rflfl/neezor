@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, onMounted, onUnmounted } from 'vue';
+import { ref, computed, onMounted, onUnmounted, watch } from 'vue';
 import { Head } from '@inertiajs/vue3';
 import { PhArrowRight, PhCalendarCheck, PhUsers, PhChartLineUp, PhCoins, PhScissors, PhCheckCircle, PhStar, PhQuotes, PhCaretDown } from '@phosphor-icons/vue';
 import { Link } from '@inertiajs/vue3';
@@ -14,10 +14,24 @@ onMounted(() => {
 
   const script = document.createElement('script');
   script.type = 'application/ld+json';
-  script.textContent = JSON.stringify(jsonLd.value);
   document.head.appendChild(script);
   jsonLdScript.value = script;
 });
+
+// Keep the JSON-LD script element in sync with the `jsonLd` computed.
+// The script is created once in onMounted (above) and removed in
+// onUnmounted; the watch ensures that any reactive change to `jsonLd`
+// (FAQ items, pricing, schema.org updates) is reflected in the
+// structured data the search engine sees, not just the visible HTML.
+watch(
+  jsonLd,
+  (newValue) => {
+    if (jsonLdScript.value) {
+      jsonLdScript.value.textContent = JSON.stringify(newValue);
+    }
+  },
+  { deep: true },
+);
 
 onUnmounted(() => {
   if (jsonLdScript.value) {
