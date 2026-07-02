@@ -753,6 +753,23 @@ final class AsaasWebhookController extends Controller
             ?? ''
         );
 
+        if (in_array($subscription->status, [
+            SubscriptionStatus::Canceled->value,
+            SubscriptionStatus::Suspended->value,
+        ], true)) {
+            $this->recordForensicSkip(
+                row: $row,
+                subscription: $subscription,
+                payload: $payload,
+                event: 'PIX_AUTOMATIC_RECURRING_AUTHORIZATION_CREATED',
+                auditAction: $subscription->status === SubscriptionStatus::Canceled->value
+                    ? 'subscription.pix_authorization_created_after_cancel'
+                    : 'subscription.pix_authorization_created_after_suspension',
+            );
+
+            return;
+        }
+
         DB::transaction(function () use ($subscription, $payload, $authId) {
             if ($authId !== '') {
                 $subscription->update([
@@ -832,6 +849,23 @@ final class AsaasWebhookController extends Controller
 
     private function handlePaymentInstructionScheduled(AsaasWebhookEvent $row, Subscription $subscription, array $payload): void
     {
+        if (in_array($subscription->status, [
+            SubscriptionStatus::Canceled->value,
+            SubscriptionStatus::Suspended->value,
+        ], true)) {
+            $this->recordForensicSkip(
+                row: $row,
+                subscription: $subscription,
+                payload: $payload,
+                event: (string) $payload['event'],
+                auditAction: $subscription->status === SubscriptionStatus::Canceled->value
+                    ? 'subscription.payment_instruction_scheduled_after_cancel'
+                    : 'subscription.payment_instruction_scheduled_after_suspension',
+            );
+
+            return;
+        }
+
         DB::transaction(function () use ($subscription, $payload) {
             app(AuditLogger::class)->log(
                 actor: null,
