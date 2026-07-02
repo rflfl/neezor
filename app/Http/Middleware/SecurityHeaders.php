@@ -9,6 +9,8 @@ use Symfony\Component\HttpFoundation\Response;
 
 class SecurityHeaders
 {
+    private static bool $warnedUnknownScheme = false;
+
     public function handle(Request $request, Closure $next): Response
     {
         $response = $next($request);
@@ -52,32 +54,35 @@ class SecurityHeaders
     }
 
     /**
-     * Derive the WebSocket host from an HTTP/HTTPS `VITE_DEV_HOST` value.
+     * Derive the WebSocket host from a `VITE_DEV_HOST` value.
      *
-     * Uses `parse_url` to detect the scheme explicitly so the conversion
-     * works for all valid input shapes (http, https, protocol-relative,
-     * no-scheme). A regex fallback handles the common case without
-     * requiring `parse_url`'s `PHP_URL_SCHEME` extraction.
-     *
-     * Invalid / unrecognized shapes (e.g. `127.0.0.1:5173` with no
-     * scheme, `//127.0.0.1:5173` protocol-relative) produce a warning
-     * log so the misconfiguration is observable, and the value is
-     * passed through unchanged — the CSP entry will be silently
-     * ignored by the browser, but the operator can see the warning.
+     * Handles http, https, ws, wss, and empty string (falls back to
+     * the documented default). Unrecognized schemes produce a warning
+     * logged once per process lifetime.
      */
     private function deriveWebSocketHost(string $viteHost): string
     {
+        if ($viteHost === '') {
+            $viteHost = 'http://127.0.0.1:5173';
+        }
+
         $scheme = parse_url($viteHost, PHP_URL_SCHEME);
 
         return match ($scheme) {
             'https' => preg_replace('/^https:/', 'wss:', $viteHost),
             'http' => preg_replace('/^http:/', 'ws:', $viteHost),
+            'ws', 'wss' => $viteHost,
             default => $this->warnUnknownScheme($viteHost),
         };
     }
 
     private function warnUnknownScheme(string $viteHost): string
     {
+        if (self::$warnedUnknownScheme) {
+            return $viteHost;
+        }
+        self::$warnedUnknownScheme = true;
+
         Log::warning('[security-headers] VITE_DEV_HOST has no recognized scheme; WebSocket CSP entry will be invalid', [
             'vite_host' => $viteHost,
         ]);

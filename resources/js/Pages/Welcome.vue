@@ -14,6 +14,7 @@ onMounted(() => {
 
   const script = document.createElement('script');
   script.type = 'application/ld+json';
+  script.textContent = JSON.stringify(jsonLd.value);
   document.head.appendChild(script);
   jsonLdScript.value = script;
 });
