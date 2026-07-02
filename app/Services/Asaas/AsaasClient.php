@@ -160,7 +160,6 @@ class AsaasClient
     private function request(string $method, string $path, ?array $body = null): array
     {
         $pending = Http::withHeaders($this->headers())
-            ->withToken($this->accessToken)
             ->acceptJson()
             ->asJson()
             ->timeout($this->timeout)
@@ -230,6 +229,7 @@ class AsaasClient
         return [
             'User-Agent' => "Neezor/{$appVersion}",
             'Content-Type' => 'application/json',
+            'access_token' => $this->accessToken,
         ];
     }
 }

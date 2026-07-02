@@ -7,6 +7,26 @@ import { Link } from '@inertiajs/vue3';
 const isScrolled = ref(false);
 const jsonLdScript = ref<HTMLScriptElement | null>(null);
 
+// SEO + Schema
+const jsonLd = computed(() => ({
+  '@context': 'https://schema.org',
+  '@type': 'SoftwareApplication',
+  'name': 'Neezor',
+  'applicationCategory': 'BusinessApplication',
+  'description': 'Neezor é o sistema completo para gestão de salão de beleza. Controle agenda, clientes, caixa, comissões e lucro mensal em uma plataforma simples e moderna.',
+  'operatingSystem': 'Web',
+  'offers': {
+    '@type': 'Offer',
+    'price': '0',
+    'priceCurrency': 'BRL',
+  },
+  'aggregateRating': {
+    '@type': 'AggregateRating',
+    'ratingValue': '4.9',
+    'ratingCount': '128',
+  },
+}));
+
 onMounted(() => {
   window.addEventListener('scroll', () => {
     isScrolled.value = window.scrollY > 20;
@@ -154,25 +174,6 @@ const steps = [
   },
 ];
 
-// SEO + Schema
-const jsonLd = computed(() => ({
-  '@context': 'https://schema.org',
-  '@type': 'SoftwareApplication',
-  'name': 'Neezor',
-  'applicationCategory': 'BusinessApplication',
-  'description': 'Neezor é o sistema completo para gestão de salão de beleza. Controle agenda, clientes, caixa, comissões e lucro mensal em uma plataforma simples e moderna.',
-  'operatingSystem': 'Web',
-  'offers': {
-    '@type': 'Offer',
-    'price': '0',
-    'priceCurrency': 'BRL',
-  },
-  'aggregateRating': {
-    '@type': 'AggregateRating',
-    'ratingValue': '4.9',
-    'ratingCount': '128',
-  },
-}));
 </script>
 
 <template>
