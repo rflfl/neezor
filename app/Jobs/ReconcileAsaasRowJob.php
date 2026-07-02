@@ -10,6 +10,7 @@ use App\Services\Admin\AuditLogger;
 use App\Services\Asaas\AsaasClient;
 use App\Services\Asaas\Dto\AsaasSubscription;
 use Carbon\Carbon;
+use Exception;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Database\QueryException;
@@ -43,9 +44,46 @@ final class ReconcileAsaasRowJob implements ShouldQueue
 
     private const PAST_DUE_GRACE_DAYS = 7;
 
+    /**
+     * Maximum attempts (initial + retries) for transient failures.
+     * Combined with the AsaasClient's HTTP-level exponential backoff,
+     * the worst-case retry sequence for one row is 10s + 30s + 60s = 100s
+     * of backoff sleep on top of three Asaas API attempts each capped
+     * by the client's 7s exponential backoff (1+2+4=7s).
+     */
+    public int $tries = 3;
+
+    /**
+     * Cap on exception retries independent of `$tries` (Laravel 9+).
+     * Matches `$tries` because a programming-error `Error` (TypeError,
+     * ArgumentCountError) is NOT an `Exception` and is re-thrown to
+     * the queue worker, bypassing this counter entirely.
+     */
+    public int $maxExceptions = 3;
+
+    /**
+     * Per-attempt wall-clock timeout (seconds). The AsaasClient's
+     * default HTTP timeout is 15s; doubling gives the HTTP round-trip
+     * + DB write + audit log headroom before the worker kills the job.
+     */
+    public int $timeout = 30;
+
     public function __construct(
         public readonly int $subscriptionId,
     ) {}
+
+    /**
+     * Per-attempt backoff schedule (seconds). The schedule mirrors the
+     * AsaasClient's HTTP-level exponential pattern: first retry is fast
+     * (10s), subsequent retries are slower (30s, 60s) to ride out
+     * longer DB outages without thrashing the queue table.
+     *
+     * @return list<int>
+     */
+    public function backoff(): array
+    {
+        return [10, 30, 60];
+    }
 
     public function handle(AsaasClient $asaasClient, AuditLogger $auditLogger): void
     {
@@ -61,6 +99,16 @@ final class ReconcileAsaasRowJob implements ShouldQueue
         }
 
         try {
+            if ($subscription->provider !== 'asaas') {
+                Log::warning('[subscriptions:reconcile-asaas] Skipped (provider changed since dispatch)', [
+                    'subscription_id' => $subscription->id,
+                    'organization_id' => $subscription->organization_id,
+                    'current_provider' => $subscription->provider,
+                ]);
+
+                return;
+            }
+
             if (! $subscription->provider_subscription_id) {
                 Log::warning('[subscriptions:reconcile-asaas] Skipped (no provider_subscription_id)', [
                     'subscription_id' => $subscription->id,
@@ -85,7 +133,7 @@ final class ReconcileAsaasRowJob implements ShouldQueue
                 'asaas_status' => $remote->status,
                 'local_status' => $subscription->fresh()->status,
             ]);
-        } catch (Throwable $e) {
+        } catch (Exception $e) {
             $transient = $this->isTransientFailure($e);
 
             Log::error('[subscriptions:reconcile-asaas] Failed', [
@@ -162,14 +210,25 @@ final class ReconcileAsaasRowJob implements ShouldQueue
         Organization $org,
         AuditLogger $auditLogger,
     ): void {
-        $previousStatus = $local->status;
+        DB::transaction(function () use ($local, $remote, $org, $auditLogger) {
+            $locked = Subscription::query()
+                ->withoutGlobalScope('organization')
+                ->where('id', $local->id)
+                ->lockForUpdate()
+                ->first();
 
-        if ($remote->isOverdue() && in_array($local->status, [
-            SubscriptionStatus::Active->value,
-            SubscriptionStatus::Trialing->value,
-        ], true)) {
-            DB::transaction(function () use ($local, $org, $previousStatus, $remote, $auditLogger) {
-                $local->update([
+            if (! $locked) {
+                return;
+            }
+
+            $previousStatus = $locked->status;
+            $lockedOrg = $locked->organization ?? $org;
+
+            if ($remote->isOverdue() && in_array($locked->status, [
+                SubscriptionStatus::Active->value,
+                SubscriptionStatus::Trialing->value,
+            ], true)) {
+                $locked->update([
                     'last_payment_status' => 'overdue',
                     'last_payment_failure_at' => now(),
                     'status' => SubscriptionStatus::PastDue->value,
@@ -178,45 +237,43 @@ final class ReconcileAsaasRowJob implements ShouldQueue
                 $auditLogger->log(
                     actor: null,
                     action: 'subscription.payment_failed',
-                    target: $org,
+                    target: $lockedOrg,
                     metadata: [
                         'system' => true,
                         'source' => 'reconcile_asaas',
                         'previous_status' => $previousStatus,
                         'new_status' => SubscriptionStatus::PastDue->value,
                         'asaas_status' => $remote->status,
-                        'subscription_id' => $local->id,
+                        'subscription_id' => $locked->id,
                         'note' => 'webhook_lost_detected_by_reconciliation',
                     ],
                 );
-            });
 
-            Log::info('[subscriptions:reconcile-asaas] Drift detected', [
-                'subscription_id' => $local->id,
-                'organization_id' => $local->organization_id,
-                'previous_status' => $previousStatus,
-                'new_status' => SubscriptionStatus::PastDue->value,
-                'reason' => 'overdue_drift_from_active_or_trialing',
-            ]);
+                Log::info('[subscriptions:reconcile-asaas] Drift detected', [
+                    'subscription_id' => $locked->id,
+                    'organization_id' => $locked->organization_id,
+                    'previous_status' => $previousStatus,
+                    'new_status' => SubscriptionStatus::PastDue->value,
+                    'reason' => 'overdue_drift_from_active_or_trialing',
+                ]);
 
-            return;
-        }
+                return;
+            }
 
-        if ($remote->isOverdue() && $local->status === SubscriptionStatus::PastDue->value) {
-            $lastFailure = $local->last_payment_failure_at;
+            if ($remote->isOverdue() && $locked->status === SubscriptionStatus::PastDue->value) {
+                $lastFailure = $locked->last_payment_failure_at;
 
-            $beyondGrace = $lastFailure !== null
-                && $lastFailure->lt(now()->subDays(self::PAST_DUE_GRACE_DAYS));
+                $beyondGrace = $lastFailure !== null
+                    && $lastFailure->lt(now()->subDays(self::PAST_DUE_GRACE_DAYS));
 
-            if ($beyondGrace) {
-                DB::transaction(function () use ($local, $org, $previousStatus, $remote, $auditLogger) {
-                    $local->update(['status' => SubscriptionStatus::Suspended->value]);
-                    $org->update(['status' => 'suspended']);
+                if ($beyondGrace) {
+                    $locked->update(['status' => SubscriptionStatus::Suspended->value]);
+                    $lockedOrg->update(['status' => 'suspended']);
 
                     $auditLogger->log(
                         actor: null,
                         action: 'subscription.suspended_for_nonpayment',
-                        target: $org,
+                        target: $lockedOrg,
                         metadata: [
                             'system' => true,
                             'source' => 'reconcile_asaas',
@@ -224,126 +281,118 @@ final class ReconcileAsaasRowJob implements ShouldQueue
                             'new_status' => SubscriptionStatus::Suspended->value,
                             'grace_days' => self::PAST_DUE_GRACE_DAYS,
                             'asaas_status' => $remote->status,
-                            'subscription_id' => $local->id,
+                            'subscription_id' => $locked->id,
                         ],
                     );
-                });
 
-                Log::info('[subscriptions:reconcile-asaas] Drift detected', [
-                    'subscription_id' => $local->id,
-                    'organization_id' => $local->organization_id,
-                    'previous_status' => $previousStatus,
-                    'new_status' => SubscriptionStatus::Suspended->value,
-                    'reason' => 'overdue_beyond_grace',
-                ]);
+                    Log::info('[subscriptions:reconcile-asaas] Drift detected', [
+                        'subscription_id' => $locked->id,
+                        'organization_id' => $locked->organization_id,
+                        'previous_status' => $previousStatus,
+                        'new_status' => SubscriptionStatus::Suspended->value,
+                        'reason' => 'overdue_beyond_grace',
+                    ]);
+                }
+
+                return;
             }
 
-            return;
-        }
-
-        if ($remote->isActive() && $local->status === SubscriptionStatus::Trialing->value) {
-            DB::transaction(function () use ($local, $org, $previousStatus, $remote, $auditLogger) {
-                $local->update(['status' => SubscriptionStatus::Active->value]);
-                $org->update(['status' => 'active']);
+            if ($remote->isActive() && $locked->status === SubscriptionStatus::Trialing->value) {
+                $locked->update(['status' => SubscriptionStatus::Active->value]);
+                $lockedOrg->update(['status' => 'active']);
 
                 $auditLogger->log(
                     actor: null,
                     action: 'subscription.payment_recovered',
-                    target: $org,
+                    target: $lockedOrg,
                     metadata: [
                         'system' => true,
                         'source' => 'reconcile_asaas',
                         'previous_status' => $previousStatus,
                         'new_status' => SubscriptionStatus::Active->value,
                         'asaas_status' => $remote->status,
-                        'subscription_id' => $local->id,
+                        'subscription_id' => $locked->id,
                         'note' => 'trial_conversion_detected_by_reconciliation',
                     ],
                 );
-            });
 
-            Log::info('[subscriptions:reconcile-asaas] Drift detected', [
-                'subscription_id' => $local->id,
-                'organization_id' => $local->organization_id,
-                'previous_status' => $previousStatus,
-                'new_status' => SubscriptionStatus::Active->value,
-                'reason' => 'recovered_from_trialing',
-            ]);
+                Log::info('[subscriptions:reconcile-asaas] Drift detected', [
+                    'subscription_id' => $locked->id,
+                    'organization_id' => $locked->organization_id,
+                    'previous_status' => $previousStatus,
+                    'new_status' => SubscriptionStatus::Active->value,
+                    'reason' => 'recovered_from_trialing',
+                ]);
 
-            return;
-        }
+                return;
+            }
 
-        if ($remote->isActive() && $local->status === SubscriptionStatus::PastDue->value) {
-            DB::transaction(function () use ($local, $org, $previousStatus, $remote, $auditLogger) {
-                $local->update(['status' => SubscriptionStatus::Active->value]);
-                $org->update(['status' => 'active']);
+            if ($remote->isActive() && $locked->status === SubscriptionStatus::PastDue->value) {
+                $locked->update(['status' => SubscriptionStatus::Active->value]);
+                $lockedOrg->update(['status' => 'active']);
 
                 $auditLogger->log(
                     actor: null,
                     action: 'subscription.payment_recovered',
-                    target: $org,
+                    target: $lockedOrg,
                     metadata: [
                         'system' => true,
                         'source' => 'reconcile_asaas',
                         'previous_status' => $previousStatus,
                         'new_status' => SubscriptionStatus::Active->value,
                         'asaas_status' => $remote->status,
-                        'subscription_id' => $local->id,
+                        'subscription_id' => $locked->id,
                     ],
                 );
-            });
 
-            Log::info('[subscriptions:reconcile-asaas] Drift detected', [
-                'subscription_id' => $local->id,
-                'organization_id' => $local->organization_id,
-                'previous_status' => $previousStatus,
-                'new_status' => SubscriptionStatus::Active->value,
-                'reason' => 'recovered_from_past_due',
-            ]);
+                Log::info('[subscriptions:reconcile-asaas] Drift detected', [
+                    'subscription_id' => $locked->id,
+                    'organization_id' => $locked->organization_id,
+                    'previous_status' => $previousStatus,
+                    'new_status' => SubscriptionStatus::Active->value,
+                    'reason' => 'recovered_from_past_due',
+                ]);
 
-            return;
-        }
+                return;
+            }
 
-        if ($remote->isInactive() && $local->status === SubscriptionStatus::Active->value) {
-            DB::transaction(function () use ($local, $org, $previousStatus, $remote, $auditLogger) {
-                $local->update(['status' => SubscriptionStatus::Suspended->value]);
-                $org->update(['status' => 'suspended']);
+            if ($remote->isInactive() && $locked->status === SubscriptionStatus::Active->value) {
+                $locked->update(['status' => SubscriptionStatus::Suspended->value]);
+                $lockedOrg->update(['status' => 'suspended']);
 
                 $auditLogger->log(
                     actor: null,
                     action: 'subscription.asaas_state_drift',
-                    target: $org,
+                    target: $lockedOrg,
                     metadata: [
                         'system' => true,
                         'source' => 'reconcile_asaas',
                         'previous_status' => $previousStatus,
                         'new_status' => SubscriptionStatus::Suspended->value,
                         'asaas_status' => $remote->status,
-                        'subscription_id' => $local->id,
+                        'subscription_id' => $locked->id,
                     ],
                 );
-            });
 
-            Log::info('[subscriptions:reconcile-asaas] Drift detected', [
-                'subscription_id' => $local->id,
-                'organization_id' => $local->organization_id,
-                'previous_status' => $previousStatus,
-                'new_status' => SubscriptionStatus::Suspended->value,
-                'reason' => 'inactive_asaas_state',
-            ]);
+                Log::info('[subscriptions:reconcile-asaas] Drift detected', [
+                    'subscription_id' => $locked->id,
+                    'organization_id' => $locked->organization_id,
+                    'previous_status' => $previousStatus,
+                    'new_status' => SubscriptionStatus::Suspended->value,
+                    'reason' => 'inactive_asaas_state',
+                ]);
 
-            return;
-        }
+                return;
+            }
 
-        if ($remote->isActive() && $local->status === SubscriptionStatus::Suspended->value) {
-            DB::transaction(function () use ($local, $org, $previousStatus, $remote, $auditLogger) {
-                $local->update(['status' => SubscriptionStatus::Active->value]);
-                $org->update(['status' => 'active']);
+            if ($remote->isActive() && $locked->status === SubscriptionStatus::Suspended->value) {
+                $locked->update(['status' => SubscriptionStatus::Active->value]);
+                $lockedOrg->update(['status' => 'active']);
 
                 $auditLogger->log(
                     actor: null,
                     action: 'subscription.payment_recovered',
-                    target: $org,
+                    target: $lockedOrg,
                     metadata: [
                         'system' => true,
                         'source' => 'reconcile_asaas',
@@ -351,18 +400,18 @@ final class ReconcileAsaasRowJob implements ShouldQueue
                         'new_status' => SubscriptionStatus::Active->value,
                         'recovery_window' => 'post_grace',
                         'asaas_status' => $remote->status,
-                        'subscription_id' => $local->id,
+                        'subscription_id' => $locked->id,
                     ],
                 );
-            });
 
-            Log::info('[subscriptions:reconcile-asaas] Drift detected', [
-                'subscription_id' => $local->id,
-                'organization_id' => $local->organization_id,
-                'previous_status' => $previousStatus,
-                'new_status' => SubscriptionStatus::Active->value,
-                'reason' => 'recovered_from_suspended',
-            ]);
-        }
+                Log::info('[subscriptions:reconcile-asaas] Drift detected', [
+                    'subscription_id' => $locked->id,
+                    'organization_id' => $locked->organization_id,
+                    'previous_status' => $previousStatus,
+                    'new_status' => SubscriptionStatus::Active->value,
+                    'reason' => 'recovered_from_suspended',
+                ]);
+            }
+        });
     }
 }
