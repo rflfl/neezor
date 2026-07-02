@@ -24,12 +24,13 @@ class SecurityHeaders
         }
 
         $viteHost = env('VITE_DEV_HOST', 'http://127.0.0.1:5173');
+        $viteWsHost = preg_replace('/^http/', 'ws', $viteHost);
         $isDev = ! app()->environment('production');
 
         $scriptSrc = "'self' 'unsafe-inline' 'unsafe-eval' https://static.cloudflareinsights.com"
             .($isDev ? ' '.$viteHost : '');
         $connectSrc = "'self' https://static.cloudflareinsights.com"
-            .($isDev ? ' ws://127.0.0.1:5173 http://127.0.0.1:5173' : '');
+            .($isDev ? ' '.$viteWsHost.' '.$viteHost : '');
 
         $csp = "default-src 'self'; "
              ."script-src {$scriptSrc}; "

@@ -1,15 +1,29 @@
 <script setup lang="ts">
-import { ref, computed, onMounted } from 'vue';
+import { ref, computed, onMounted, onUnmounted } from 'vue';
 import { Head } from '@inertiajs/vue3';
 import { PhArrowRight, PhCalendarCheck, PhUsers, PhChartLineUp, PhCoins, PhScissors, PhCheckCircle, PhStar, PhQuotes, PhCaretDown } from '@phosphor-icons/vue';
 import { Link } from '@inertiajs/vue3';
 
 const isScrolled = ref(false);
+const jsonLdScript = ref<HTMLScriptElement | null>(null);
 
 onMounted(() => {
   window.addEventListener('scroll', () => {
     isScrolled.value = window.scrollY > 20;
   });
+
+  const script = document.createElement('script');
+  script.type = 'application/ld+json';
+  script.textContent = JSON.stringify(jsonLd.value);
+  document.head.appendChild(script);
+  jsonLdScript.value = script;
+});
+
+onUnmounted(() => {
+  if (jsonLdScript.value) {
+    document.head.removeChild(jsonLdScript.value);
+    jsonLdScript.value = null;
+  }
 });
 
 // FAQ
@@ -157,7 +171,6 @@ const jsonLd = computed(() => ({
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content="Neezor — Sistema para Salão de Beleza" />
     <meta name="twitter:description" content="Agenda, caixa, comissões e clientes em um só lugar." />
-    <script type="application/ld+json">{{ JSON.stringify(jsonLd) }}</script>
   </Head>
 
   <div class="min-h-screen bg-gradient-to-b from-[#020617] via-[#0b1220] to-[#020617] text-slate-100 overflow-x-hidden font-['Figtree']">

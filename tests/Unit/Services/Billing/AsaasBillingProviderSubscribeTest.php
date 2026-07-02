@@ -88,10 +88,11 @@ class AsaasBillingProviderSubscribeTest extends TestCase
      * Build the AsaasPixAuthorization DTO the mocked
      * `createPixAutomaticAuthorization` will return.
      */
-    private function authorizationDto(string $id): AsaasPixAuthorization
+    private function authorizationDto(string $id, string $customer = 'cus_auto_test'): AsaasPixAuthorization
     {
         return new AsaasPixAuthorization(
             id: $id,
+            customer: $customer,
             status: 'PENDING',
             qrCodePayload: '00020126580014BR.GOV.BCB.PIX...',
             qrCodeImage: 'data:image/png;base64,...',

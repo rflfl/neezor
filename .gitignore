@@ -21,6 +21,8 @@
 /storage/pail
 database/database.sqlite
 /vendor
+/composer
+/composer.phar
 _ide_helper.php
 Homestead.json
 Homestead.yaml
