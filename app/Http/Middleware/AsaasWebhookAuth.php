@@ -21,9 +21,12 @@ final class AsaasWebhookAuth
     {
         $headerToken = (string) $request->header('asaas-access-token', '');
 
+        $setting = $this->settings->get();
+        $settingToken = $setting->webhook_access_token;
+
         $configuredToken = (string) (
             Cache::get(self::TOKEN_CACHE_KEY)
-            ?: $this->settings->get()->webhook_access_token
+            ?: ($settingToken !== '' ? $settingToken : null)
             ?: config('billing.asaas.webhook_access_token')
             ?? ''
         );

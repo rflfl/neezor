@@ -433,6 +433,23 @@ final class AsaasWebhookController extends Controller
 
     private function handleSubscriptionDeleted(AsaasWebhookEvent $row, Subscription $subscription, array $payload): void
     {
+        if (in_array($subscription->status, [
+            SubscriptionStatus::Canceled->value,
+            SubscriptionStatus::Suspended->value,
+        ], true)) {
+            $this->recordForensicSkip(
+                row: $row,
+                subscription: $subscription,
+                payload: $payload,
+                event: 'SUBSCRIPTION_DELETED',
+                auditAction: $subscription->status === SubscriptionStatus::Canceled->value
+                    ? 'subscription.cancellation_finalized_after_cancel'
+                    : 'subscription.cancellation_finalized_after_suspension',
+            );
+
+            return;
+        }
+
         DB::transaction(function () use ($subscription, $payload) {
             $subscription->update([
                 'status' => SubscriptionStatus::Canceled->value,
@@ -523,8 +540,13 @@ final class AsaasWebhookController extends Controller
         }
 
         DB::transaction(function () use ($subscription, $authId, $payload) {
+            $activatedAt = data_get($payload, 'authorization.activatedDate')
+                ?? data_get($payload, 'authorization.createdDate')
+                ?? now();
+
             $updates = [
                 'asaas_pix_authorization_id' => $authId,
+                'last_charge_at' => $activatedAt,
             ];
 
             if ($subscription->status === SubscriptionStatus::Trialing->value) {
@@ -542,6 +564,7 @@ final class AsaasWebhookController extends Controller
                     'authorization_id' => $authId,
                     'source' => 'asaas_webhook',
                     'subscription_id' => $subscription->id,
+                    'activated_at' => is_string($activatedAt) ? $activatedAt : $activatedAt->toIso8601String(),
                 ],
             );
         });

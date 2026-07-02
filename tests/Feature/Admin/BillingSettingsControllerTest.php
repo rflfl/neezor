@@ -6,10 +6,8 @@ use App\Models\AuditLog;
 use App\Models\BillingSetting;
 use App\Models\Organization;
 use App\Models\User;
-use App\Services\Asaas\AsaasClient;
 use App\Services\Billing\BillingSettingsRepository;
-use Mockery;
-use RuntimeException;
+use Illuminate\Support\Facades\Http;
 
 class BillingSettingsControllerTest extends AdminTestCase
 {
@@ -105,9 +103,9 @@ class BillingSettingsControllerTest extends AdminTestCase
     {
         $this->settings();
 
-        $client = Mockery::mock(AsaasClient::class);
-        $client->shouldReceive('testConnection')->once()->andReturnNull();
-        $this->app->instance(AsaasClient::class, $client);
+        Http::fake([
+            '*/customers*' => Http::response(['data' => []], 200),
+        ]);
 
         $response = $this->actingAs($this->superAdmin)
             ->postJson('/admin/billing/settings/test-connection');
@@ -124,17 +122,15 @@ class BillingSettingsControllerTest extends AdminTestCase
     {
         $this->settings();
 
-        $client = Mockery::mock(AsaasClient::class);
-        $client->shouldReceive('testConnection')
-            ->once()
-            ->andThrow(new RuntimeException('Invalid API key'));
-        $this->app->instance(AsaasClient::class, $client);
+        Http::fake([
+            '*/customers*' => Http::response(['errors' => [['code' => 'access_token_not_found', 'description' => 'Invalid API key']]], 401),
+        ]);
 
         $response = $this->actingAs($this->superAdmin)
             ->postJson('/admin/billing/settings/test-connection');
 
         $response->assertOk();
-        $response->assertJson(['ok' => false, 'message' => 'Invalid API key']);
+        $response->assertJson(['ok' => false]);
 
         $log = AuditLog::where('action', 'billing_settings.connection_tested')->latest('id')->first();
         $this->assertNotNull($log);

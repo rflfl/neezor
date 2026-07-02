@@ -101,7 +101,7 @@ class BillingSettingsController extends Controller
         Gate::authorize('access-admin');
 
         $setting = $this->settings->get();
-        $client = app(AsaasClient::class);
+        $client = AsaasClient::fromBillingSetting($setting);
 
         $ok = false;
         $message = 'Conexão falhou';
