@@ -22,6 +22,12 @@ Schedule::command('subscriptions:finalize-cancellations')
     ->withoutOverlapping(3600)
     ->runInBackground();
 
+Schedule::command('subscriptions:apply-scheduled-plan-changes')
+    ->dailyAt('03:10')
+    ->timezone('America/Sao_Paulo')
+    ->withoutOverlapping(3600)
+    ->runInBackground();
+
 Schedule::command('subscriptions:reconcile-asaas')
     ->dailyAt('04:00')
     ->timezone('America/Sao_Paulo')

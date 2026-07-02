@@ -67,7 +67,7 @@ class LoginResponse implements LoginResponseContract
 
         if ($user->current_organization_id) {
             $current = Organization::where('id', $user->current_organization_id)
-                ->where('status', 'active')
+                ->whereIn('status', ['active', 'trial'])
                 ->first();
 
             if ($current) {
@@ -76,7 +76,7 @@ class LoginResponse implements LoginResponseContract
         }
 
         return $user->organizations()
-            ->where('organizations.status', 'active')
+            ->whereIn('organizations.status', ['active', 'trial'])
             ->first();
     }
 

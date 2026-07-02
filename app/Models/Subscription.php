@@ -29,6 +29,8 @@ class Subscription extends Model
         'cancel_at_period_end',
         'cancel_scheduled_at',
         'plan_changed_by_user_id',
+        'scheduled_plan_id',
+        'scheduled_plan_starts_at',
     ];
 
     protected $casts = [
@@ -42,6 +44,7 @@ class Subscription extends Model
         'last_payment_status' => 'string',
         'cancel_at_period_end' => 'boolean',
         'cancel_scheduled_at' => 'datetime',
+        'scheduled_plan_starts_at' => 'datetime',
     ];
 
     public function plan(): BelongsTo
@@ -52,6 +55,11 @@ class Subscription extends Model
     public function planChangedByUser(): BelongsTo
     {
         return $this->belongsTo(User::class, 'plan_changed_by_user_id');
+    }
+
+    public function scheduledPlan(): BelongsTo
+    {
+        return $this->belongsTo(Plan::class, 'scheduled_plan_id');
     }
 
     public function scopeExpiredTrial(Builder $query): void

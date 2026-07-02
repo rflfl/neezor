@@ -23,6 +23,8 @@ export interface BillingSubscription {
   cancel_at_period_end: boolean;
   cancel_scheduled_at: string | null;
   plan_changed_by_user_id: number | null;
+  scheduled_plan: BillingPlan | null;
+  scheduled_plan_starts_at: string | null;
 }
 
 export interface BillingHistoryEntry {
@@ -67,4 +69,5 @@ export interface BillingSnapshot {
   can_change: boolean;
   payment_method: PaymentMethod | null;
   history: BillingHistoryEntry[];
+  plans: BillingPlan[];
 }

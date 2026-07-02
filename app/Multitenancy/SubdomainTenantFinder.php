@@ -18,7 +18,7 @@ class SubdomainTenantFinder implements TenantFinder
 
             if (! in_array($subdomain, OrganizationSlugService::RESERVED_SLUGS, true)) {
                 return Organization::where('slug', $subdomain)
-                    ->where('status', 'active')
+                    ->whereIn('status', ['active', 'trial'])
                     ->first();
             }
         }

@@ -321,6 +321,7 @@ class TenantManagementTest extends TestCase
         Subscription::factory()->create([
             'organization_id' => $this->org->id,
             'plan_id' => Plan::factory()->create()->id,
+            'current_period_end' => now()->addDays(15),
         ]);
         $newPlan = Plan::factory()->create(['slug' => 'enterprise', 'price_cents' => 49900]);
 
@@ -333,13 +334,8 @@ class TenantManagementTest extends TestCase
 
         $this->assertDatabaseHas('subscriptions', [
             'organization_id' => $this->org->id,
-            'plan_id' => $newPlan->id,
+            'scheduled_plan_id' => $newPlan->id,
             'plan_changed_by_user_id' => $this->superAdmin->id,
-        ]);
-
-        $this->assertDatabaseHas('organizations', [
-            'id' => $this->org->id,
-            'plan' => $newPlan->slug,
         ]);
 
         $this->assertDatabaseHas('audit_logs', [

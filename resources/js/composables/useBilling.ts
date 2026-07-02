@@ -2,6 +2,13 @@ import { computed, ref } from 'vue';
 import { useApi } from '@/composables/useApi';
 import type { BillingSnapshot } from '@/composables/types/billing';
 
+export interface PixAuthorization {
+  id: string;
+  qr_code_payload: string;
+  qr_code_image: string;
+  expires_at: string;
+}
+
 export interface UseBillingApi {
   snapshot: ReturnType<typeof ref<BillingSnapshot | null>>;
   loading: ReturnType<typeof ref<boolean>>;
@@ -10,11 +17,14 @@ export interface UseBillingApi {
   isScheduling: ReturnType<typeof ref<boolean>>;
   isChanging: ReturnType<typeof ref<boolean>>;
   isReversing: ReturnType<typeof ref<boolean>>;
+  isSubscribing: ReturnType<typeof ref<boolean>>;
   flash: ReturnType<typeof ref<string | null>>;
   flashKind: ReturnType<typeof ref<'success' | 'error'>>;
   loadSnapshot: () => Promise<BillingSnapshot | null>;
   refresh: () => Promise<BillingSnapshot | null>;
   changePlan: (planId: number) => Promise<void>;
+  subscribe: (document: string, planId: number, email?: string) => Promise<PixAuthorization>;
+  subscribeStatus: () => Promise<string>;
   scheduleCancel: () => Promise<void>;
   cancelScheduledCancel: () => Promise<void>;
   clearFlash: () => void;
@@ -29,6 +39,7 @@ export function useBilling(): UseBillingApi {
   const isScheduling = ref(false);
   const isChanging = ref(false);
   const isReversing = ref(false);
+  const isSubscribing = ref(false);
   const flash = ref<string | null>(null);
   const flashKind = ref<'success' | 'error'>('success');
 
@@ -67,7 +78,7 @@ export function useBilling(): UseBillingApi {
     isChanging.value = true;
     try {
       await api.post('/billing/change-plan', { plan_id: planId, confirm: true });
-      setFlash('Plano alterado com sucesso. Entraremos em contato para combinar o pagamento.');
+      setFlash('Plano alterado com sucesso. A mudança entrará em vigor ao final do ciclo atual.');
       await loadSnapshot();
     } catch (e: any) {
       const message = e?.response?.data?.message ?? 'Não foi possível alterar o plano. Tente novamente.';
@@ -110,6 +121,31 @@ export function useBilling(): UseBillingApi {
     }
   }
 
+  async function subscribe(document: string, planId: number, email?: string): Promise<PixAuthorization> {
+    if (isSubscribing.value) throw new Error('Already subscribing');
+    isSubscribing.value = true;
+    try {
+      const payload = await api.post<{ authorization: PixAuthorization }>('/billing/subscribe', {
+        document,
+        plan_id: planId,
+        consent: true,
+        ...(email ? { email } : {}),
+      });
+      return payload.authorization;
+    } catch (e: any) {
+      const message = e?.response?.data?.message ?? 'Não foi possível iniciar a assinatura. Tente novamente.';
+      setFlash(message, 'error');
+      throw e;
+    } finally {
+      isSubscribing.value = false;
+    }
+  }
+
+  async function subscribeStatus(): Promise<string> {
+    const data = await api.get<{ status: string; next_poll_in_ms: number }>('/billing/subscribe/status');
+    return data.status;
+  }
+
   return {
     snapshot,
     loading,
@@ -118,11 +154,14 @@ export function useBilling(): UseBillingApi {
     isScheduling,
     isChanging,
     isReversing,
+    isSubscribing,
     flash,
     flashKind,
     loadSnapshot,
     refresh,
     changePlan,
+    subscribe,
+    subscribeStatus,
     scheduleCancel,
     cancelScheduledCancel,
     clearFlash,

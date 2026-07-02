@@ -1,16 +1,16 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue';
 import { Head } from '@inertiajs/vue3';
-import { PhCreditCard, PhCrown, PhArrowsClockwise, PhCaretRight, PhReceipt } from '@phosphor-icons/vue';
+import { PhCreditCard, PhCrown, PhArrowsClockwise, PhCaretRight, PhReceipt, PhWallet } from '@phosphor-icons/vue';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import UsageBar from '@/Components/Billing/UsageBar.vue';
 import TrialCountdownBanner from '@/Components/Billing/TrialCountdownBanner.vue';
 import CancellationScheduledBanner from '@/Components/Billing/CancellationScheduledBanner.vue';
 import PlanChangeModal from '@/Components/Billing/PlanChangeModal.vue';
+import SubscribeModal from '@/Components/Billing/SubscribeModal.vue';
 import { useBilling } from '@/composables/useBilling';
 import { formatBRL, formatDateBR } from '@/lib/format';
 import { subscriptionActionLabel } from '@/lib/billingHistory';
-import type { BillingPlan } from '@/composables/types/billing';
 
 const billing = useBilling();
 
@@ -27,8 +27,9 @@ const isReversing = billing.isReversing;
 const showChangeModal = ref(false);
 const showScheduleModal = ref(false);
 const showReverseConfirm = ref(false);
+const showSubscribeModal = ref(false);
 
-const plans = ref<BillingPlan[]>([]);
+const plans = computed(() => snapshot.value?.plans ?? []);
 
 const subscription = computed(() => snapshot.value?.subscription ?? null);
 const usage = computed(() => snapshot.value?.usage ?? { customers: 0, professionals: 0, users: 0, services: 0 });
@@ -63,12 +64,16 @@ const cancellationDeadline = computed<string | null>(() => {
   return subscription.value.cancel_scheduled_at ?? subscription.value.current_period_end ?? null;
 });
 
-async function loadPlans(): Promise<void> {
-  // The 3-column modal fetches its own plan list from the snapshot endpoint.
-  // No pre-load is required; we keep the placeholder for future enrichment
-  // (e.g., promo codes, archived plan filtering).
-  plans.value = [];
-}
+const scheduledPlan = computed(() => subscription.value?.scheduled_plan ?? null);
+const scheduledPlanStartsAt = computed(() => subscription.value?.scheduled_plan_starts_at ?? null);
+
+const needsAsaasSetup = computed(() => {
+  const pm = snapshot.value?.payment_method;
+  if (!pm) return false;
+  if (pm.provider === 'manual') return true;
+  if (pm.provider === 'asaas' && (pm.status === 'none' || pm.status === 'awaiting_authorization')) return true;
+  return false;
+});
 
 function openChangeModal() {
   if (!canChange.value) return;
@@ -78,6 +83,19 @@ function openChangeModal() {
 
 function closeChangeModal() {
   showChangeModal.value = false;
+}
+
+function openSubscribeModal() {
+  showSubscribeModal.value = true;
+  billing.clearFlash();
+}
+
+function closeSubscribeModal() {
+  showSubscribeModal.value = false;
+}
+
+async function onSubscribed() {
+  await billing.refresh();
 }
 
 async function onConfirmPlan(planId: number) {
@@ -179,6 +197,18 @@ onMounted(async () => {
 
       <TrialCountdownBanner v-if="trialEndsAt" :trial-ends-at="trialEndsAt" />
 
+      <div
+        v-if="scheduledPlan && scheduledPlanStartsAt"
+        class="rounded-xl p-4 text-sm border flex items-center gap-2 bg-violet-50 border-violet-200 text-violet-800 dark:bg-violet-900/20 dark:border-violet-800 dark:text-violet-200"
+        role="status"
+      >
+        <PhArrowsClockwise class="w-4 h-4 flex-shrink-0" weight="bold" />
+        <span>
+          Plano <strong>{{ scheduledPlan.name }}</strong> será ativado em
+          <strong>{{ formatDateBR(scheduledPlanStartsAt) }}</strong>.
+        </span>
+      </div>
+
       <section class="bg-white dark:bg-zinc-900 rounded-2xl border border-border/50 shadow-sm">
         <div class="p-6 border-b border-border/50 flex items-center justify-between gap-3">
           <div class="flex items-center gap-2">
@@ -226,6 +256,16 @@ onMounted(async () => {
               >
                 <PhCaretRight class="w-4 h-4" weight="bold" />
                 Mudar plano
+              </button>
+              <button
+                v-if="needsAsaasSetup"
+                type="button"
+                class="inline-flex items-center gap-2 px-4 py-2 bg-teal-600 text-white rounded-xl hover:bg-teal-700 transition-colors disabled:opacity-50"
+                :disabled="loading"
+                @click="openSubscribeModal"
+              >
+                <PhWallet class="w-4 h-4" weight="fill" />
+                Ativar cobrança automática
               </button>
               <button
                 v-if="!subscription.cancel_at_period_end && subscription.status !== 'canceled' && subscription.status !== 'suspended'"
@@ -386,5 +426,12 @@ onMounted(async () => {
         </div>
       </div>
     </Teleport>
+
+    <SubscribeModal
+      :open="showSubscribeModal"
+      :snapshot="snapshot"
+      @close="closeSubscribeModal"
+      @subscribed="onSubscribed"
+    />
   </AppLayout>
 </template>
