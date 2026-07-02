@@ -19,14 +19,14 @@ class UserCurrentOrganizationFinder implements TenantFinder
 
         if ($user->current_organization_id) {
             $org = Organization::where('id', $user->current_organization_id)
-                ->where('status', 'active')
+                ->whereIn('status', ['active', 'trial'])
                 ->first();
         }
 
         if (! $org) {
             $org = $user->organizations()
                 ->select('organizations.*')
-                ->where('organizations.status', 'active')
+                ->whereIn('organizations.status', ['active', 'trial'])
                 ->first();
         }
 

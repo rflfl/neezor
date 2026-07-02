@@ -67,4 +67,5 @@ export interface BillingSnapshot {
   can_change: boolean;
   payment_method: PaymentMethod | null;
   history: BillingHistoryEntry[];
+  plans: BillingPlan[];
 }

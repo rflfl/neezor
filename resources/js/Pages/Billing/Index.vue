@@ -10,7 +10,6 @@ import PlanChangeModal from '@/Components/Billing/PlanChangeModal.vue';
 import { useBilling } from '@/composables/useBilling';
 import { formatBRL, formatDateBR } from '@/lib/format';
 import { subscriptionActionLabel } from '@/lib/billingHistory';
-import type { BillingPlan } from '@/composables/types/billing';
 
 const billing = useBilling();
 
@@ -28,7 +27,7 @@ const showChangeModal = ref(false);
 const showScheduleModal = ref(false);
 const showReverseConfirm = ref(false);
 
-const plans = ref<BillingPlan[]>([]);
+const plans = computed(() => snapshot.value?.plans ?? []);
 
 const subscription = computed(() => snapshot.value?.subscription ?? null);
 const usage = computed(() => snapshot.value?.usage ?? { customers: 0, professionals: 0, users: 0, services: 0 });
@@ -62,13 +61,6 @@ const cancellationDeadline = computed<string | null>(() => {
   if (!subscription.value?.cancel_at_period_end) return null;
   return subscription.value.cancel_scheduled_at ?? subscription.value.current_period_end ?? null;
 });
-
-async function loadPlans(): Promise<void> {
-  // The 3-column modal fetches its own plan list from the snapshot endpoint.
-  // No pre-load is required; we keep the placeholder for future enrichment
-  // (e.g., promo codes, archived plan filtering).
-  plans.value = [];
-}
 
 function openChangeModal() {
   if (!canChange.value) return;

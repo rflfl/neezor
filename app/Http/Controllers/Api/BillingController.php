@@ -88,6 +88,7 @@ final class BillingController extends Controller
             'can_change' => $canChange,
             'payment_method' => $paymentMethod,
             'history' => $history,
+            'plans' => Plan::active()->orderBy('price_cents')->get()->toArray(),
         ]);
     }
 
