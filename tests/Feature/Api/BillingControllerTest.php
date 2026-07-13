@@ -1227,9 +1227,13 @@ class BillingControllerTest extends TestCase
                 '123.456.789-09',
                 Mockery::type('string'),
                 Mockery::on(fn ($arg) => $arg instanceof User && $arg->id === $admin->id),
+                Mockery::on(fn ($arg) => $arg instanceof \App\Enums\Billing\PaymentMethod),
+                Mockery::any(),
+                Mockery::any(),
             )
             ->andReturn([
                 'id' => 'pix_auto_abc123',
+                'method' => 'pix_automatico',
                 'qr_code_payload' => '00020126580014BR.GOV.BCB.PIX...',
                 'qr_code_image' => 'data:image/png;base64,...',
                 'expires_at' => now()->addMinutes(5)->toIso8601String(),
