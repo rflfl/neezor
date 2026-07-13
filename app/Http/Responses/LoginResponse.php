@@ -38,6 +38,18 @@ class LoginResponse implements LoginResponseContract
      */
     public function toResponse($request)
     {
+        $user = $request->user();
+
+        if ($user && $user->isSuperAdmin()) {
+            $url = '/admin';
+
+            if ($request->header('X-Inertia')) {
+                return response('', 409, ['X-Inertia-Location' => $url]);
+            }
+
+            return new RedirectResponse($url);
+        }
+
         $url = $this->urlBuilder->buildFor(
             $this->resolveTenant($request),
             $request,

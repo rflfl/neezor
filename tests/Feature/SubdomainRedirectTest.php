@@ -273,4 +273,67 @@ class SubdomainRedirectTest extends TestCase
         $response->assertStatus(409);
         $response->assertHeader('X-Inertia-Location', 'http://salao-da-esquina.neezor.app.br/dashboard');
     }
+
+    public function test_super_admin_login_redirects_to_admin(): void
+    {
+        $user = User::factory()->create(['is_super_admin' => true]);
+        $user->update(['password' => 'password']);
+
+        $response = $this->post('/login', [
+            'email' => $user->email,
+            'password' => 'password',
+        ]);
+
+        $response->assertRedirect('/admin');
+    }
+
+    public function test_super_admin_login_returns_409_with_inertia_header(): void
+    {
+        $user = User::factory()->create(['is_super_admin' => true]);
+        $user->update(['password' => 'password']);
+
+        $response = $this->withHeader('X-Inertia', 'true')->post('/login', [
+            'email' => $user->email,
+            'password' => 'password',
+        ]);
+
+        $response->assertStatus(409);
+        $response->assertHeader('X-Inertia-Location', '/admin');
+    }
+
+    public function test_super_admin_login_ignores_intended_url(): void
+    {
+        $user = User::factory()->create(['is_super_admin' => true]);
+        $user->update(['password' => 'password']);
+
+        $this->session(['url.intended' => '/admin/tenants/123']);
+
+        $response = $this->post('/login', [
+            'email' => $user->email,
+            'password' => 'password',
+        ]);
+
+        $response->assertRedirect('/admin');
+    }
+
+    public function test_super_admin_login_skips_tenant_resolution(): void
+    {
+        config(['app.parent_domain' => 'neezor.app.br']);
+        TenantManager::clearCurrentTenant();
+
+        $org = Organization::factory()->create(['slug' => 'meu-salao']);
+        $user = User::factory()->create([
+            'is_super_admin' => true,
+            'current_organization_id' => $org->id,
+        ]);
+        $user->update(['password' => 'password']);
+        $user->organizations()->attach($org, ['role' => 'admin']);
+
+        $response = $this->post('/login', [
+            'email' => $user->email,
+            'password' => 'password',
+        ]);
+
+        $response->assertRedirect('/admin');
+    }
 }
