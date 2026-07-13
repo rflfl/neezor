@@ -16,6 +16,7 @@ use App\Services\Admin\AuditLogger;
 use App\Services\Asaas\AsaasClient;
 use App\Services\Asaas\Dto\AsaasPayment;
 use App\Services\Asaas\Dto\AsaasPixAuthorization;
+use App\Services\Asaas\Dto\AsaasSubscription;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
