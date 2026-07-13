@@ -13,21 +13,32 @@ Adiciona 2 novos métodos de pagamento recorrentes (Cartão de Crédito, Boleto 
 
 | Métrica | Valor |
 |---|---|
-| Tasks executadas | 16/16 (100%) |
-| Commits atômicos | 12 |
-| Arquivos criados | 11 |
-| Arquivos modificados | 9 |
-| Testes PHP | 1443 passing (7 skipped, 0 failures) — **+22 vs baseline 1421** |
+| Tasks executadas | 16/16 (100%) + integration test sandbox (1 extra) |
+| Commits atômicos | 14 |
+| Arquivos criados | 12 |
+| Arquivos modificados | 10 |
+| Testes PHP | 1449 passing (7 skipped, 0 failures) — **+28 vs baseline 1421** |
 | Testes JS | typecheck OK, build OK, imports OK |
+| Testes integração (sandbox) | 6/6 pass contra sandbox real Asaas (4.93s) |
 | Linhas de código (PHP) | +574 |
 | Linhas de código (TS/Vue) | +539 |
+| Linhas de código (Integration test) | +143 |
 | Regressões | **0** |
 
 ## Comandos de Verificação (rodar antes de merge)
 
 ```bash
 composer run test 2>&1 | tail -10
-# Esperado: Tests: 7 skipped, 1443 passed (5245 assertions)
+# Esperado: Tests: 7 skipped, 1449 passed (5257 assertions)
+# (1443 base + 6 integration sandbox que rodam se credenciais existem)
+
+# Rodar SÓ os integration tests contra sandbox Asaas:
+php artisan test --group=asaas-sandbox
+# Esperado: 6 passed (12 assertions), 4.93s
+
+# Pular integration tests (CI sem credenciais):
+ASAAS_API_KEY= ASAAS_SANDBOX=false php artisan test tests/Integration/AsaasSandboxTest.php
+# Esperado: 6 skipped
 
 npm run check:imports
 # Esperado: OK: 115 files checked, all @/ imports match on-disk casing.
@@ -67,11 +78,11 @@ npx -p typescript@5.3.3 -p vue-tsc@1.8.27 tsc --noEmit
 
 - [ ] Confirmar URL exata do Asaas JS SDK em `useAsaasSdk.ts` (atualmente `https://cdn.asaas.com/asaas.js` com TODO)
 - [ ] Definir `ASAAS_JS_PUBLIC_KEY` em `.env` (sandbox + prod)
-- [ ] Rodar smoke test contra sandbox Asaas (cartão real → Asaas sandbox)
+- [x] ~~Rodar smoke test contra sandbox Asaas~~ — **FEITO**: `tests/Integration/AsaasSandboxTest.php` (6/6 pass contra sandbox real em 4.93s)
 - [ ] Validar política PCI (cartão) e antifraude Asaas
-- [ ] Atualizar `docs/technical/CHANGELOG.md` com seção v0.5.1 (em PR)
+- [x] ~~Atualizar `docs/technical/CHANGELOG.md` com seção v0.5.1~~ — **FEITO**
 
-## Commits (12, em ordem cronológica)
+## Commits (14, em ordem cronológica)
 
 ```
 ba7dfb92 feat(billing): add PaymentMethod enum
@@ -87,6 +98,8 @@ c242c27f fix(billing): test infra needed for cartao/boleto tests
 8190f460 test(billing): feature tests for card and boleto subscribe flows
 92cc136a test(webhooks): cover boleto viewed and dunning events
 a7a923bc feat(billing): multi-method payment UI (Pix + Cartão + Boleto)
+87355253 docs(specs): Asaas payment methods v0.5.1 success report + CHANGELOG
+4ee028eb test(asaas): integration tests against sandbox (read-only, gated)
 ```
 
 ## Próximos passos
