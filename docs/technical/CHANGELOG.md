@@ -5,6 +5,69 @@
 
 ---
 
+## [0.5.1] — 2026-07-13
+
+### Commit principal
+Extensão da integração Asaas — Cartão de Crédito + Boleto Bancário como métodos alternativos de assinatura recorrente (mantém compat 100% com Pix Automático v0.5.0).
+
+### Status do Projeto
+**Fase:** MVP Operacional + Asaas Billing multi-método
+**Branch:** `feature/asaas-payment-methods` (a partir de `develop`)
+**Testes:** 1443 passando (+22 vs v0.5.0), 7 skipped, 0 falhas (5245 assertions)
+
+### Funcionalidades Implementadas Nesta Versão
+
+#### 1. Asaas Payment Methods (Cartão + Boleto)
+| Aspecto | Detalhe |
+|---------|---------|
+| **Problema** | v0.5.0 só tinha Pix Automático; salões queriam pagar via cartão ou boleto. |
+| **Solução** | `PaymentMethod` enum (`pix_automatico`\|`cartao`\|`boleto`) + `subscribe()` aceita método + dados condicionais. Front com seletor 3 opções. Tokenização cartão via Asaas JS SDK (PCI-lean). |
+| **Backend** | `AsaasClient::createSubscription()` (POST /subscriptions com `billingType`); `AsaasBillingProvider::subscribeCartao()` e `subscribeBoleto()`. |
+| **Schema** | Nova coluna `subscriptions.payment_method` (nullable, 16 chars). Default null = assinatura Pix legado. |
+| **Validação** | `SubscribeRequest` valida `payment_method` ∈ {pix_automatico, cartao, boleto}; cartao exige `credit_card.*` + `credit_card_holder_info.*`. |
+| **Auditoria** | `subscription.payment_method_activated` com `payment_method`, `provider`, `customer_id`, `subscription_id` (e `payment_id` para boleto). |
+| **Webhooks** | 4 novos eventos log-only: `PAYMENT_BOLETO_VIEWED`, `PAYMENT_DUNNING_REQUESTED`, `PAYMENT_DUNNING_RECEIVED`, `PAYMENT_DUNNING_DONE`. |
+| **Front** | `useBilling.subscribe(SubscribeArgs)` retorna `SubscribeAuthorization` union (Pix\|Card\|Boleto). `SubscribeModal` com step `method-select` (3 cards). |
+| **Asaas JS SDK** | `useAsaasSdk.ts` (lazy load) + CSP allowlist `https://*.asaas.com`. Tokeniza PAN/CVV no browser. |
+
+#### 2. Compatibilidade 100% com Pix Automático (v0.5.0)
+- Request sem `payment_method` → default `pix_automatico` (preserva callers legados)
+- Subscription Pix ativo de salão em produção continua `active` após deploy
+- `AsaasBillingProviderSubscribeTest` (16 testes) continua 100% verde
+- 6 testes `SubscribeCardFlowTest` + 5 testes `SubscribeBoletoFlowTest` adicionados
+
+#### 3. Documentação
+- `.specs/features/asaas-payment-methods/spec.md` (6 user stories, AC verificáveis)
+- `.specs/features/asaas-payment-methods/design.md` (arquitetura, 3 sequence diagrams)
+- `.specs/features/asaas-payment-methods/tasks.md` (16 tasks atômicas, gates por task)
+- `.specs/features/asaas-payment-methods/context.md` (6 decisões locked)
+- `.specs/features/asaas-payment-methods/success.md` (relatório de execução)
+
+### Pendências conhecidas
+- [ ] Confirmar URL exata do Asaas JS SDK em `useAsaasSdk.ts` (atualmente `https://cdn.asaas.com/asaas.js` com TODO)
+- [ ] Definir `ASAAS_JS_PUBLIC_KEY` em `.env` (sandbox + prod)
+- [ ] Smoke test E2E contra sandbox Asaas com cartão real
+- [ ] `tsconfig.json` foi criado (projeto não tinha); considerar unificar com `tsconfig.app.json` se Vite sugerir
+- [ ] Adicionar flag de feature (`config('billing.enable_cartao')`) se quiser rollout gradual (YAGNI por enquanto)
+
+### Commits
+12 commits atômicos:
+- `feat(billing): add PaymentMethod enum`
+- `docs(specs): add Asaas payment methods feature spec + ROADMAP`
+- `feat(asaas): createSubscription for credit card and boleto`
+- `feat(subscription): expose payment_method`
+- `refactor(billing): extend subscribe signature with method + card data`
+- `feat(asaas-billing): support credit card and boleto subscribe`
+- `feat(requests): validate payment_method + credit card fields`
+- `feat(billing): wire controller to multi-method subscribe`
+- `fix(billing): test infra needed for cartao/boleto tests`
+- `test(asaas-billing): unit tests for credit card and boleto subscribe`
+- `test(billing): feature tests for card and boleto subscribe flows`
+- `test(webhooks): cover boleto viewed and dunning events`
+- `feat(billing): multi-method payment UI (Pix + Cartão + Boleto)`
+
+---
+
 ## [0.5.0] — 2026-07-01
 
 ### Commit principal
