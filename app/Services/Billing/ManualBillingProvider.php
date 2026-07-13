@@ -2,6 +2,7 @@
 
 namespace App\Services\Billing;
 
+use App\Enums\Billing\PaymentMethod;
 use App\Enums\Billing\SubscriptionStatus;
 use App\Exceptions\Billing\AsaasValidationException;
 use App\Exceptions\Billing\NoActiveSubscriptionException;
@@ -216,8 +217,15 @@ class ManualBillingProvider implements BillingProvider
         // No-op for MVP. The audit log consumer (task_06) will handle this.
     }
 
-    public function subscribe(Organization $organization, string $document, string $email, ?User $actor = null): array
-    {
+    public function subscribe(
+        Organization $organization,
+        string $document,
+        string $email,
+        ?User $actor = null,
+        ?PaymentMethod $method = null,            // ignored by Manual
+        ?array $creditCard = null,                // ignored by Manual
+        ?array $creditCardHolderInfo = null,      // ignored by Manual
+    ): array {
         throw new AsaasValidationException(
             'The subscribe flow is only available for Asaas tenants. Pre-release tenants continue to pay the founder manually.',
         );

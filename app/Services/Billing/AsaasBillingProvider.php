@@ -2,6 +2,7 @@
 
 namespace App\Services\Billing;
 
+use App\Enums\Billing\PaymentMethod;
 use App\Enums\Billing\SubscriptionStatus;
 use App\Exceptions\Billing\AsaasValidationException;
 use App\Exceptions\Billing\NoActiveSubscriptionException;
@@ -361,8 +362,15 @@ class AsaasBillingProvider implements BillingProvider
      *                                  violation). The exception carries the structured Asaas error
      *                                  list so the controller can return a 422 validation response.
      */
-    public function subscribe(Organization $organization, string $document, string $email, ?User $actor = null): array
-    {
+    public function subscribe(
+        Organization $organization,
+        string $document,
+        string $email,
+        ?User $actor = null,
+        ?PaymentMethod $method = null,
+        ?array $creditCard = null,
+        ?array $creditCardHolderInfo = null,
+    ): array {
         $client = $this->asaasClient();
 
         $plan = $this->resolvePlanForSubscribe($organization);
