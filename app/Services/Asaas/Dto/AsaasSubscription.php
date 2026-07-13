@@ -12,6 +12,7 @@ final readonly class AsaasSubscription
         public string $cycle,
         public ?string $nextDueDate,
         public ?string $externalReference,
+        public ?string $billingType = null,
     ) {}
 
     public static function fromArray(array $payload): self
@@ -24,6 +25,7 @@ final readonly class AsaasSubscription
             cycle: (string) ($payload['cycle'] ?? 'MONTHLY'),
             nextDueDate: isset($payload['nextDueDate']) ? (string) $payload['nextDueDate'] : null,
             externalReference: isset($payload['externalReference']) ? (string) $payload['externalReference'] : null,
+            billingType: isset($payload['billingType']) ? (string) $payload['billingType'] : null,
         );
     }
 

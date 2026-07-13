@@ -5,6 +5,7 @@ namespace App\Services\Asaas;
 use App\Exceptions\Asaas\AsaasAuthException;
 use App\Exceptions\Asaas\AsaasNotFoundException;
 use App\Exceptions\Asaas\AsaasServerException;
+use App\Enums\Billing\PaymentMethod;
 use App\Exceptions\Billing\AsaasValidationException;
 use App\Models\BillingSetting;
 use App\Services\Asaas\Dto\AsaasCustomer;
@@ -109,6 +110,35 @@ class AsaasClient
         ]);
 
         return AsaasPixAuthorization::fromArray($payload);
+    }
+
+    public function createSubscription(
+        string $customerId,
+        string $planSlug,
+        int $valueCents,
+        PaymentMethod $method,
+        ?array $creditCard = null,
+        ?array $creditCardHolderInfo = null,
+    ): AsaasSubscription {
+        $body = [
+            'customer' => $customerId,
+            'billingType' => $method->asaasBillingType(),
+            'value' => $valueCents / 100,
+            'cycle' => 'MONTHLY',
+            'externalReference' => $planSlug,
+        ];
+
+        if ($method === PaymentMethod::Cartao) {
+            // Cartão: Asaas exige creditCard + creditCardHolderInfo já tokenizados
+            // (PCI: PAN/CVV nunca devem chegar aqui; o Asaas JS SDK no front
+            // retorna um token opaco que é o que passamos para a API).
+            $body['creditCard'] = $creditCard;
+            $body['creditCardHolderInfo'] = $creditCardHolderInfo;
+        }
+
+        $payload = $this->request('POST', '/subscriptions', $body);
+
+        return AsaasSubscription::fromArray($payload);
     }
 
     public function getPixAutomaticAuthorization(string $authorizationId): AsaasPixAuthorization
