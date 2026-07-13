@@ -2,6 +2,7 @@
 
 namespace App\Services\Billing;
 
+use App\Enums\Billing\PaymentMethod;
 use App\Enums\Billing\SubscriptionStatus;
 use App\Models\Organization;
 use App\Models\Plan;
@@ -65,8 +66,15 @@ class StripeBillingProvider implements BillingProvider
         throw new BadMethodCallException('Stripe integration is not implemented. Planned for Phase 4+ (see ADR-003).');
     }
 
-    public function subscribe(Organization $organization, string $document, string $email, ?User $actor = null): array
-    {
+    public function subscribe(
+        Organization $organization,
+        string $document,
+        string $email,
+        ?User $actor = null,
+        ?PaymentMethod $method = null,
+        ?array $creditCard = null,
+        ?array $creditCardHolderInfo = null,
+    ): array {
         throw new BadMethodCallException('Stripe integration is not implemented. Planned for Phase 4+ (see ADR-003).');
     }
 

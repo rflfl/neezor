@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Enums\Billing\PaymentMethod;
 use App\Exceptions\Billing\AsaasValidationException;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\ChangePlanRequest;
@@ -229,8 +230,23 @@ final class BillingController extends Controller
         $document = (string) $request->input('document');
         $email = (string) ($request->input('email') ?? ($user?->email ?? ''));
 
+        // v0.5.1 — Asaas payment methods (Pix | Cartão | Boleto).
+        // Pix Automático é o default para preservar chamadas legadas (request
+        // sem `payment_method` continua funcionando como antes).
+        $method = $request->paymentMethod();
+        $creditCard = $method === PaymentMethod::Cartao ? $request->input('credit_card') : null;
+        $creditCardHolderInfo = $method === PaymentMethod::Cartao ? $request->input('credit_card_holder_info') : null;
+
         try {
-            $payload = $this->resolveAsaasProvider()->subscribe($organization, $document, $email, $user);
+            $payload = $this->resolveAsaasProvider()->subscribe(
+                organization: $organization,
+                document: $document,
+                email: $email,
+                actor: $user,
+                method: $method,
+                creditCard: is_array($creditCard) ? $creditCard : null,
+                creditCardHolderInfo: is_array($creditCardHolderInfo) ? $creditCardHolderInfo : null,
+            );
         } catch (AsaasValidationException $e) {
             return response()->json([
                 'message' => $e->getMessage(),
@@ -238,6 +254,10 @@ final class BillingController extends Controller
             ], 422);
         }
 
+        // The provider's payload already carries a `method` discriminant
+        // (pix_automatico|cartao|boleto) injected by subscribePix / subscribeCartao /
+        // subscribeBoleto. The front-end switches on this key to render the right
+        // modal step (QR | card | boleto).
         return response()->json([
             'authorization' => $payload,
         ]);

@@ -146,6 +146,8 @@ final class AsaasWebhookController extends Controller
             'PIX_AUTOMATIC_RECURRING_PAYMENT_INSTRUCTION_SCHEDULED',
             'PIX_AUTOMATIC_RECURRING_PAYMENT_INSTRUCTION_REFUSED',
             'PIX_AUTOMATIC_RECURRING_PAYMENT_INSTRUCTION_CANCELLED',
+            'PAYMENT_BOLETO_VIEWED',
+            'PAYMENT_DUNNING_REQUESTED', 'PAYMENT_DUNNING_RECEIVED', 'PAYMENT_DUNNING_DONE',
         ], true) && ! empty($payload['customer'])) {
             $organization = Organization::query()
                 ->where('provider_customer_id', (string) $payload['customer'])
@@ -206,6 +208,10 @@ final class AsaasWebhookController extends Controller
             'PIX_AUTOMATIC_RECURRING_PAYMENT_INSTRUCTION_SCHEDULED' => $this->handlePaymentInstructionScheduled($row, $subscription, $payload),
             'PIX_AUTOMATIC_RECURRING_PAYMENT_INSTRUCTION_REFUSED' => $this->handlePaymentInstructionRefused($row, $subscription, $payload),
             'PIX_AUTOMATIC_RECURRING_PAYMENT_INSTRUCTION_CANCELLED' => $this->handlePaymentInstructionCancelled($row, $subscription, $payload),
+            'PAYMENT_BOLETO_VIEWED' => $this->handleBoletoViewed($row, $subscription, $payload),
+            'PAYMENT_DUNNING_REQUESTED' => $this->handleDunningRequested($row, $subscription, $payload),
+            'PAYMENT_DUNNING_RECEIVED' => $this->handleDunningReceived($row, $subscription, $payload),
+            'PAYMENT_DUNNING_DONE' => $this->handleDunningDone($row, $subscription, $payload),
             default => $this->handleUnhandled($row, $event),
         };
 
@@ -971,6 +977,88 @@ final class AsaasWebhookController extends Controller
         $row->update([
             'processed_at' => now(),
             'processing_error' => null,
+        ]);
+    }
+
+    private function handleBoletoViewed(AsaasWebhookEvent $row, Subscription $subscription, array $payload): void
+    {
+        $this->recordInformationalEvent(
+            row: $row,
+            subscription: $subscription,
+            payload: $payload,
+            event: 'PAYMENT_BOLETO_VIEWED',
+            auditAction: 'subscription.boleto_viewed',
+        );
+    }
+
+    private function handleDunningRequested(AsaasWebhookEvent $row, Subscription $subscription, array $payload): void
+    {
+        $this->recordInformationalEvent(
+            row: $row,
+            subscription: $subscription,
+            payload: $payload,
+            event: 'PAYMENT_DUNNING_REQUESTED',
+            auditAction: 'subscription.dunning_requested',
+        );
+    }
+
+    private function handleDunningReceived(AsaasWebhookEvent $row, Subscription $subscription, array $payload): void
+    {
+        $this->recordInformationalEvent(
+            row: $row,
+            subscription: $subscription,
+            payload: $payload,
+            event: 'PAYMENT_DUNNING_RECEIVED',
+            auditAction: 'subscription.dunning_received',
+        );
+    }
+
+    private function handleDunningDone(AsaasWebhookEvent $row, Subscription $subscription, array $payload): void
+    {
+        $this->recordInformationalEvent(
+            row: $row,
+            subscription: $subscription,
+            payload: $payload,
+            event: 'PAYMENT_DUNNING_DONE',
+            auditAction: 'subscription.dunning_done',
+        );
+    }
+
+    /**
+     * Log-only handler for informational Asaas events that should NOT
+     * change the local subscription status. Writes an audit row and marks
+     * the webhook event as processed.
+     */
+    private function recordInformationalEvent(
+        AsaasWebhookEvent $row,
+        Subscription $subscription,
+        array $payload,
+        string $event,
+        string $auditAction,
+    ): void {
+        DB::transaction(function () use ($row, $subscription, $payload, $event, $auditAction) {
+            $row->update([
+                'processed_at' => now(),
+                'processing_error' => null,
+            ]);
+
+            app(AuditLogger::class)->log(
+                actor: null,
+                action: $auditAction,
+                target: $subscription->organization,
+                metadata: [
+                    'asaas_event_id' => $payload['id'] ?? null,
+                    'source_event' => $event,
+                    'source' => 'asaas_webhook',
+                    'subscription_id' => $subscription->id,
+                ],
+            );
+        });
+
+        Log::info("[asaas.webhook] informational event processed: {$event}", [
+            'event' => $event,
+            'asaas_event_id' => $payload['id'] ?? null,
+            'subscription_id' => $subscription->id,
         ]);
     }
 

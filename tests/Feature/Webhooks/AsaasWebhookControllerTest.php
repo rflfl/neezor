@@ -2392,4 +2392,111 @@ class AsaasWebhookControllerTest extends TestCase
             'target_id' => $org->id,
         ]);
     }
+
+    // -- PAYMENT_BOLETO_VIEWED / PAYMENT_DUNNING_* (log-only) ---------------
+
+    public function test_payment_boleto_viewed_writes_audit_only(): void
+    {
+        [$org, $subscription] = $this->provisionAsaasSubscription('trialing');
+
+        $this->postJson('/api/webhooks/asaas', [
+            'id' => 'evt_boleto_viewed_001',
+            'event' => 'PAYMENT_BOLETO_VIEWED',
+            'subscription' => $subscription->provider_subscription_id,
+            'customer' => $subscription->organization->provider_customer_id,
+            'payment' => [
+                'id' => 'pay_001',
+                'value' => 49.90,
+                'billingType' => 'BOLETO',
+            ],
+            'dateCreated' => now()->toIso8601String(),
+        ], $this->validAuthHeaders())->assertOk();
+
+        $row = AsaasWebhookEvent::query()->where('asaas_event_id', 'evt_boleto_viewed_001')->first();
+        $this->assertNotNull($row);
+        $this->assertNotNull($row->processed_at);
+        $this->assertNull($row->processing_error, 'Processing error must be null for handled events');
+
+        $audit = AuditLog::query()
+            ->where('action', 'subscription.boleto_viewed')
+            ->latest('id')
+            ->first();
+        $this->assertNotNull($audit);
+        $this->assertSame('PAYMENT_BOLETO_VIEWED', $audit->metadata['source_event']);
+        $this->assertSame($subscription->id, $audit->metadata['subscription_id']);
+
+        $this->assertSame('trialing', $subscription->fresh()->status, 'Status MUST NOT change for log-only events');
+    }
+
+    public function test_dunning_requested_writes_audit_only(): void
+    {
+        [$org, $subscription] = $this->provisionAsaasSubscription('trialing');
+
+        $this->postJson('/api/webhooks/asaas', [
+            'id' => 'evt_dunning_req_001',
+            'event' => 'PAYMENT_DUNNING_REQUESTED',
+            'subscription' => $subscription->provider_subscription_id,
+            'customer' => $subscription->organization->provider_customer_id,
+            'dateCreated' => now()->toIso8601String(),
+        ], $this->validAuthHeaders())->assertOk();
+
+        $row = AsaasWebhookEvent::query()->where('asaas_event_id', 'evt_dunning_req_001')->first();
+        $this->assertNotNull($row);
+        $this->assertNotNull($row->processed_at);
+        $this->assertNull($row->processing_error);
+
+        $audit = AuditLog::query()
+            ->where('action', 'subscription.dunning_requested')
+            ->latest('id')
+            ->first();
+        $this->assertNotNull($audit);
+        $this->assertSame('PAYMENT_DUNNING_REQUESTED', $audit->metadata['source_event']);
+
+        $this->assertSame('trialing', $subscription->fresh()->status, 'Status MUST NOT change for log-only events');
+    }
+
+    public function test_dunning_received_writes_audit_only(): void
+    {
+        [$org, $subscription] = $this->provisionAsaasSubscription('trialing');
+
+        $this->postJson('/api/webhooks/asaas', [
+            'id' => 'evt_dunning_recv_001',
+            'event' => 'PAYMENT_DUNNING_RECEIVED',
+            'subscription' => $subscription->provider_subscription_id,
+            'customer' => $subscription->organization->provider_customer_id,
+            'dateCreated' => now()->toIso8601String(),
+        ], $this->validAuthHeaders())->assertOk();
+
+        $audit = AuditLog::query()
+            ->where('action', 'subscription.dunning_received')
+            ->latest('id')
+            ->first();
+        $this->assertNotNull($audit);
+        $this->assertSame($subscription->id, $audit->metadata['subscription_id']);
+    }
+
+    public function test_dunning_done_writes_audit_only(): void
+    {
+        [$org, $subscription] = $this->provisionAsaasSubscription('trialing');
+
+        $this->postJson('/api/webhooks/asaas', [
+            'id' => 'evt_dunning_done_001',
+            'event' => 'PAYMENT_DUNNING_DONE',
+            'subscription' => $subscription->provider_subscription_id,
+            'customer' => $subscription->organization->provider_customer_id,
+            'dateCreated' => now()->toIso8601String(),
+        ], $this->validAuthHeaders())->assertOk();
+
+        $row = AsaasWebhookEvent::query()->where('asaas_event_id', 'evt_dunning_done_001')->first();
+        $this->assertNotNull($row);
+        $this->assertNotNull($row->processed_at);
+        $this->assertNull($row->processing_error);
+
+        $audit = AuditLog::query()
+            ->where('action', 'subscription.dunning_done')
+            ->latest('id')
+            ->first();
+        $this->assertNotNull($audit);
+        $this->assertSame('PAYMENT_DUNNING_DONE', $audit->metadata['source_event']);
+    }
 }

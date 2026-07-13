@@ -31,9 +31,9 @@ class SecurityHeaders
         $viteWsHost = $this->deriveWebSocketHost($viteHost);
         $isDev = ! app()->environment('production');
 
-        $scriptSrc = "'self' 'unsafe-inline' 'unsafe-eval' https://static.cloudflareinsights.com"
+        $scriptSrc = "'self' 'unsafe-inline' 'unsafe-eval' https://static.cloudflareinsights.com https://*.asaas.com"
             .($isDev ? ' '.$viteHost : '');
-        $connectSrc = "'self' https://static.cloudflareinsights.com"
+        $connectSrc = "'self' https://static.cloudflareinsights.com https://*.asaas.com"
             .($isDev ? ' '.$viteWsHost.' '.$viteHost : '');
 
         $csp = "default-src 'self'; "

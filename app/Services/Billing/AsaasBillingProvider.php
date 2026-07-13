@@ -2,6 +2,7 @@
 
 namespace App\Services\Billing;
 
+use App\Enums\Billing\PaymentMethod;
 use App\Enums\Billing\SubscriptionStatus;
 use App\Exceptions\Billing\AsaasValidationException;
 use App\Exceptions\Billing\NoActiveSubscriptionException;
@@ -13,7 +14,9 @@ use App\Models\Subscription;
 use App\Models\User;
 use App\Services\Admin\AuditLogger;
 use App\Services\Asaas\AsaasClient;
+use App\Services\Asaas\Dto\AsaasPayment;
 use App\Services\Asaas\Dto\AsaasPixAuthorization;
+use App\Services\Asaas\Dto\AsaasSubscription;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -189,18 +192,25 @@ class AsaasBillingProvider implements BillingProvider
             throw new NoActiveSubscriptionException;
         }
 
-        $newAuthorizationId = null;
+        $newRemoteId = null;
 
         try {
-            $newAuthorizationId = $this->recreateAuthorizationOnAsaas($subscription, $organization);
+            $method = $subscription->subscriptionMethod();
+            $newRemoteId = $method === PaymentMethod::PixAutomatico
+                ? $this->recreateAuthorizationOnAsaas($subscription, $organization)
+                : $this->recreateSubscriptionOnAsaas($subscription, $organization);
 
-            $result = DB::transaction(function () use ($subscription, $organization, $newAuthorizationId) {
+            $result = DB::transaction(function () use ($subscription, $organization, $newRemoteId, $method) {
                 $attributes = [
                     'status' => SubscriptionStatus::Active->value,
                 ];
 
-                if ($newAuthorizationId !== null) {
-                    $attributes['asaas_pix_authorization_id'] = $newAuthorizationId;
+                if ($newRemoteId !== null) {
+                    if ($method === PaymentMethod::PixAutomatico) {
+                        $attributes['asaas_pix_authorization_id'] = $newRemoteId;
+                    } else {
+                        $attributes['provider_subscription_id'] = $newRemoteId;
+                    }
                 }
 
                 $subscription->update($attributes);
@@ -216,42 +226,45 @@ class AsaasBillingProvider implements BillingProvider
 
             return $result;
         } catch (Throwable $e) {
-            $this->rollbackOrphanedAuthorization($organization, $subscription, $newAuthorizationId, $e);
+            // Rollback: cartao/boleto re-cria a subscription Asaas; Pix re-cria a authorization.
+            // O método rollbackOrphanedAuthorization atual só sabe cancelar authorization.
+            // Para cartao/boleto, precisamos cancelar a subscription Asaas criada.
+            $this->rollbackOrphanedRemote($organization, $subscription, $newRemoteId, $e, $method ?? PaymentMethod::PixAutomatico);
 
             throw $e;
         }
     }
 
     /**
-     * Cancel a newly-created Asaas authorization that the local DB
-     * transaction failed to commit, and write an audit row so the
-     * operator can reconcile manually if the rollback itself fails.
-     *
-     * The Asaas HTTP call is made outside the `DB::transaction` (it is
-     * itself a remote call that can fail); the audit log is best-effort.
-     * If the rollback call throws, we log both errors so the operator
-     * has a clear trail — the local `Subscription` row stays at its
-     * pre-resume status (`canceled` / `suspended`), and Asaas has an
-     * orphaned authorization that must be canceled manually via the
-     * Asaas dashboard.
+     * Cancel a remote resource (Asaas Pix authorization OR Asaas subscription)
+     * that was created by a failed `resume()` transaction. Logs an audit row
+     * when the rollback itself fails so the operator can reconcile manually.
      */
-    private function rollbackOrphanedAuthorization(
+    private function rollbackOrphanedRemote(
         Organization $organization,
         Subscription $subscription,
-        ?string $newAuthorizationId,
+        ?string $newRemoteId,
         Throwable $originalError,
+        PaymentMethod $method,
     ): void {
-        if ($newAuthorizationId === null) {
+        if ($newRemoteId === null) {
             return;
         }
 
         try {
-            $this->asaasClient()->cancelPixAutomaticAuthorization($newAuthorizationId);
+            $client = $this->asaasClient();
+
+            if ($method === PaymentMethod::PixAutomatico) {
+                $client->cancelPixAutomaticAuthorization($newRemoteId);
+            } else {
+                $client->cancelSubscription($newRemoteId);
+            }
         } catch (Throwable $rollbackError) {
-            Log::error('[asaas.billing] resume rollback failed: orphaned authorization', [
+            Log::error('[asaas.billing] resume rollback failed: orphaned remote resource', [
                 'organization_id' => $organization->id,
                 'subscription_id' => $subscription->id,
-                'orphaned_authorization_id' => $newAuthorizationId,
+                'method' => $method->value,
+                'orphaned_remote_id' => $newRemoteId,
                 'original_error' => $originalError->getMessage(),
                 'rollback_error' => $rollbackError->getMessage(),
             ]);
@@ -264,7 +277,8 @@ class AsaasBillingProvider implements BillingProvider
                     metadata: [
                         'source' => 'asaas_billing_provider',
                         'subscription_id' => $subscription->id,
-                        'orphaned_authorization_id' => $newAuthorizationId,
+                        'method' => $method->value,
+                        'orphaned_remote_id' => $newRemoteId,
                         'original_error' => $originalError->getMessage(),
                         'rollback_error' => $rollbackError->getMessage(),
                     ],
@@ -341,34 +355,52 @@ class AsaasBillingProvider implements BillingProvider
     }
 
     /**
-     * Start the Pix Automático subscribe flow.
+     * Start the subscribe flow for the chosen payment method.
      *
      * Calls the Asaas HTTP client to create a customer (if the org does not
-     * already have an `asaas_customer_id`) and to request a Pix Automático
-     * authorization for the given plan. The QR code payload, image, and
-     * expiration are returned for the front-end modal.
+     * already have an `provider_customer_id`) and then dispatches to the
+     * method-specific flow (Pix Automático, Cartão or Boleto).
      *
-     * On success, the resulting `authorization_id` and `customer_id` are
-     * persisted on the local `Subscription` row so the subsequent polling
-     * endpoint (`subscribeStatus`) and the webhook handler
-     * (`AsaasWebhookController`) can correlate Asaas events back to the
-     * local subscription.
+     * The default method is Pix Automático, keeping full backward compatibility
+     * with legacy callers that omit the method argument.
      *
      * @return array<string, mixed>
      *
-     * @throws AsaasValidationException When the Asaas API rejects the request
-     *                                  with a 4xx (invalid CPF/CNPJ, missing field, business rule
-     *                                  violation). The exception carries the structured Asaas error
-     *                                  list so the controller can return a 422 validation response.
+     * @throws AsaasValidationException When the Asaas API rejects the request.
      */
-    public function subscribe(Organization $organization, string $document, string $email, ?User $actor = null): array
-    {
+    public function subscribe(
+        Organization $organization,
+        string $document,
+        string $email,
+        ?User $actor = null,
+        ?PaymentMethod $method = null,
+        ?array $creditCard = null,
+        ?array $creditCardHolderInfo = null,
+    ): array {
         $client = $this->asaasClient();
-
         $plan = $this->resolvePlanForSubscribe($organization);
-
         $customerId = $this->ensureAsaasCustomer($organization, $email, $document, $client);
 
+        // Default: Pix Automático (mantém compat total com chamadas legadas).
+        $method ??= PaymentMethod::PixAutomatico;
+
+        return match ($method) {
+            PaymentMethod::PixAutomatico => $this->subscribePix($organization, $plan, $customerId, $client, $actor),
+            PaymentMethod::Cartao => $this->subscribeCartao($organization, $plan, $customerId, $client, $actor, $creditCard, $creditCardHolderInfo),
+            PaymentMethod::Boleto => $this->subscribeBoleto($organization, $plan, $customerId, $client, $actor),
+        };
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function subscribePix(
+        Organization $organization,
+        Plan $plan,
+        string $customerId,
+        AsaasClient $client,
+        ?User $actor,
+    ): array {
         $authorization = $this->requestPixAuthorization($customerId, $plan, $client);
 
         $this->persistAuthorizationOnSubscription($organization, $authorization);
@@ -380,6 +412,7 @@ class AsaasBillingProvider implements BillingProvider
             metadata: [
                 'plan' => $plan->slug,
                 'provider' => 'asaas',
+                'payment_method' => PaymentMethod::PixAutomatico->value,
                 'customer_id' => $customerId,
                 'authorization_id' => $authorization->id,
                 'source' => 'subscribe_flow',
@@ -392,6 +425,167 @@ class AsaasBillingProvider implements BillingProvider
             'qr_code_image' => $authorization->qrCodeImage,
             'expires_at' => $authorization->expiresAt,
         ];
+    }
+
+    /**
+     * Subscribe a tenant to a recurring credit card plan via Asaas.
+     * The front-end is responsible for tokenizing the PAN/CVV via the Asaas
+     * JS SDK; this method receives only the opaque token + holder info.
+     *
+     * The Asaas subscription is created BEFORE the local DB write so a
+     * remote failure (Asaas 422) does not persist a half-state locally.
+     *
+     * @return array<string, mixed>
+     *
+     * @throws AsaasValidationException When Asaas rejects the token/holder info.
+     */
+    private function subscribeCartao(
+        Organization $organization,
+        Plan $plan,
+        string $customerId,
+        AsaasClient $client,
+        ?User $actor,
+        ?array $creditCard,
+        ?array $creditCardHolderInfo,
+    ): array {
+        $asaasSubscription = $client->createSubscription(
+            $customerId,
+            (string) $plan->slug,
+            (int) $plan->price_cents,
+            PaymentMethod::Cartao,
+            $creditCard,
+            $creditCardHolderInfo,
+        );
+
+        $this->persistAsaasSubscription($organization, $asaasSubscription, PaymentMethod::Cartao);
+
+        $this->auditLogger->log(
+            actor: $actor ?? auth()->user(),
+            action: 'subscription.payment_method_activated',
+            target: $organization,
+            metadata: [
+                'plan' => $plan->slug,
+                'provider' => 'asaas',
+                'payment_method' => PaymentMethod::Cartao->value,
+                'customer_id' => $customerId,
+                'subscription_id' => $asaasSubscription->id,
+                'source' => 'subscribe_flow',
+            ],
+        );
+
+        return [
+            'id' => $asaasSubscription->id,
+            'method' => PaymentMethod::Cartao->value,
+            'subscription_id' => $asaasSubscription->id,
+            'status' => $asaasSubscription->status,
+            'due_date' => $asaasSubscription->nextDueDate,
+            'next_charge_at' => $asaasSubscription->nextDueDate,
+        ];
+    }
+
+    /**
+     * Subscribe a tenant to a recurring boleto plan via Asaas.
+     * The boleto URL and barcode are fetched on-demand from the first
+     * payment of the subscription (Asaas returns them in the payment
+     * resource, not the subscription resource). URLs expire, so we never
+     * persist them locally — the front-end calls a follow-up endpoint when
+     * it needs to display the boleto.
+     *
+     * @return array<string, mixed>
+     *
+     * @throws AsaasValidationException When Asaas rejects the request.
+     */
+    private function subscribeBoleto(
+        Organization $organization,
+        Plan $plan,
+        string $customerId,
+        AsaasClient $client,
+        ?User $actor,
+    ): array {
+        $asaasSubscription = $client->createSubscription(
+            $customerId,
+            (string) $plan->slug,
+            (int) $plan->price_cents,
+            PaymentMethod::Boleto,
+        );
+
+        $this->persistAsaasSubscription($organization, $asaasSubscription, PaymentMethod::Boleto);
+
+        // Fetch the first payment to surface boleto URL + barcode + due date.
+        $firstPayment = $this->fetchFirstPaymentForSubscription($client, $asaasSubscription->id);
+
+        $this->auditLogger->log(
+            actor: $actor ?? auth()->user(),
+            action: 'subscription.payment_method_activated',
+            target: $organization,
+            metadata: [
+                'plan' => $plan->slug,
+                'provider' => 'asaas',
+                'payment_method' => PaymentMethod::Boleto->value,
+                'customer_id' => $customerId,
+                'subscription_id' => $asaasSubscription->id,
+                'payment_id' => $firstPayment?->id,
+                'source' => 'subscribe_flow',
+            ],
+        );
+
+        return [
+            'id' => $asaasSubscription->id,
+            'method' => PaymentMethod::Boleto->value,
+            'subscription_id' => $asaasSubscription->id,
+            'status' => $asaasSubscription->status,
+            'due_date' => $firstPayment?->dueDate,
+            'next_charge_at' => $asaasSubscription->nextDueDate,
+            'boleto_url' => $firstPayment?->bankSlipUrl,
+            'boleto_barcode' => $firstPayment?->identificationField,
+        ];
+    }
+
+    /**
+     * Persist the Asaas subscription id + payment method on the local
+     * subscription. Sets `provider = 'asaas'` so the resolver routes the
+     * org to the Asaas driver on subsequent calls. Invalidates the
+     * resolver cache so the next `BillingProviderResolver::for()` rebuilds
+     * the resolution with the new provider value instead of returning the
+     * stale provider for up to 60s.
+     */
+    private function persistAsaasSubscription(
+        Organization $organization,
+        AsaasSubscription $asaasSubscription,
+        PaymentMethod $method,
+    ): void {
+        $subscription = $this->findSubscription($organization);
+
+        if (! $subscription) {
+            return;
+        }
+
+        $attributes = [
+            'provider' => 'asaas',
+            'provider_subscription_id' => $asaasSubscription->id,
+            'payment_method' => $method->value,
+        ];
+
+        if ($asaasSubscription->nextDueDate !== null) {
+            $attributes['next_charge_at'] = Carbon::parse($asaasSubscription->nextDueDate);
+        }
+
+        $subscription->update($attributes);
+
+        BillingProviderResolver::forget($organization);
+    }
+
+    /**
+     * Fetch the first payment for an Asaas subscription (used to surface
+     * boleto URL + barcode on the subscribe response). Returns null when
+     * the subscription has no payments yet (rare but possible right after
+     * creation — the front-end can poll for it).
+     */
+    private function fetchFirstPaymentForSubscription(AsaasClient $client, string $subscriptionId): ?AsaasPayment
+    {
+        $payments = $client->listPayments($subscriptionId, limit: 1);
+
+        return $payments[0] ?? null;
     }
 
     /**
@@ -743,5 +937,59 @@ class AsaasBillingProvider implements BillingProvider
         );
 
         return $authorization->id;
+    }
+
+    /**
+     * Recreate an Asaas subscription for a resumed tenant that uses
+     * cartao/boleto (not Pix Automático — that path uses
+     * `recreateAuthorizationOnAsaas`).
+     *
+     * Returns the new subscription id when one is created, or null when
+     * the org has no `provider_customer_id` yet (the local `resume`
+     * proceeds without a new subscription id in that case).
+     *
+     * For cartao: a brand-new card token must be supplied by the
+     * front-end via the resume endpoint; the simplest resume keeps using
+     * the existing remote subscription's payment method by re-creating
+     * with the same `billingType` and letting Asaas re-tokenize. The
+     * front-end route should be: when the user re-activates, they go
+     * through the same `subscribe` flow with the same cartao/boleto
+     * choice and the provider will go through `subscribeCartao` /
+     * `subscribeBoleto` again — this helper is reserved for the
+     * reconciliation job and admin re-activation flows.
+     *
+     * @throws AsaasValidationException When Asaas rejects the request.
+     */
+    private function recreateSubscriptionOnAsaas(Subscription $subscription, Organization $organization): ?string
+    {
+        $customerId = $organization->provider_customer_id;
+
+        if (! is_string($customerId) || $customerId === '') {
+            return null;
+        }
+
+        $plan = $subscription->plan;
+
+        if ($plan === null) {
+            return null;
+        }
+
+        $method = $subscription->subscriptionMethod();
+
+        if ($method === PaymentMethod::PixAutomatico) {
+            // Pix path: caller should use recreateAuthorizationOnAsaas instead.
+            return null;
+        }
+
+        $client = $this->asaasClient();
+
+        $asaasSubscription = $client->createSubscription(
+            $customerId,
+            (string) $plan->slug,
+            (int) $plan->price_cents,
+            $method,
+        );
+
+        return $asaasSubscription->id;
     }
 }

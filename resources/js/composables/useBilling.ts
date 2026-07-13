@@ -1,19 +1,70 @@
-import { computed, ref } from 'vue';
+import { computed, ref, type ComputedRef } from 'vue';
 import { useApi } from '@/composables/useApi';
 import type { BillingSnapshot } from '@/composables/types/billing';
 
+export type PaymentMethodLiteral = 'pix_automatico' | 'cartao' | 'boleto';
+
+export interface CreditCardPayload {
+  holder_name: string;
+  number: string;
+  expiry_month: string;
+  expiry_year: string;
+  ccv: string;
+}
+
+export interface CreditCardHolderInfo {
+  name: string;
+  cpf_cnpj: string;
+  postal_code: string;
+  address_number: string;
+  phone: string;
+  email: string;
+}
+
 export interface PixAuthorization {
+  method: 'pix_automatico';
   id: string;
   qr_code_payload: string;
   qr_code_image: string;
   expires_at: string;
 }
 
+export interface CardAuthorization {
+  method: 'cartao';
+  id: string;
+  subscription_id: string;
+  status: string;
+  due_date: string | null;
+  next_charge_at: string | null;
+}
+
+export interface BoletoAuthorization {
+  method: 'boleto';
+  id: string;
+  subscription_id: string;
+  status: string;
+  due_date: string | null;
+  next_charge_at: string | null;
+  boleto_url: string | null;
+  boleto_barcode: string | null;
+}
+
+export type SubscribeAuthorization = PixAuthorization | CardAuthorization | BoletoAuthorization;
+
+export interface SubscribeArgs {
+  document: string;
+  planId: number;
+  email?: string;
+  method?: PaymentMethodLiteral;
+  creditCard?: CreditCardPayload;
+  creditCardHolderInfo?: CreditCardHolderInfo;
+}
+
 export interface UseBillingApi {
   snapshot: ReturnType<typeof ref<BillingSnapshot | null>>;
   loading: ReturnType<typeof ref<boolean>>;
   error: ReturnType<typeof ref<unknown>>;
-  canChange: ReturnType<typeof computed<boolean>>;
+  canChange: ComputedRef<boolean>;
   isScheduling: ReturnType<typeof ref<boolean>>;
   isChanging: ReturnType<typeof ref<boolean>>;
   isReversing: ReturnType<typeof ref<boolean>>;
@@ -23,7 +74,7 @@ export interface UseBillingApi {
   loadSnapshot: () => Promise<BillingSnapshot | null>;
   refresh: () => Promise<BillingSnapshot | null>;
   changePlan: (planId: number) => Promise<void>;
-  subscribe: (document: string, planId: number, email?: string) => Promise<PixAuthorization>;
+  subscribe: (args: SubscribeArgs) => Promise<SubscribeAuthorization>;
   subscribeStatus: () => Promise<string>;
   scheduleCancel: () => Promise<void>;
   cancelScheduledCancel: () => Promise<void>;
@@ -121,15 +172,18 @@ export function useBilling(): UseBillingApi {
     }
   }
 
-  async function subscribe(document: string, planId: number, email?: string): Promise<PixAuthorization> {
+  async function subscribe(args: SubscribeArgs): Promise<SubscribeAuthorization> {
     if (isSubscribing.value) throw new Error('Already subscribing');
     isSubscribing.value = true;
     try {
-      const payload = await api.post<{ authorization: PixAuthorization }>('/billing/subscribe', {
-        document,
-        plan_id: planId,
+      const payload = await api.post<{ authorization: SubscribeAuthorization }>('/billing/subscribe', {
+        document: args.document,
+        plan_id: args.planId,
         consent: true,
-        ...(email ? { email } : {}),
+        ...(args.email ? { email: args.email } : {}),
+        ...(args.method ? { payment_method: args.method } : {}),
+        ...(args.creditCard ? { credit_card: args.creditCard } : {}),
+        ...(args.creditCardHolderInfo ? { credit_card_holder_info: args.creditCardHolderInfo } : {}),
       });
       return payload.authorization;
     } catch (e: any) {

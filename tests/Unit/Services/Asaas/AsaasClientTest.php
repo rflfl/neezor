@@ -6,6 +6,7 @@ use App\Exceptions\Asaas\AsaasAuthException;
 use App\Exceptions\Asaas\AsaasNotFoundException;
 use App\Exceptions\Asaas\AsaasServerException;
 use App\Exceptions\Billing\AsaasValidationException;
+use App\Enums\Billing\PaymentMethod;
 use App\Models\BillingSetting;
 use App\Services\Asaas\AsaasClient;
 use App\Services\Asaas\Dto\AsaasPayment;
@@ -136,6 +137,81 @@ class AsaasClientTest extends TestCase
                 && $body['frequency'] === 'MONTHLY'
                 && $body['immediateQrCode']['enabled'] === true
                 && $body['immediateQrCode']['expirationSeconds'] === 300;
+        });
+    }
+
+    public function test_create_subscription_credit_card_body_shaped(): void
+    {
+        Http::fake([
+            'https://sandbox.asaas.com/api/v3/subscriptions' => Http::response([
+                'id' => 'sub_123',
+                'customer' => 'cus_abc',
+                'billingType' => 'CREDIT_CARD',
+                'value' => 99.90,
+                'cycle' => 'MONTHLY',
+                'status' => 'ACTIVE',
+                'nextDueDate' => '2026-08-13',
+            ], 200),
+        ]);
+
+        $client = AsaasClient::fromConfig();
+
+        $result = $client->createSubscription(
+            customerId: 'cus_abc',
+            planSlug: 'pro',
+            valueCents: 9990,
+            method: PaymentMethod::Cartao,
+            creditCard: ['token' => 'tok_fake_4111'],
+            creditCardHolderInfo: ['name' => 'Test', 'cpfCnpj' => '11144477735'],
+        );
+
+        $this->assertSame('sub_123', $result->id);
+        $this->assertSame('CREDIT_CARD', $result->billingType);
+
+        Http::assertSent(function ($request) {
+            $body = $request->data();
+
+            return $request->url() === 'https://sandbox.asaas.com/api/v3/subscriptions'
+                && $request->method() === 'POST'
+                && $body['billingType'] === 'CREDIT_CARD'
+                && $body['cycle'] === 'MONTHLY'
+                && $body['customer'] === 'cus_abc'
+                && $body['value'] === 99.90
+                && $body['externalReference'] === 'pro'
+                && isset($body['creditCard'])
+                && isset($body['creditCardHolderInfo']);
+        });
+    }
+
+    public function test_create_subscription_boleto_body_shaped(): void
+    {
+        Http::fake([
+            'https://sandbox.asaas.com/api/v3/subscriptions' => Http::response([
+                'id' => 'sub_456',
+                'customer' => 'cus_xyz',
+                'billingType' => 'BOLETO',
+                'value' => 49.90,
+                'cycle' => 'MONTHLY',
+                'status' => 'ACTIVE',
+            ], 200),
+        ]);
+
+        $client = AsaasClient::fromConfig();
+        $result = $client->createSubscription(
+            customerId: 'cus_xyz',
+            planSlug: 'basic',
+            valueCents: 4990,
+            method: PaymentMethod::Boleto,
+        );
+
+        $this->assertSame('BOLETO', $result->billingType);
+
+        Http::assertSent(function ($request) {
+            $body = $request->data();
+
+            return $body['billingType'] === 'BOLETO'
+                && ! isset($body['creditCard'])   // boleto NÃO inclui creditCard
+                && ! isset($body['creditCardHolderInfo']);
         });
     }
 

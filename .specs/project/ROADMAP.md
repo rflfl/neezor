@@ -24,9 +24,23 @@ Refatoração do módulo de Pacotes. Ver spec em `.specs/features/multi-session-
 - Indicador `2/4` na agenda
 - Apenas 1ª sessão gera lançamento, com valor total
 
+## v0.5.0 — Asaas Billing (Pix Automático) 🟢
+
+Shipped em 2026-07-01. Provider Asaas, webhooks, reconciliação, console super-admin. Ver `docs/technical/CHANGELOG.md` [0.5.0].
+
+## v0.5.1 — Asaas payment methods (Cartão + Boleto) 🔵
+
+Especificado, não implementado. Ver `.specs/features/asaas-payment-methods/{spec,design,tasks}.md`.
+
+- Estende `BillingProvider::subscribe` com enum `PaymentMethod` (`pix_automatico|cartao|boleto`)
+- Cartão recorrente tokenizado via Asaas JS SDK (PCI-lean)
+- Boleto recorrente com vencimento
+- Compat 100% com Pix Automático (v0.5.0); Manual tenant continua 422
+- Branch: `feature/asaas-payment-methods` a partir de `develop`
+
 ## Backlog
 
-### v0.5.0 — Cash flow polish
+### v0.5.2+ — Cash flow polish
 - Sangria/Suprimento no caixa (já existe, melhorar UX)
 - Relatórios PDF
 - Dashboard de performance por profissional
