@@ -201,7 +201,7 @@ class BillingPagesTest extends TestCase
         );
     }
 
-    public function test_inertia_validation_error_returns_json_with_errors_field()
+    public function test_inertia_validation_error_redirects_back_with_errors()
     {
         $plan = Plan::factory()->create(['price_cents' => 1000]);
 
@@ -226,8 +226,9 @@ class BillingPagesTest extends TestCase
                 json_encode(['price_cents' => 'not-a-number'])
             );
 
-        $response->assertStatus(422);
-        $response->assertJsonValidationErrors(['price_cents']);
+        $response->assertStatus(302);
+        $response->assertRedirect(route('admin.admin.billing.plans.index'));
+        $response->assertSessionHasErrors(['price_cents']);
     }
 
     public function test_update_plan_price_rejects_impact_exceeding_threshold()

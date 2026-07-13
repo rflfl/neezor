@@ -20,7 +20,6 @@ use Illuminate\Http\Middleware\AddLinkHeadersForPreloadedAssets;
 use Illuminate\Http\Request;
 use Illuminate\Session\Middleware\StartSession;
 use Illuminate\Support\Facades\Route;
-use Illuminate\Validation\ValidationException;
 
 return Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
@@ -102,14 +101,5 @@ return Application::configure(basePath: dirname(__DIR__))
                 'limit' => $e->limit,
                 'used' => $e->used,
             ], 422);
-        });
-
-        $exceptions->render(function (ValidationException $e, Request $request) {
-            if ($request->header('X-Inertia')) {
-                return response()->json([
-                    'message' => $e->getMessage(),
-                    'errors' => $e->errors(),
-                ], 422);
-            }
         });
     })->create();
