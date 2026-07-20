@@ -22,9 +22,11 @@
 5. **E-mails de abertura/fechamento removidos completamente** — sem sessão de caixa, não há mais
    evento para notificar; nenhuma substituição (resumo periódico é feature separada, fora de
    escopo).
-6. **Nova página única "Financeiro"** substitui `/caixa` — relatório contínuo (o que já existe em
-   `/api/reports`) + botões rápidos para lançar entrada/saída/sangria/suprimento num modal, sem
-   navegação para páginas separadas por tipo.
+6. **Nova aba "Transações" dentro de `/relatorios`** substitui `/caixa` — decisão revisada na fase
+   Design (2026-07-20): em vez de uma página `/financeiro` nova, reaproveita `Reports.vue`
+   (já tem abas + CRUD inline de despesas no mesmo padrão), adicionando uma 4ª aba com botões
+   rápidos para lançar entrada/saída/sangria/suprimento num modal, sem navegação para páginas
+   separadas por tipo. Ver `design.md` para o racional completo.
 
 ## Problem Statement
 
@@ -49,7 +51,7 @@ hoje vivem num silo desconectado da visão financeira real do negócio.
 - [ ] **G4** — `/api/reports` passa a incluir `CashTransaction` (entrada/saída/sangria/suprimento)
       nos totais do período, junto com `DailyServiceEntry` e `MonthlyExpense` — fechando o gap
       atual
-- [ ] **G5** — Nova página `/financeiro` substitui `/caixa` e `/caixa/transacoes/{type}`: relatório
+- [ ] **G5** — Nova aba "Transações" em `/relatorios` substitui `/caixa` e `/caixa/transacoes/{type}`: relatório
       contínuo + modais rápidos de lançamento, sem navegação entre páginas por tipo
 - [ ] **G6** — Toda a UI de sessão de caixa é removida (banners de status/stale, modal de
       fechamento, composable `useCashRegisterStatus`, bloqueios de "Pago" no checkout)
@@ -64,7 +66,7 @@ hoje vivem num silo desconectado da visão financeira real do negócio.
 | Migração de dados históricos de `cash_registers`/vínculo `cash_register_id` | Destrutivo por decisão do usuário — mesmo precedente do refactor de Pacotes |
 | Fechamento/consolidação formal de período | Decisão do usuário: relatório sempre dinâmico, sem "fechar o dia" |
 | Alterar `MonthlyExpense` ou sua UI (`/despesas`) | Já funciona de forma independente do caixa; fora do escopo |
-| Dashboard: card "Abrir/fechar caixa" | Vira "Financeiro" — tratado em G5, não é um item à parte |
+| Dashboard: card "Abrir/fechar caixa" | Repontado para `/relatorios` — tratado em G5, não é um item à parte |
 
 ---
 
@@ -120,18 +122,18 @@ payload.
 
 ---
 
-### P1: Página "Financeiro" substitui "Caixa" ⭐ MVP
+### P1: Aba "Transações" em `/relatorios` substitui "Caixa" ⭐ MVP
 
-**User Story**: Como atendente, quero uma única página "Financeiro" onde vejo o relatório do
-período e posso lançar entrada/saída/sangria/suprimento por modal, sem navegar entre páginas
-separadas por tipo nem ver nenhuma referência a "abrir/fechar caixa".
+**User Story**: Como atendente, quero, dentro da página de Relatórios que já uso, uma aba onde vejo
+o relatório do período e posso lançar entrada/saída/sangria/suprimento por modal, sem navegar entre
+páginas separadas por tipo nem ver nenhuma referência a "abrir/fechar caixa".
 
 **Why P1**: É a superfície visível da mudança — sem isso, o usuário ainda vê a UI antiga de caixa.
 
 **Acceptance Criteria**:
 
-1. WHEN o utilizador acessa `/financeiro` THEN o sistema SHALL exibir o relatório do período atual
-   (reaproveitando `/api/reports`) com os quatro tipos de transação incluídos
+1. WHEN o utilizador acessa `/relatorios` e seleciona a aba "Transações" THEN o sistema SHALL
+   exibir os totais por tipo do período atual (reaproveitando `/api/reports`)
 2. WHEN o utilizador clica em "Sangria"/"Suprimento"/"Entrada"/"Saída" THEN o sistema SHALL abrir
    um modal de lançamento rápido na própria página, sem navegação
 3. WHEN o utilizador acessa `/caixa` ou `/caixa/transacoes/{type}` (rotas antigas) THEN o sistema
@@ -139,10 +141,12 @@ separadas por tipo nem ver nenhuma referência a "abrir/fechar caixa".
 4. WHEN o utilizador finaliza um agendamento como "Pago" (`FinalizeAndChargeModal`) THEN a UI SHALL
    NÃO exibir nenhum bloqueio ou aviso relacionado a "caixa fechado"
 5. WHEN o utilizador navega pelo menu lateral THEN o item "Caixa" (com submenu Visão Geral/
-   Entradas/Saídas/Sangrias/Suprimentos) SHALL ser substituído por um único item "Financeiro"
+   Entradas/Saídas/Sangrias/Suprimentos) SHALL ser removido; "Relatórios" continua existindo e
+   agora também cobre transações
 
-**Independent Test**: Após deploy, `/caixa` responde 404; `/financeiro` carrega o relatório e todos
-os 4 modais de lançamento funcionam sem nenhuma referência a estado de caixa na tela.
+**Independent Test**: Após deploy, `/caixa` responde 404; `/relatorios` carrega o relatório e a aba
+"Transações" com todos os 4 modais de lançamento funcionando, sem nenhuma referência a estado de
+caixa na tela.
 
 ---
 
@@ -194,7 +198,7 @@ vazio.
 | --- | --- | --- | --- |
 | FIN-01 | Lançar sem caixa aberto | Design | Pending |
 | FIN-02 | Relatório inclui transações | Design | Pending |
-| FIN-03 | Página Financeiro | Design | Pending |
+| FIN-03 | Aba Transações em /relatorios | Design | Pending |
 | FIN-04 | Remoção de infraestrutura | Design | Pending |
 
 **Coverage:** 4 total, 0 mapeados para tasks ainda, 4 não mapeados ⚠️ (aguardando fase Design/Tasks)
@@ -211,5 +215,6 @@ vazio.
       históricas) retorna vazio
 - [ ] `/api/reports` inclui totais de `CashTransaction` por tipo no período
 - [ ] `npm run check:imports` e `npm run build` passam
-- [ ] Smoke test manual: criar sangria/suprimento/entrada/saída direto em `/financeiro` sem
-      nenhuma referência a "caixa aberto/fechado"; finalizar um agendamento como Pago sem bloqueio
+- [ ] Smoke test manual: criar sangria/suprimento/entrada/saída direto na aba "Transações" de
+      `/relatorios` sem nenhuma referência a "caixa aberto/fechado"; finalizar um agendamento como
+      Pago sem bloqueio
