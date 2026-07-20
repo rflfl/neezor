@@ -16,7 +16,6 @@ class DailyServiceEntry extends Model
         'customer_id',
         'professional_id',
         'service_id',
-        'cash_register_id',
         'appointment_id',
         'service_date',
         'gross_amount',
@@ -51,11 +50,6 @@ class DailyServiceEntry extends Model
     public function service(): BelongsTo
     {
         return $this->belongsTo(Service::class);
-    }
-
-    public function cashRegister(): BelongsTo
-    {
-        return $this->belongsTo(CashRegister::class);
     }
 
     public function appointment(): BelongsTo
