@@ -3,7 +3,6 @@
 namespace Tests\Feature\Api;
 
 use App\Models\Appointment;
-use App\Models\CashRegister;
 use App\Models\Customer;
 use App\Models\Professional;
 use App\Models\Service;
@@ -190,12 +189,9 @@ class MultiSessionDailyEntryTest extends TestCase
     }
 
     #[Test]
-    public function test_first_session_entry_with_payment_status_paid_increments_expected_amount(): void
+    public function test_first_session_entry_with_payment_status_paid_creates_entry_with_zero_cash_registers(): void
     {
-        $cashRegister = CashRegister::factory()->openToday()->create([
-            'opened_by' => $this->user->id,
-            'expected_amount' => 0,
-        ]);
+        $this->assertFalse(\Illuminate\Support\Facades\Schema::hasTable('cash_registers'));
 
         $sessions = $this->makeSeries(3);
         $first = $sessions[0];
@@ -207,21 +203,13 @@ class MultiSessionDailyEntryTest extends TestCase
                 'payment_method' => 'pix',
             ]));
 
-        $response->assertCreated();
-
-        $expectedSalon = (float) $response->json('salon_amount');
-
-        $this->assertEqualsWithDelta($expectedSalon, (float) $cashRegister->fresh()->expected_amount, 0.01);
+        $response->assertCreated()
+            ->assertJsonFragment(['payment_status' => 'paid']);
     }
 
     #[Test]
-    public function test_first_session_entry_with_payment_status_pending_does_not_increment_expected_amount(): void
+    public function test_first_session_entry_with_payment_status_pending_succeeds(): void
     {
-        $cashRegister = CashRegister::factory()->openToday()->create([
-            'opened_by' => $this->user->id,
-            'expected_amount' => 0,
-        ]);
-
         $sessions = $this->makeSeries(3);
         $first = $sessions[0];
 
@@ -230,9 +218,8 @@ class MultiSessionDailyEntryTest extends TestCase
                 'appointment_id' => $first->id,
                 'payment_status' => 'pending',
             ]))
-            ->assertCreated();
-
-        $this->assertEquals(0.0, (float) $cashRegister->fresh()->expected_amount);
+            ->assertCreated()
+            ->assertJsonFragment(['payment_status' => 'pending']);
     }
 
     #[Test]

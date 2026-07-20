@@ -2,7 +2,6 @@
 
 namespace Tests\Feature\Api;
 
-use App\Models\CashRegister;
 use App\Models\Customer;
 use App\Models\DailyServiceEntry;
 use App\Models\Professional;
@@ -56,12 +55,9 @@ class DailyEntryApiTest extends TestCase
     }
 
     // test
-    public function test_creates_a_paid_entry_linked_to_open_cash_register()
+    public function test_creates_a_paid_entry_with_zero_cash_registers_in_the_database()
     {
-        $cashRegister = CashRegister::factory()->openToday()->create([
-            'opened_by' => $this->user->id,
-            'expected_amount' => 0,
-        ]);
+        $this->assertFalse(\Illuminate\Support\Facades\Schema::hasTable('cash_registers'));
 
         $data = [
             'customer_id' => $this->customer->id,
@@ -86,16 +82,12 @@ class DailyEntryApiTest extends TestCase
             ]);
 
         $this->assertDatabaseHas('daily_service_entries', [
-            'cash_register_id' => $cashRegister->id,
             'gross_amount' => 100.00,
         ]);
-
-        $cashRegister->refresh();
-        $this->assertEquals(60.00, $cashRegister->expected_amount);
     }
 
     // test
-    public function test_creates_a_pending_entry_without_cash_register_link()
+    public function test_creates_a_pending_entry()
     {
         $data = [
             'customer_id' => $this->customer->id,
@@ -113,29 +105,7 @@ class DailyEntryApiTest extends TestCase
         $response->assertCreated()
             ->assertJsonFragment([
                 'payment_status' => 'pending',
-            ])
-            ->assertJsonPath('cash_register_id', null);
-    }
-
-    // test
-    public function test_rejects_paid_entry_without_open_cash_register()
-    {
-        $data = [
-            'customer_id' => $this->customer->id,
-            'professional_id' => $this->professional->id,
-            'service_id' => $this->service->id,
-            'service_date' => today()->format('Y-m-d'),
-            'gross_amount' => 100.00,
-            'professional_percentage' => 40,
-            'payment_status' => 'paid',
-            'payment_method' => 'cash',
-        ];
-
-        $response = $this->actingAs($this->user)
-            ->postJson('/api/daily-service-entries', $data);
-
-        $response->assertUnprocessable()
-            ->assertJsonFragment(['message' => 'Não há caixa aberto. Abra o caixa primeiro.']);
+            ]);
     }
 
     // test
@@ -162,19 +132,13 @@ class DailyEntryApiTest extends TestCase
     }
 
     // test
-    public function test_updates_payment_status_to_paid_and_links_cash_register()
+    public function test_updates_payment_status_to_paid()
     {
-        $cashRegister = CashRegister::factory()->openToday()->create([
-            'opened_by' => $this->user->id,
-            'expected_amount' => 0,
-        ]);
-
         $entry = DailyServiceEntry::factory()->create([
             'customer_id' => $this->customer->id,
             'professional_id' => $this->professional->id,
             'service_id' => $this->service->id,
             'payment_status' => 'pending',
-            'cash_register_id' => null,
             'salon_amount' => 60,
         ]);
 
@@ -187,29 +151,7 @@ class DailyEntryApiTest extends TestCase
         $response->assertOk()
             ->assertJsonFragment([
                 'payment_status' => 'paid',
-                'cash_register_id' => $cashRegister->id,
             ]);
-    }
-
-    // test
-    public function test_rejects_changing_to_paid_without_open_cash_register()
-    {
-        $entry = DailyServiceEntry::factory()->create([
-            'customer_id' => $this->customer->id,
-            'professional_id' => $this->professional->id,
-            'service_id' => $this->service->id,
-            'payment_status' => 'pending',
-            'cash_register_id' => null,
-        ]);
-
-        $response = $this->actingAs($this->user)
-            ->putJson("/api/daily-service-entries/{$entry->id}", [
-                'payment_status' => 'paid',
-            ]);
-
-        $response->assertUnprocessable()
-            ->assertJsonFragment(['message' => 'Não há caixa aberto. Abra o caixa primeiro.'])
-            ->assertJsonStructure(['cash_register_state' => ['state']]);
     }
 
     // test
@@ -239,18 +181,12 @@ class DailyEntryApiTest extends TestCase
     }
 
     // test
-    public function test_deletes_entry_and_adjusts_cash_register()
+    public function test_deletes_entry()
     {
-        $cashRegister = CashRegister::factory()->openToday()->create([
-            'opened_by' => $this->user->id,
-            'expected_amount' => 100,
-        ]);
-
         $entry = DailyServiceEntry::factory()->create([
             'customer_id' => $this->customer->id,
             'professional_id' => $this->professional->id,
             'service_id' => $this->service->id,
-            'cash_register_id' => $cashRegister->id,
             'payment_status' => 'paid',
             'salon_amount' => 60,
         ]);
@@ -260,9 +196,6 @@ class DailyEntryApiTest extends TestCase
             ->assertNoContent();
 
         $this->assertSoftDeleted('daily_service_entries', ['id' => $entry->id]);
-
-        $cashRegister->refresh();
-        $this->assertEquals(40.00, $cashRegister->expected_amount);
     }
 
     // test
@@ -407,11 +340,6 @@ class DailyEntryApiTest extends TestCase
 
     public function test_store_post_rejects_card_with_422(): void
     {
-        $cashRegister = CashRegister::factory()->openToday()->create([
-            'opened_by' => $this->user->id,
-            'expected_amount' => 0,
-        ]);
-
         $data = [
             'customer_id' => $this->customer->id,
             'professional_id' => $this->professional->id,
