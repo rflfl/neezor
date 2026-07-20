@@ -5,6 +5,47 @@
 
 ---
 
+## [0.5.2] — 2026-07-20 (em andamento)
+
+### Commit principal
+Hardening da integração Asaas: fecha 6 dos 8 gaps encontrados em revisão (drift de preço, resume()
+com cartão, cobertura de sandbox de escrita, rate-limit de webhook, matriz de idempotência,
+confirmação do mecanismo de auth de webhook). 2 gaps (URL/chave do SDK JS de cartão) ficaram
+**bloqueados** por uma descoberta maior durante a investigação — ver abaixo.
+
+### Status do Projeto
+**Fase:** Hardening pós-v0.5.1
+**Branch:** `develop`
+**Spec:** `.specs/features/asaas-integration-hardening/{spec,tasks}.md`
+**Testes:** 1459 passando, 8 skipped, 0 falhas (5883 assertions), incluindo 3 novos testes de
+sandbox contra a API real (write-path: createCustomer, Pix authorization, Boleto subscription)
+
+### Funcionalidades Implementadas Nesta Versão
+
+| Gap | Ação |
+|---|---|
+| **ASAAS-HARD-04** (P0) — drift de preço | `changePlan()` grava audit log `subscription.asaas_price_drift` quando `updateSubscriptionValue` falha; `ReconcileAsaasRowJob` agora também compara preço local (plano atual ou agendado) vs remoto, não só status. |
+| **ASAAS-HARD-05** (P1) — `resume()` com cartão | Confirmado bug real: `resume()` para assinaturas Cartão chamava `createSubscription` sem dados de cartão (não há PAN/token salvo para reenviar), o que falharia com erro opaco da Asaas. Agora lança `CardResumeNotSupportedException` (422 claro) antes de tentar. |
+| **ASAAS-HARD-01** (P1) — sandbox write-path | `AsaasSandboxTest` ganhou testes reais de `createCustomer`, `createPixAutomaticAuthorization` e `createSubscription` (Boleto), cada um limpando seu próprio recurso. Achado: a conta sandbox atual não tem Pix Automático habilitado (permissão da conta, não bug — teste pula graciosamente). |
+| **ASAAS-HARD-07** (P2) — rate-limit | Novo teste prova que `throttle:600,1` em `POST /api/webhooks/asaas` retorna 429. |
+| **ASAAS-HARD-06** (P3) — idempotência | Comentário inline documenta a matriz driver→SQLSTATE em `isUniqueViolation()`; confirmado que PostgreSQL (`23505`, driver de produção) já estava coberto. |
+| **ASAAS-HARD-08** (P2) — auth de webhook | Confirmado contra a documentação oficial da Asaas que token estático + header `asaas-access-token` é o mecanismo recomendado por eles — nenhuma mudança necessária. Registrado em `.specs/project/STATE.md` (AD-001). |
+
+### Bloqueio Descoberto (B-001 em `.specs/project/STATE.md`)
+
+**A Asaas não possui SDK JS client-side de tokenização de cartão.** Confirmado contra a
+documentação oficial (docs.asaas.com/docs/pci-dss-1): "Asaas does not provide the 'Client-Side
+Tokenization' option via front-end". `resources/js/composables/useAsaasSdk.ts` carrega um script
+(`https://cdn.asaas.com/asaas.js`) e uma API global (`window.Asaas.card.tokenize`) que não existem
+— o fluxo de checkout por Cartão em `SubscribeModal.vue` muito provavelmente falha hoje em
+produção/sandbox no passo de tokenização. O texto da UI ("os números são tokenizados pelo Asaas e
+não passam pelo nosso servidor") também está incorreto frente ao modelo real da Asaas (dados de
+cartão passam pelo backend do comerciante, que já é o que `SubscribeRequest`/`AsaasClient` esperam
+receber). Corrigir isso exige uma decisão de redesenho — ver ASAAS-HARD-02/03 (T1/T4) em
+`.specs/features/asaas-integration-hardening/tasks.md`, ainda pendente.
+
+---
+
 ## [0.5.1] — 2026-07-13
 
 ### Commit principal
