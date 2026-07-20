@@ -7,7 +7,6 @@ use App\Models\Customer;
 use App\Models\DailyServiceEntry;
 use App\Models\Professional;
 use App\Models\Service;
-use App\Services\CashRegisterStatus;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 
@@ -18,8 +17,6 @@ class DashboardController extends Controller
         $today = Carbon::today();
         $startMonth = $today->copy()->startOfMonth();
         $endMonth = $today->copy()->endOfMonth();
-
-        $openCashRegister = CashRegisterStatus::current();
 
         $dayEntries = DailyServiceEntry::where('service_date', $today)
             ->where('payment_status', 'paid');
@@ -99,7 +96,6 @@ class DashboardController extends Controller
                 'services' => $servicesCount,
                 'avg_ticket' => $avgTicket,
             ],
-            'open_cash_register' => $openCashRegister,
             'top_services' => $topServices,
             'top_professionals' => $topProfessionals,
             'last_7_days' => [
