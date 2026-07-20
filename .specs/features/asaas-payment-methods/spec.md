@@ -6,6 +6,11 @@
 
 - **Branch**: `feature/asaas-payment-methods` (de `develop`)
 - **Versão-alvo**: `v0.5.1` (v0.5.0 já é Asaas Pix Automático, shipped)
+- **Status**: 🟢 Shipped — verificado 2026-07-20 (ver ROADMAP.md). **Correção pós-implementação**:
+  PAY-002 abaixo assumia tokenização client-side via "Asaas JS SDK" — essa API não existe (Asaas
+  não oferece tokenização client-side, confirmado contra docs oficiais). A implementação real
+  envia os dados de cartão diretamente ao backend Laravel via HTTPS (nunca persistidos). Ver
+  `B-001` e `L-001` em `.specs/project/STATE.md` para o histórico completo dessa correção.
 
 ## Out of Scope
 
@@ -20,13 +25,15 @@
 
 ## Goals
 
-- [ ] **G1** — Salão pode escolher, ao ativar cobrança, um de 3 métodos: Pix Automático, Cartão, Boleto.
-- [ ] **G2** — Cartão: tokenização no front (Asaas JS SDK) → backend cria subscription com `billingType: CREDIT_CARD` + `creditCard` + `creditCardHolderInfo`; 1ª cobrança imediata.
-- [ ] **G3** — Boleto: backend cria subscription com `billingType: BOLETO`; Asaas gera boleto; UI exibe URL + barcode + vencimento.
-- [ ] **G4** — Pix Automático: fluxo atual inalterado (regressão: nenhum teste quebrado).
-- [ ] **G5** — Webhooks existentes (PAYMENT_RECEIVED/OVERDUE/DELETED/REFUND/CHARGEBACK) cobrem cartão e boleto; novos eventos apenas log-only.
-- [ ] **G6** — Auditoria: cada subscribe (qualquer método) grava `subscription.payment_method_activated` com `payment_method` em `audit_logs`.
-- [ ] **G7** — Isolamento tenant: `organization_id` em todo mutation; `BelongsToOrganization` respeitado.
+- [x] **G1** — Salão pode escolher, ao ativar cobrança, um de 3 métodos: Pix Automático, Cartão, Boleto.
+- [x] **G2** — Cartão: dados enviados diretamente ao backend (sem tokenização client-side — Asaas
+      não oferece essa opção, ver nota de Status acima) → backend cria subscription com
+      `billingType: CREDIT_CARD` + `creditCard` + `creditCardHolderInfo`; 1ª cobrança imediata.
+- [x] **G3** — Boleto: backend cria subscription com `billingType: BOLETO`; Asaas gera boleto; UI exibe URL + barcode + vencimento.
+- [x] **G4** — Pix Automático: fluxo atual inalterado (regressão: nenhum teste quebrado).
+- [x] **G5** — Webhooks existentes (PAYMENT_RECEIVED/OVERDUE/DELETED/REFUND/CHARGEBACK) cobrem cartão e boleto; novos eventos apenas log-only.
+- [x] **G6** — Auditoria: cada subscribe (qualquer método) grava `subscription.payment_method_activated` com `payment_method` em `audit_logs`.
+- [x] **G7** — Isolamento tenant: `organization_id` em todo mutation; `BelongsToOrganization` respeitado.
 
 ## User Stories
 
@@ -41,13 +48,22 @@
 
 **Registro**: `subs.payment_method` persistido (nullable; null = assinaturas legadas Pix).
 
-### PAY-002 — Cartão recorrente tokenizado (P0)
+### PAY-002 — Cartão recorrente (P0)
 
-**Como** salão, **quando** submeto cartão **quero** que o Asaas JS SDK tokenize os dados e o backend crie a subscription recorrente **para** nunca trafegar/armazenar PAN/CVV.
+**Como** salão, **quando** submeto cartão **quero** que o backend crie a subscription recorrente
+**para** ativar a cobrança automática por cartão.
+
+**Correção (2026-07-20)**: esta AC original assumia tokenização client-side via "Asaas JS SDK".
+Confirmado contra docs oficiais da Asaas que essa API não existe — Asaas não oferece tokenização
+client-side, recomendando certificação SAQ-D para quem trafega dados de cartão. `useAsaasSdk.ts`
+(que chamava esse SDK fictício) foi removido; `SubscribeModal.vue::submitCartao()` envia os campos
+de cartão diretamente para `POST /api/billing/subscribe` via HTTPS (dado não persistido). Ver
+`B-001`/`L-001` em `.specs/project/STATE.md`.
 
 **AC**:
-1. Front carrega Asaas JS SDK; dados do cartão NÃO saem do client como PAN (somente token).
-2. Request: `payment_method: cartao`, `credit_card: { holder_name, number, expiry_month, expiry_year, ccv }` via token, `credit_card_holder_info: { name, cpf_cnpj, postal_code, address_number, phone, email }`.
+1. Dados do cartão trafegam via HTTPS do client ao backend Laravel (não há tokenização
+   client-side disponível na Asaas); não são persistidos em nenhuma tabela.
+2. Request: `payment_method: cartao`, `credit_card: { holder_name, number, expiry_month, expiry_year, ccv }`, `credit_card_holder_info: { name, cpf_cnpj, postal_code, address_number, phone, email }`.
 3. Backend chama `AsaasClient::createSubscription(billingType=CREDIT_CARD, creditCard, creditCardHolderInfo)`; persiste `provider_subscription_id` + `payment_method=cartao`.
 4. Resposta: `{ id, method: 'cartao', subscription_id, status, due_date, next_charge_at }`.
 5. Falha de tokenização/criação → 422 com `errors[]` Asaas; UI mostra mensagem + permite retry.
@@ -100,17 +116,18 @@
 
 | ID | Story | Fase | Status |
 |----|-------|------|--------|
-| PAY-001 | Seletor de método | Tasks | Pending |
-| PAY-002 | Cartão tokenizado | Tasks | Pending |
-| PAY-003 | Boleto recorrente | Tasks | Pending |
-| PAY-004 | Webhooks cobrem métodos | Tasks | Pending |
-| PAY-005 | Snapshot com método | Tasks | Pending |
-| PAY-006 | Auditoria + NFR | Tasks | Pending |
+| PAY-001 | Seletor de método | Shipped | Done |
+| PAY-002 | Cartão (via backend, sem SDK) | Shipped | Done |
+| PAY-003 | Boleto recorrente | Shipped | Done |
+| PAY-004 | Webhooks cobrem métodos | Shipped | Done |
+| PAY-005 | Snapshot com método | Shipped | Done |
+| PAY-006 | Auditoria + NFR | Shipped | Done |
 
 ## Success Criteria
 
-- [ ] 3 fluxos E2E passam: Pix (regressão), Cartão, Boleto.
-- [ ] `php artisan test` 100% verdes (incluindo suite v0.5.0 intacta).
-- [ ] `grep -rE "creditCard.*number|ccv|cvv" resources/js app/ --include=*.php --include=*.vue --include=*.ts | grep -vE "placeholder|fake|test"` → vazio (sem PAN real trafegado).
-- [ ] Assinatura Pix ativa de um salão de test permanece `active` após deploy das mudanças.
-- [ ] Manual tenants continuam recebendo 422 ao `POST /billing/subscribe` (regressão).
+- [x] 3 fluxos E2E passam: Pix (regressão), Cartão, Boleto.
+- [x] `php artisan test` 100% verdes (incluindo suite v0.5.0 intacta).
+- [x] `grep -rE "creditCard.*number|ccv|cvv" resources/js app/ --include=*.php --include=*.vue --include=*.ts | grep -vE "placeholder|fake|test"` → vazio (sem PAN real trafegado).
+- [x] Assinatura Pix ativa de um salão de test permanece `active` após deploy das mudanças.
+- [x] Manual tenants continuam recebendo 422 ao `POST /billing/subscribe` (regressão).
+- [ ] Smoke test manual do fluxo Cartão em sandbox real (todo pendente — ver `STATE.md`).

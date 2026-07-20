@@ -2,10 +2,10 @@
 
 namespace App\Services\Asaas;
 
+use App\Enums\Billing\PaymentMethod;
 use App\Exceptions\Asaas\AsaasAuthException;
 use App\Exceptions\Asaas\AsaasNotFoundException;
 use App\Exceptions\Asaas\AsaasServerException;
-use App\Enums\Billing\PaymentMethod;
 use App\Exceptions\Billing\AsaasValidationException;
 use App\Models\BillingSetting;
 use App\Services\Asaas\Dto\AsaasCustomer;
@@ -129,16 +129,57 @@ class AsaasClient
         ];
 
         if ($method === PaymentMethod::Cartao) {
-            // Cartão: Asaas exige creditCard + creditCardHolderInfo já tokenizados
-            // (PCI: PAN/CVV nunca devem chegar aqui; o Asaas JS SDK no front
-            // retorna um token opaco que é o que passamos para a API).
-            $body['creditCard'] = $creditCard;
-            $body['creditCardHolderInfo'] = $creditCardHolderInfo;
+            // Cartão: dados trafegam do client direto ao backend (Asaas não
+            // oferece tokenização client-side — ver B-001 em
+            // .specs/project/STATE.md). $creditCard/$creditCardHolderInfo
+            // chegam aqui com as chaves em snake_case vindas da validação do
+            // request (SubscribeRequest); a Asaas API exige camelCase.
+            $body['creditCard'] = $this->mapCreditCardKeys($creditCard);
+            $body['creditCardHolderInfo'] = $this->mapCreditCardHolderInfoKeys($creditCardHolderInfo);
         }
 
         $payload = $this->request('POST', '/subscriptions', $body);
 
         return AsaasSubscription::fromArray($payload);
+    }
+
+    /**
+     * @param  array<string, mixed>|null  $creditCard
+     * @return array<string, mixed>|null
+     */
+    private function mapCreditCardKeys(?array $creditCard): ?array
+    {
+        if ($creditCard === null) {
+            return null;
+        }
+
+        return [
+            'holderName' => $creditCard['holder_name'] ?? $creditCard['holderName'] ?? null,
+            'number' => $creditCard['number'] ?? null,
+            'expiryMonth' => $creditCard['expiry_month'] ?? $creditCard['expiryMonth'] ?? null,
+            'expiryYear' => $creditCard['expiry_year'] ?? $creditCard['expiryYear'] ?? null,
+            'ccv' => $creditCard['ccv'] ?? null,
+        ];
+    }
+
+    /**
+     * @param  array<string, mixed>|null  $holderInfo
+     * @return array<string, mixed>|null
+     */
+    private function mapCreditCardHolderInfoKeys(?array $holderInfo): ?array
+    {
+        if ($holderInfo === null) {
+            return null;
+        }
+
+        return [
+            'name' => $holderInfo['name'] ?? null,
+            'email' => $holderInfo['email'] ?? null,
+            'cpfCnpj' => $holderInfo['cpf_cnpj'] ?? $holderInfo['cpfCnpj'] ?? null,
+            'postalCode' => $holderInfo['postal_code'] ?? $holderInfo['postalCode'] ?? null,
+            'addressNumber' => $holderInfo['address_number'] ?? $holderInfo['addressNumber'] ?? null,
+            'phone' => $holderInfo['phone'] ?? null,
+        ];
     }
 
     public function getPixAutomaticAuthorization(string $authorizationId): AsaasPixAuthorization

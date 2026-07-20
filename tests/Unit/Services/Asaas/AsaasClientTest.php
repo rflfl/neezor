@@ -2,11 +2,11 @@
 
 namespace Tests\Unit\Services\Asaas;
 
+use App\Enums\Billing\PaymentMethod;
 use App\Exceptions\Asaas\AsaasAuthException;
 use App\Exceptions\Asaas\AsaasNotFoundException;
 use App\Exceptions\Asaas\AsaasServerException;
 use App\Exceptions\Billing\AsaasValidationException;
-use App\Enums\Billing\PaymentMethod;
 use App\Models\BillingSetting;
 use App\Services\Asaas\AsaasClient;
 use App\Services\Asaas\Dto\AsaasPayment;
@@ -156,13 +156,31 @@ class AsaasClientTest extends TestCase
 
         $client = AsaasClient::fromConfig();
 
+        // snake_case on purpose: this is the exact shape SubscribeRequest
+        // validates and BillingController forwards untranslated (see
+        // app/Http/Controllers/Api/BillingController.php:237-248). Asaas's
+        // API requires camelCase (holderName, expiryMonth, expiryYear,
+        // cpfCnpj, postalCode, addressNumber) — AsaasClient must translate.
         $result = $client->createSubscription(
             customerId: 'cus_abc',
             planSlug: 'pro',
             valueCents: 9990,
             method: PaymentMethod::Cartao,
-            creditCard: ['token' => 'tok_fake_4111'],
-            creditCardHolderInfo: ['name' => 'Test', 'cpfCnpj' => '11144477735'],
+            creditCard: [
+                'holder_name' => 'Test Holder',
+                'number' => '4444444444444444',
+                'expiry_month' => '12',
+                'expiry_year' => '2030',
+                'ccv' => '123',
+            ],
+            creditCardHolderInfo: [
+                'name' => 'Test Holder',
+                'cpf_cnpj' => '11144477735',
+                'postal_code' => '01310100',
+                'address_number' => '100',
+                'phone' => '11999999999',
+                'email' => 'test@salon.test',
+            ],
         );
 
         $this->assertSame('sub_123', $result->id);
@@ -178,8 +196,13 @@ class AsaasClientTest extends TestCase
                 && $body['customer'] === 'cus_abc'
                 && $body['value'] === 99.90
                 && $body['externalReference'] === 'pro'
-                && isset($body['creditCard'])
-                && isset($body['creditCardHolderInfo']);
+                && $body['creditCard']['holderName'] === 'Test Holder'
+                && $body['creditCard']['expiryMonth'] === '12'
+                && $body['creditCard']['expiryYear'] === '2030'
+                && $body['creditCard']['ccv'] === '123'
+                && $body['creditCardHolderInfo']['cpfCnpj'] === '11144477735'
+                && $body['creditCardHolderInfo']['postalCode'] === '01310100'
+                && $body['creditCardHolderInfo']['addressNumber'] === '100';
         });
     }
 

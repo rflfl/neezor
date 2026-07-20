@@ -453,8 +453,9 @@ class AsaasBillingProvider implements BillingProvider
 
     /**
      * Subscribe a tenant to a recurring credit card plan via Asaas.
-     * The front-end is responsible for tokenizing the PAN/CVV via the Asaas
-     * JS SDK; this method receives only the opaque token + holder info.
+     * Asaas does not offer client-side tokenization (see B-001 in
+     * .specs/project/STATE.md), so the card data submitted by the front-end
+     * (raw PAN/CVV, never persisted) is forwarded to Asaas as-is here.
      *
      * The Asaas subscription is created BEFORE the local DB write so a
      * remote failure (Asaas 422) does not persist a half-state locally.
