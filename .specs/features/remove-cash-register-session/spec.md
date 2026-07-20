@@ -111,9 +111,11 @@ função que a tela de Caixa tentava cumprir.
 1. WHEN `GET /api/reports?start_date=X&end_date=Y` é chamado THEN a resposta SHALL incluir um novo
    bloco `cash_transactions` (ou equivalente) com totais por tipo (`income`, `expense`,
    `withdrawal`, `supply`) no período
-2. WHEN o cálculo de lucro do período é feito THEN o sistema SHALL considerar `income`/`expense`
-   de `CashTransaction` além de `DailyServiceEntry`/`MonthlyExpense` (fórmula final a definir em
-   design — ver regra de negócio 3 do `CLAUDE.md`: Profit = Revenue − Commissions − Expenses)
+2. WHEN o cálculo de lucro do período é feito THEN o sistema SHALL manter a fórmula atual
+   (`Profit = Revenue − Commissions − Expenses`, regra de negócio 3 do `CLAUDE.md`, baseada em
+   `DailyServiceEntry`/`MonthlyExpense`) — decisão confirmada na fase Design (2026-07-20):
+   `income`/`expense`/`withdrawal`/`supply` de `CashTransaction` são informativos, NÃO entram no
+   cálculo de lucro
 3. WHEN não há transações no período THEN o bloco SHALL retornar zeros, não erro/omissão
 
 **Independent Test**: Criar uma `CashTransaction` do tipo `supply` de R$100 e outra `expense` de
@@ -196,10 +198,10 @@ vazio.
 
 | Requirement ID | Story | Fase | Status |
 | --- | --- | --- | --- |
-| FIN-01 | Lançar sem caixa aberto | Design | Pending |
-| FIN-02 | Relatório inclui transações | Design | Pending |
-| FIN-03 | Aba Transações em /relatorios | Design | Pending |
-| FIN-04 | Remoção de infraestrutura | Design | Pending |
+| FIN-01 | Lançar sem caixa aberto | Tasks | Pending |
+| FIN-02 | Relatório inclui transações | Tasks | Pending |
+| FIN-03 | Aba Transações em /relatorios | Tasks | Pending |
+| FIN-04 | Remoção de infraestrutura | Tasks | Pending |
 
 **Coverage:** 4 total, 0 mapeados para tasks ainda, 4 não mapeados ⚠️ (aguardando fase Design/Tasks)
 
