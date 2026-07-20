@@ -2,7 +2,6 @@
 
 namespace Tests\Unit\Support;
 
-use App\Models\CashRegister;
 use App\Models\CashTransaction;
 use App\Models\Customer;
 use App\Models\DailyServiceEntry;
@@ -45,16 +44,11 @@ class PaymentMethodFactoryTest extends TestCase
 
     public function test_cash_transaction_factory_produces_all_payment_methods(): void
     {
-        $cashRegister = CashRegister::factory()->openToday()->create([
-            'opened_by' => User::factory()->create()->id,
-            'expected_amount' => 0,
-        ]);
         $user = User::factory()->create();
 
         $transactions = CashTransaction::factory()
             ->count(200)
             ->make([
-                'cash_register_id' => $cashRegister->id,
                 'created_by' => $user->id,
             ]);
 

@@ -3,7 +3,6 @@
 namespace App\Providers;
 
 use App\Models\Appointment;
-use App\Models\CashRegister;
 use App\Models\CashTransaction;
 use App\Models\Customer;
 use App\Models\DailyServiceEntry;
@@ -16,7 +15,6 @@ use App\Models\ServiceCategory;
 use App\Models\User;
 use App\Policies\AppointmentPolicy;
 use App\Policies\BillingPolicy;
-use App\Policies\CashRegisterPolicy;
 use App\Policies\CashTransactionPolicy;
 use App\Policies\CustomerPolicy;
 use App\Policies\DailyServiceEntryPolicy;
@@ -50,7 +48,6 @@ class AppServiceProvider extends ServiceProvider
         Gate::policy(Service::class, ServicePolicy::class);
         Gate::policy(Professional::class, ProfessionalPolicy::class);
         Gate::policy(Appointment::class, AppointmentPolicy::class);
-        Gate::policy(CashRegister::class, CashRegisterPolicy::class);
         Gate::policy(DailyServiceEntry::class, DailyServiceEntryPolicy::class);
         Gate::policy(CashTransaction::class, CashTransactionPolicy::class);
         Gate::policy(MonthlyExpense::class, MonthlyExpensePolicy::class);
