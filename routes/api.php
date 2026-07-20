@@ -2,7 +2,6 @@
 
 use App\Http\Controllers\Api\AppointmentController;
 use App\Http\Controllers\Api\BillingController;
-use App\Http\Controllers\Api\CashRegisterController;
 use App\Http\Controllers\Api\CashTransactionController;
 use App\Http\Controllers\Api\CustomerController;
 use App\Http\Controllers\Api\DailyServiceEntryController;
@@ -36,8 +35,6 @@ Route::middleware(['auth', TenantMiddleware::class, 'throttle:120,1'])->group(fu
 
     // Rotas específicas DEVEM vir antes dos apiResource para evitar conflito
     Route::get('/services/categories', [ServiceController::class, 'categories']);
-    Route::get('/cash-registers/open', [CashRegisterController::class, 'open']);
-    Route::get('/cash-registers/stale', [CashRegisterController::class, 'stale'])->name('cash-registers.stale');
     Route::get('/today-entries', [DailyServiceEntryController::class, 'index'])
         ->defaults('today', true);
 
@@ -50,7 +47,6 @@ Route::middleware(['auth', TenantMiddleware::class, 'throttle:120,1'])->group(fu
     Route::apiResource('services', ServiceController::class);
     Route::apiResource('professionals', ProfessionalController::class);
     Route::apiResource('appointments', AppointmentController::class);
-    Route::apiResource('cash-registers', CashRegisterController::class);
     Route::apiResource('daily-service-entries', DailyServiceEntryController::class);
 
     // Cash Transactions
