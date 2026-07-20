@@ -3,14 +3,12 @@ import { ref, computed, onMounted, onUnmounted, watch } from 'vue';
 import { PhCalendar, PhPlus, PhCaretLeft, PhCaretRight } from '@phosphor-icons/vue';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import { useApi, localDateStr } from '@/composables/useApi';
-import { useCashRegisterStatus, refresh as refreshCashRegister, isInitialized as isCashRegisterInitialized } from '@/composables/useCashRegisterStatus';
 import FinalizeAndChargeModal from '@/Components/Checkout/FinalizeAndChargeModal.vue';
 import AppointmentCard from '@/Components/Agenda/AppointmentCard.vue';
 import NewAppointmentModal from '@/Components/Agenda/NewAppointmentModal.vue';
 import type { Appointment, AppointmentStatus, SaveResponse } from '@/types/appointment';
 
 const api = useApi();
-const { state: cashRegisterState } = useCashRegisterStatus();
 
 const COMPACT_BREAKPOINT = 768;
 
@@ -53,9 +51,6 @@ onMounted(() => {
   fetchMonthAppointments();
   fetchRelatedData();
   fetchServiceCategories();
-  if (!isCashRegisterInitialized()) {
-    refreshCashRegister().catch((e) => console.error('Erro ao buscar estado do caixa:', e));
-  }
 });
 
 onUnmounted(() => {
@@ -378,7 +373,6 @@ function isToday(dateStr: string) {
         :services="services"
         :professionals="professionals"
         :customers="customers"
-        :cashRegisterState="cashRegisterState"
         @saved="onEntrySaved"
         @close="closeFinalizeModal"
       />
