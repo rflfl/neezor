@@ -3,7 +3,6 @@
 namespace Database\Seeders;
 
 use App\Models\Appointment;
-use App\Models\CashRegister;
 use App\Models\Customer;
 use App\Models\DailyServiceEntry;
 use App\Models\ExpenseCategory;
@@ -138,35 +137,11 @@ class DatabaseSeeder extends Seeder
         }
         $this->command->info("{$appointments->count()} agendamentos criados");
 
-        // Criar caixas
-        $cashRegisters = collect();
-        for ($i = -15; $i <= 0; $i++) {
-            $date = $today->copy()->addDays($i);
-            $status = $i === 0 ? CashRegister::STATE_OPEN : CashRegister::STATE_CLOSED;
-            $openingAmount = fake()->randomFloat(2, 100, 300);
-            $expectedAmount = fake()->randomFloat(2, 500, 3000);
-
-            $cashRegisters->push(CashRegister::factory()->create([
-                'opened_by' => $owner->id,
-                'closed_by' => $status === 'closed' ? $owner->id : null,
-                'open_date' => $date->format('Y-m-d'),
-                'open_time' => '08:00:00',
-                'opening_amount' => $openingAmount,
-                'expected_amount' => $expectedAmount,
-                'counted_amount' => $status === 'closed' ? $expectedAmount + fake()->randomFloat(2, -30, 30) : null,
-                'difference_amount' => $status === 'closed' ? fake()->randomFloat(2, -30, 30) : 0,
-                'status' => $status,
-                'closing_note' => $status === 'closed' && rand(0, 10) > 7 ? 'Diferenca no fechamento' : null,
-            ]));
-        }
-        $this->command->info("{$cashRegisters->count()} caixas criados");
-
         // Criar lancamentos diarios
         $entries = collect();
         for ($i = -25; $i <= 0; $i++) {
             $date = $today->copy()->addDays($i);
             $numEntries = rand(2, 8);
-            $cashRegister = $cashRegisters->firstWhere('open_date', $date->format('Y-m-d'));
 
             for ($j = 0; $j < $numEntries; $j++) {
                 $service = $services->random();
@@ -180,7 +155,6 @@ class DatabaseSeeder extends Seeder
                     'customer_id' => $customer->id,
                     'professional_id' => $professional->id,
                     'service_id' => $service->id,
-                    'cash_register_id' => ($paymentStatus === 'paid' && $cashRegister) ? $cashRegister->id : null,
                     'service_date' => $date->format('Y-m-d'),
                     'gross_amount' => $grossAmount,
                     'professional_percentage' => $service->professional_percentage,
