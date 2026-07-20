@@ -5,6 +5,7 @@ namespace App\Services\Billing;
 use App\Enums\Billing\PaymentMethod;
 use App\Enums\Billing\SubscriptionStatus;
 use App\Exceptions\Billing\AsaasValidationException;
+use App\Exceptions\Billing\CardResumeNotSupportedException;
 use App\Exceptions\Billing\NoActiveSubscriptionException;
 use App\Exceptions\Billing\OrganizationSuspendedException;
 use App\Exceptions\Billing\PlanArchivedException;
@@ -206,10 +207,19 @@ class AsaasBillingProvider implements BillingProvider
             throw new NoActiveSubscriptionException;
         }
 
+        $method = $subscription->subscriptionMethod();
+
+        if ($method === PaymentMethod::Cartao) {
+            // recreateSubscriptionOnAsaas() never re-collects card data (there is
+            // no stored PAN/token to reuse — see CardResumeNotSupportedException),
+            // so a Cartao resume would otherwise reach Asaas without a `creditCard`
+            // payload and fail with an opaque remote validation error.
+            throw new CardResumeNotSupportedException;
+        }
+
         $newRemoteId = null;
 
         try {
-            $method = $subscription->subscriptionMethod();
             $newRemoteId = $method === PaymentMethod::PixAutomatico
                 ? $this->recreateAuthorizationOnAsaas($subscription, $organization)
                 : $this->recreateSubscriptionOnAsaas($subscription, $organization);
