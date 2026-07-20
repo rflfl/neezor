@@ -7,6 +7,28 @@
 
 ## Recent Decisions (Last 60 days)
 
+### AD-004: Remove the cash register session concept entirely (2026-07-20)
+
+**Decision:** During Specify for the "v0.5.3 Sangria/Suprimento UX" backlog item, the user
+clarified the real ask is much bigger: remove the `CashRegister` open/close session concept
+entirely (no physical cash reconciliation happens, so it's pure bureaucracy blocking writes) and
+replace it with a continuous, always-on financial report. Full spec written at
+`.specs/features/remove-cash-register-session/spec.md`. Key decisions: (1) no physical cash
+counting ever mattered, safe to remove; (2) destructive migration OK (same precedent as the
+Packages refactor — MSESS-ADR-005); (3) keep the 4 `CashTransaction` types
+(income/expense/withdrawal/supply), just drop the "caixa aberto" gate and `cash_register_id`; (4)
+no formal period closing — reports stay date-range-driven like `/api/reports` already is; (5)
+cash-register open/close email notifications are removed outright, no replacement (a periodic
+summary email is explicitly a separate, out-of-scope feature); (6) a single new `/financeiro` page
+replaces `/caixa` + `/caixa/transacoes/{type}`.
+**Reason:** The open/close gate blocks `DailyServiceEntryController`/`CashTransactionController`
+writes for a control that provides zero value in practice, and `/api/reports` doesn't even include
+`CashTransaction` totals today — the "cash flow" and "financial report" surfaces are disconnected.
+**Impact:** This is a Complex-scope refactor (5+ models/services, ~15 controller/policy/request
+files, 4 routes, 14 Vue files, 4 migrations, 10 test files, plus events/listeners/mailables — see
+the dependency map embedded in the spec's Problem Statement research). Needs a Design phase before
+Tasks. Supersedes the old v0.5.3 backlog entry in ROADMAP.md.
+
 ### AD-003: Cartão subscribe smoke test found and fixed a real snake_case/camelCase field bug (2026-07-20)
 
 **Decision:** Ran the pending manual smoke test for the Cartão flow directly against the real Asaas

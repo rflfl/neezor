@@ -59,10 +59,24 @@ remoção do SDK JS de cartão fictício (a Asaas nunca teve tokenização clien
 `.specs/project/STATE.md` B-001). Ver `.specs/features/asaas-integration-hardening/{spec,tasks}.md`
 e `docs/technical/CHANGELOG.md` [0.5.2].
 
+## v0.5.3 — Remove Cash Register Session 🔵
+
+Especificado, não implementado. Substitui o item "Sangria/Suprimento no caixa (melhorar UX)" —
+durante o Specify ficou claro que o problema real é o próprio conceito de sessão de caixa
+(abrir/fechar, `expected_amount`), burocracia sem função (o salão nunca confere dinheiro físico).
+Ver `.specs/features/remove-cash-register-session/spec.md`.
+
+- Remove `CashRegister` (model, controller, policy, eventos, e-mails de abertura/fechamento,
+  migrations) — destrutivo, mesmo precedente do refactor de Pacotes
+- `CashTransaction`/`DailyServiceEntry` deixam de exigir "caixa aberto" para lançar
+- `/api/reports` passa a incluir `CashTransaction` (entrada/saída/sangria/suprimento) nos totais —
+  fecha gap: hoje o relatório só soma `DailyServiceEntry` + `MonthlyExpense`
+- Nova página `/financeiro` substitui `/caixa` e `/caixa/transacoes/{type}`
+- Escopo Complex — requer fase Design antes de Tasks (ver skill tlc-spec-driven)
+
 ## Backlog
 
-### v0.5.3+ — Cash flow polish
-- Sangria/Suprimento no caixa (já existe, melhorar UX)
+### v0.5.4+ — Cash flow polish
 - Relatórios PDF
 - Dashboard de performance por profissional
 
