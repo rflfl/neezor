@@ -3,7 +3,16 @@
 **Spec**: `.specs/features/asaas-integration-hardening/spec.md`
 **Design**: skipped — nenhuma decisão de arquitetura nova; cada task reutiliza padrões já existentes
 no código (audit log de drift, reconcile job, testes de sandbox gated, testes de rate-limit).
-**Status**: Draft
+**Status**: Done. All 8 requirements Verified (see spec.md traceability). T1/T2/T3 investigations
+led to a scope change on T4/T5 vs. the original plan (see below) — both landed, along with
+T6/T7/T8/T9/T9b, across 7 commits on `develop`.
+
+**Deviation from plan:** T1 (research the SDK URL) found the SDK itself doesn't exist, which
+changed T4 from "fix a URL" to "delete the fake SDK, submit card data via backend pass-through"
+(user decision, 2026-07-20). T2 (investigate resume() for expired card) found resume() for Cartão
+never sent card data at all — T5 became "fail fast with a clear exception" rather than "handle
+token refresh," since there was no token flow to begin with. See STATE.md B-001 and L-001 for the
+full account.
 
 **Gate check command**: `php artisan test` (full suite). Não há `TESTING.md` formal em
 `.specs/codebase/`; convenção observada no repo (`AGENTS.md`, `composer.json`) é PHPUnit via

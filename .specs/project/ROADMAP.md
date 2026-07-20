@@ -38,13 +38,14 @@ Especificado, não implementado. Ver `.specs/features/asaas-payment-methods/{spe
 - Compat 100% com Pix Automático (v0.5.0); Manual tenant continua 422
 - Branch: `feature/asaas-payment-methods` a partir de `develop`
 
-## v0.5.2 — Asaas integration hardening 🔵
+## v0.5.2 — Asaas integration hardening 🟢
 
-Especificado, não implementado. Fecha 8 gaps encontrados em revisão da integração Asaas (2026-07-20):
-cobertura de sandbox para fluxos de escrita, confirmação da URL/chave do SDK JS, drift de preço em
-`changePlan()`, `resume()` com cartão expirado, matriz de idempotência do webhook, teste de
-rate-limit, e confirmação do mecanismo de auth do webhook. Ver
-`.specs/features/asaas-integration-hardening/{spec,tasks}.md`.
+Shipped em 2026-07-20. Fechou 8 gaps encontrados em revisão da integração Asaas: cobertura de
+sandbox para fluxos de escrita, drift de preço em `changePlan()`, `resume()` com cartão, matriz de
+idempotência do webhook, teste de rate-limit, confirmação do mecanismo de auth do webhook, e
+remoção do SDK JS de cartão fictício (a Asaas nunca teve tokenização client-side — ver
+`.specs/project/STATE.md` B-001). Ver `.specs/features/asaas-integration-hardening/{spec,tasks}.md`
+e `docs/technical/CHANGELOG.md` [0.5.2].
 
 ## Backlog
 
