@@ -3,12 +3,12 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Models\CashTransaction;
 use App\Models\Customer;
 use App\Models\DailyServiceEntry;
 use App\Models\MonthlyExpense;
 use App\Models\Professional;
 use App\Models\Service;
-use App\Services\CashRegisterStatus;
 use App\Services\TenantManager;
 use App\Support\DateRange;
 use App\Support\PaymentMethod;
@@ -49,6 +49,19 @@ class ReportsController extends Controller
 
         // Profit calculation
         $periodProfit = $periodRevenue - $periodCommission - $periodExpenses;
+
+        // Cash transactions (income/expense/withdrawal/supply) — informational only, not folded into profit
+        $cashTransactionTotals = CashTransaction::whereBetween('created_at', [$startDate, $endDate])
+            ->selectRaw('type, SUM(amount) as total')
+            ->groupBy('type')
+            ->pluck('total', 'type');
+
+        $cashTransactions = [
+            'income' => (float) ($cashTransactionTotals['income'] ?? 0),
+            'expense' => (float) ($cashTransactionTotals['expense'] ?? 0),
+            'withdrawal' => (float) ($cashTransactionTotals['withdrawal'] ?? 0),
+            'supply' => (float) ($cashTransactionTotals['supply'] ?? 0),
+        ];
 
         $topServices = DailyServiceEntry::whereBetween('service_date', [$startDate, $endDate])
             ->where('payment_status', 'paid')
@@ -141,7 +154,7 @@ class ReportsController extends Controller
                 'expenses' => $periodExpenses,
                 'profit' => $periodProfit,
             ],
-            'open_cash_register' => CashRegisterStatus::current(),
+            'cash_transactions' => $cashTransactions,
             'top_services' => $topServices,
             'top_professionals' => $topProfessionals,
             'chart' => [
