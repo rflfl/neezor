@@ -227,6 +227,27 @@ class CashTransactionTest extends TestCase
         $this->assertCount(1, $response->json('data'));
     }
 
+    public function test_filters_by_date_range()
+    {
+        CashTransaction::factory()->create([
+            'payment_method' => 'cash',
+            'created_at' => now()->subDays(10),
+        ]);
+        CashTransaction::factory()->create([
+            'payment_method' => 'cash',
+            'created_at' => now(),
+        ]);
+
+        $start = now()->subDay()->format('Y-m-d');
+        $end = now()->addDay()->format('Y-m-d');
+
+        $response = $this->actingAs($this->user)
+            ->getJson("/api/cash-transactions?start_date={$start}&end_date={$end}");
+
+        $response->assertOk();
+        $this->assertCount(1, $response->json('data'));
+    }
+
     public function test_store_request_accepts_credit(): void
     {
         $request = new StoreCashTransactionRequest();

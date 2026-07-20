@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\StoreCashTransactionRequest;
 use App\Http\Requests\UpdateCashTransactionRequest;
 use App\Models\CashTransaction;
+use App\Support\DateRange;
 use Illuminate\Http\Request;
 
 class CashTransactionController extends Controller
@@ -13,6 +14,11 @@ class CashTransactionController extends Controller
     public function index(Request $request)
     {
         $query = CashTransaction::orderBy('created_at', 'desc');
+
+        if ($request->start_date || $request->end_date) {
+            [$startDate, $endDate] = DateRange::parseOrFail($request);
+            $query->whereBetween('created_at', [$startDate, $endDate]);
+        }
 
         if ($request->has('type')) {
             $query->where('type', $request->type);
