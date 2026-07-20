@@ -218,17 +218,21 @@ real a corrigir, não só documentação).
 | Requirement ID | Story | Prioridade | Fase | Status |
 | --- | --- | --- | --- | --- |
 | ASAAS-HARD-01 | G1: Sandbox write-path | P1 | Tasks | Verified |
-| ASAAS-HARD-02 | G2: SDK URL confirmada | P1 | Tasks | **Blocked (B-001)** |
-| ASAAS-HARD-03 | G3: ASAAS_JS_PUBLIC_KEY | P1 | Tasks | **Blocked (B-001)** |
+| ASAAS-HARD-02 | G2: SDK URL confirmada | P1 | Tasks | Verified (redesenhado — ver B-001) |
+| ASAAS-HARD-03 | G3: ASAAS_JS_PUBLIC_KEY | P1 | Tasks | Verified (não aplicável — sem SDK client-side) |
 | ASAAS-HARD-04 | G4: changePlan sem drift silencioso | P0 | Tasks | Verified |
 | ASAAS-HARD-05 | G5: resume() cartão expirado | P1 | Tasks | Verified |
 | ASAAS-HARD-06 | G6: matriz idempotência documentada | P3 | Tasks | Verified |
 | ASAAS-HARD-07 | G7: teste de rate-limit webhook | P2 | Tasks | Verified |
 | ASAAS-HARD-08 | G8: mecanismo de auth do webhook confirmado | P2 | Tasks | Verified |
 
-**Coverage:** 8 total, 8 mapeados para tasks, 0 unmapped. 6 Verified, 2 Blocked — ver B-001 em
-`.specs/project/STATE.md` (nenhum SDK JS client-side existe na Asaas; requer decisão de redesenho
-antes de implementar).
+**Coverage:** 8 total, 8 mapeados para tasks, 0 unmapped. 8 Verified.
+
+**Nota sobre G2/G3:** a investigação revelou que a Asaas não possui SDK JS client-side de
+tokenização (nenhuma URL a confirmar, nenhuma chave pública a configurar). `useAsaasSdk.ts` foi
+removido e `SubscribeModal.vue` passou a enviar os dados do cartão diretamente ao backend (padrão
+já suportado pelo `SubscribeRequest`/`AsaasClient`). Ver B-001 (resolvido) em
+`.specs/project/STATE.md`.
 
 ---
 

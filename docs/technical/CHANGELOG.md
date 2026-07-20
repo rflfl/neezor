@@ -5,13 +5,14 @@
 
 ---
 
-## [0.5.2] — 2026-07-20 (em andamento)
+## [0.5.2] — 2026-07-20
 
 ### Commit principal
-Hardening da integração Asaas: fecha 6 dos 8 gaps encontrados em revisão (drift de preço, resume()
+Hardening da integração Asaas: fecha os 8 gaps encontrados em revisão (drift de preço, resume()
 com cartão, cobertura de sandbox de escrita, rate-limit de webhook, matriz de idempotência,
-confirmação do mecanismo de auth de webhook). 2 gaps (URL/chave do SDK JS de cartão) ficaram
-**bloqueados** por uma descoberta maior durante a investigação — ver abaixo.
+confirmação do mecanismo de auth de webhook, e um redesenho do checkout por Cartão depois de
+descobrir que o SDK JS client-side da Asaas nunca existiu — ver "Bloqueio Descoberto e Resolvido"
+abaixo).
 
 ### Status do Projeto
 **Fase:** Hardening pós-v0.5.1
@@ -31,18 +32,27 @@ sandbox contra a API real (write-path: createCustomer, Pix authorization, Boleto
 | **ASAAS-HARD-06** (P3) — idempotência | Comentário inline documenta a matriz driver→SQLSTATE em `isUniqueViolation()`; confirmado que PostgreSQL (`23505`, driver de produção) já estava coberto. |
 | **ASAAS-HARD-08** (P2) — auth de webhook | Confirmado contra a documentação oficial da Asaas que token estático + header `asaas-access-token` é o mecanismo recomendado por eles — nenhuma mudança necessária. Registrado em `.specs/project/STATE.md` (AD-001). |
 
-### Bloqueio Descoberto (B-001 em `.specs/project/STATE.md`)
+### Bloqueio Descoberto e Resolvido (B-001 em `.specs/project/STATE.md`)
 
 **A Asaas não possui SDK JS client-side de tokenização de cartão.** Confirmado contra a
 documentação oficial (docs.asaas.com/docs/pci-dss-1): "Asaas does not provide the 'Client-Side
-Tokenization' option via front-end". `resources/js/composables/useAsaasSdk.ts` carrega um script
-(`https://cdn.asaas.com/asaas.js`) e uma API global (`window.Asaas.card.tokenize`) que não existem
-— o fluxo de checkout por Cartão em `SubscribeModal.vue` muito provavelmente falha hoje em
-produção/sandbox no passo de tokenização. O texto da UI ("os números são tokenizados pelo Asaas e
-não passam pelo nosso servidor") também está incorreto frente ao modelo real da Asaas (dados de
-cartão passam pelo backend do comerciante, que já é o que `SubscribeRequest`/`AsaasClient` esperam
-receber). Corrigir isso exige uma decisão de redesenho — ver ASAAS-HARD-02/03 (T1/T4) em
-`.specs/features/asaas-integration-hardening/tasks.md`, ainda pendente.
+Tokenization' option via front-end". `resources/js/composables/useAsaasSdk.ts` carregava um script
+(`https://cdn.asaas.com/asaas.js`) e uma API global (`window.Asaas.card.tokenize`) que não existiam
+— o fluxo de checkout por Cartão em `SubscribeModal.vue` muito provavelmente falhava em
+produção/sandbox no passo de tokenização.
+
+**Correção aplicada:** `useAsaasSdk.ts` removido; `SubscribeModal.vue::submitCartao()` agora envia
+os campos do cartão diretamente para `POST /api/billing/subscribe`, que já aceitava esse formato
+(`SubscribeRequest`/`AsaasClient::createSubscription` não mudaram — é o padrão real e suportado
+pela Asaas). Texto da UI corrigido para descrever o caminho real dos dados (HTTPS até nosso
+backend, não persistido, nunca enviado a terceiros pelo navegador). Removida a allowlist CSP
+`https://*.asaas.com` (script-src/connect-src) em `SecurityHeaders`, agora morta já que o navegador
+não carrega mais nenhum script da Asaas nem conecta diretamente a ela.
+
+**Pendência de negócio (não-código):** dados de cartão agora transitam visivelmente pelo backend
+Laravel a cada assinatura por Cartão (não persistidos, mas presentes na requisição) — isso já era
+efetivamente verdade antes (o SDK fictício nunca protegeu nada), mas uma revisão de compliance
+SAQ-D é uma decisão do negócio, registrada em Deferred Ideas de `.specs/project/STATE.md`.
 
 ---
 

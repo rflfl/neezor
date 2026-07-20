@@ -1,7 +1,7 @@
 # State
 
 **Last Updated:** 2026-07-20T00:00:00-03:00
-**Current Work:** asaas-integration-hardening — T1–T10 (P0/P1 done, T1/T4 blocked on user decision)
+**Current Work:** asaas-integration-hardening — all 8 gaps closed (T1–T10 done)
 
 ---
 
@@ -23,37 +23,27 @@ HMAC-payload-signing option in their webhook model.
 
 ## Active Blockers
 
+*(none open)*
+
+## Resolved Blockers
+
 ### B-001: Asaas has no client-side card tokenization SDK — `useAsaasSdk.ts` is built on a false premise
 
-**Discovered:** 2026-07-20, during ASAAS-HARD-02/03 investigation (T1).
-**Impact:** High — blocks the entire Cartão (credit card) payment method (v0.5.1), which is
-currently live-facing in `SubscribeModal.vue`. Confirmed via official Asaas docs
-(docs.asaas.com/docs/pci-dss-1): "Asaas does not provide the 'Client-Side Tokenization' option via
-front-end... recommended that your application be certified in SAQ-D." Card tokenization is a
-direct REST call (`POST /v3/creditCard/tokenizeCreditCard`) or raw card data sent to
-`POST /v3/subscriptions`/`POST /v3/payments` — always via the merchant's own backend, never a
-browser-side SDK like Stripe.js.
-
-Concretely: `resources/js/composables/useAsaasSdk.ts` loads a script from
-`https://cdn.asaas.com/asaas.js` and calls `window.Asaas.card.tokenize(...)` — neither the script
-nor that global API exist. `SubscribeModal.vue` calls `ensureLoaded()` before tokenizing
-(`resources/js/Components/Billing/SubscribeModal.vue:118-121`), so every real attempt to subscribe
-by Cartão almost certainly fails at that `ensureLoaded()` call (script 404 → load error) — the
-Cartão checkout path is very likely broken end-to-end today.
-
-Separately, `app/Http/Requests/SubscribeRequest.php` already validates raw
-`credit_card.number`/`credit_card.ccv` fields server-side, meaning the backend is already built to
-accept raw card data directly (matching Asaas's actual model) — the fictional SDK is the only
-piece standing between the current code and Asaas's real, supported integration pattern.
-**Workaround:** None shipped. Card payment method should be considered non-functional until
-resolved.
-**Resolution:** Needs a user decision on redesign approach (see options presented in chat
-2026-07-20). Tracked as tasks.md T1/T4 in `.specs/features/asaas-integration-hardening/`. Once
-decided: delete `useAsaasSdk.ts`, update `SubscribeModal.vue` to submit card fields directly to the
-existing `POST /api/billing/subscribe` endpoint (already accepts them), fix the UI copy on line 373
-of `SubscribeModal.vue` that incorrectly claims card numbers don't reach the backend, and flag the
-SAQ-D PCI compliance implication to the business owner (raw card data will transiently pass through
-the Laravel backend on every card subscribe — not persisted, but in the request path).
+**Discovered:** 2026-07-20, during ASAAS-HARD-02/03 investigation (T1). Confirmed via official Asaas
+docs (docs.asaas.com/docs/pci-dss-1): "Asaas does not provide the 'Client-Side Tokenization' option
+via front-end... recommended that your application be certified in SAQ-D." `useAsaasSdk.ts` loaded
+a script (`https://cdn.asaas.com/asaas.js`) and called `window.Asaas.card.tokenize(...)` — neither
+existed, so the Cartão checkout path was very likely broken end-to-end in production.
+**Resolved:** 2026-07-20. User chose the backend pass-through option — the only pattern Asaas
+actually supports, and the backend (`SubscribeRequest`/`AsaasClient::createSubscription`) already
+accepted raw card fields, so this was the smallest correct fix. `useAsaasSdk.ts` deleted;
+`SubscribeModal.vue::submitCartao()` now submits raw card fields directly to
+`POST /api/billing/subscribe`. UI copy on the Cartão form corrected to describe the real data path
+(HTTPS to our backend, not persisted, never sent to a third party from the browser). Removed the
+now-dead `https://*.asaas.com` CSP allowance from `SecurityHeaders` (`script-src`/`connect-src`).
+**PCI note:** raw card data now visibly transits the Laravel backend on every Cartão subscribe (not
+persisted, but present in the request). This was already effectively true — the fictional SDK never
+protected it — but a SAQ-D compliance review is a business follow-up; see Deferred Ideas below.
 
 ---
 
@@ -77,12 +67,12 @@ assume a specific integration pattern (e.g., "tokenized via JS SDK").
 
 ## Deferred Ideas
 
-- [ ] Full PCI/SAQ-D compliance review of the card payment path once B-001 is resolved — captured
-      during: asaas-integration-hardening.
+- [ ] Full PCI/SAQ-D compliance review of the card payment path (raw card data transits the
+      Laravel backend on Cartão subscribe) — captured during: asaas-integration-hardening (B-001).
 
 ---
 
 ## Todos
 
-- [ ] Resolve B-001 (card SDK redesign) with the user, then complete tasks.md T1/T4/T10 in
-      `.specs/features/asaas-integration-hardening/`.
+- [ ] Manual smoke test of the Cartão checkout flow in sandbox (no JS test runner in this repo to
+      automate it) — confirm `SubscribeModal.vue::submitCartao()` end-to-end after the B-001 fix.
