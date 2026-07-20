@@ -4,12 +4,10 @@ import { PhClipboardText, PhPlus, PhX, PhPencil, PhTrash, PhCurrencyCircleDollar
 import { usePage, router } from '@inertiajs/vue3';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import { useApi, localDateStr } from '@/composables/useApi';
-import { useCashRegisterStatus, refresh, recordFailure } from '@/composables/useCashRegisterStatus';
 import { PAYMENT_METHODS, PAYMENT_METHOD_LABELS } from '@/lib/paymentMethod';
 
 const page = usePage();
 const api = useApi();
-const { state } = useCashRegisterStatus();
 
 const entries = ref([]);
 const customers = ref([]);
@@ -59,7 +57,6 @@ onMounted(() => {
   urlFilterEndDate.value = url.searchParams.get('end_date');
   fetchEntries();
   fetchRelatedData();
-  refresh().catch(e => console.error('Erro ao buscar caixa:', e));
 });
 
 async function fetchEntries() {
@@ -139,13 +136,9 @@ async function saveEntry() {
     }
     closeModal();
     fetchEntries();
-    try { await refresh(); } catch (_) { console.error('Erro ao buscar caixa:', _); }
   } catch (e: any) {
     if (e.response?.data?.errors) {
       errors.value = e.response.data.errors;
-    }
-    if (e.response?.data?.cash_register_state) {
-      recordFailure(e.response.data.cash_register_state);
     }
     console.error('Erro ao salvar lancamento:', e);
   } finally {
@@ -159,11 +152,7 @@ async function deleteEntry(entry: any) {
     try {
       await api.delete(`/daily-service-entries/${entry.id}`);
       fetchEntries();
-      try { await refresh(); } catch (_) { console.error('Erro ao buscar caixa:', _); }
     } catch (e: any) {
-      if (e.response?.data?.cash_register_state) {
-        recordFailure(e.response.data.cash_register_state);
-      }
       console.error('Erro ao excluir lancamento:', e);
     } finally {
       loading.value = false;
@@ -233,18 +222,7 @@ const dayTotals = computed(() => {
           <h2 class="text-2xl font-bold text-text dark:text-white">Lançamentos do Dia</h2>
           <p class="text-muted">Registre os atendimentos realizados</p>
         </div>
-        <span v-if="state.state !== 'open'" class="cursor-help" :title="'Caixa fechado. Abra o caixa para registrar lançamentos.'">
-          <button
-            @click="openModal()"
-            disabled
-            class="inline-flex items-center gap-2 px-4 py-2 bg-teal-600 text-white rounded-xl opacity-50 cursor-not-allowed"
-          >
-            <PhPlus class="w-5 h-5" />
-            Novo Lançamento
-          </button>
-        </span>
         <button
-          v-else
           @click="openModal()"
           class="inline-flex items-center gap-2 px-4 py-2 bg-teal-600 text-white rounded-xl hover:bg-teal-700 transition-colors"
         >
@@ -386,9 +364,6 @@ const dayTotals = computed(() => {
           <PhClipboardText class="w-12 h-12 mx-auto mb-4 opacity-50" />
            <p v-if="urlFilterStartDate">Nenhum atendimento encontrado no período {{ formatDateBR(urlFilterStartDate) }} → {{ formatDateBR(urlFilterEndDate) }}.</p>
            <p v-else>Você ainda não registrou nenhum atendimento em {{ formatDateBR(selectedDate) }}.</p>
-          <p v-if="state.state === 'closed'" class="text-sm mt-2 opacity-75">
-            Abra o caixa para registrar um novo atendimento.
-          </p>
         </div>
       </div>
 
