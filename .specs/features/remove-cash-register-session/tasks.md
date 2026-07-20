@@ -1,7 +1,7 @@
 # Remove Cash Register Session — Tasks
 
 **Design**: `.specs/features/remove-cash-register-session/design.md`
-**Status**: Draft
+**Status**: Done — all 20 tasks (T01–T20) implemented and verified on branch `refactor/remove-cash-register-session`, 2026-07-20.
 
 > No `.specs/codebase/TESTING.md` exists for this project (brownfield mapping not done). Test
 > conventions below come directly from `CLAUDE.md`/`AGENTS.md` and the existing test suite:
