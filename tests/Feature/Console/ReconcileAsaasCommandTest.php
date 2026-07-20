@@ -37,13 +37,19 @@ class ReconcileAsaasCommandTest extends TestCase
         parent::tearDown();
     }
 
-    private function asaasSubscription(string $status, ?string $nextDueDate = null, string $id = 'sub_remote_1'): AsaasSubscription
+    /**
+     * Default `value: 79` (reais) matches the default `Plan::factory()`
+     * price used by `Subscription::factory()` (`PlanDefaults::BASIC`,
+     * `price_cents: 7900`), so callers that don't care about price drift
+     * stay "in sync" by default (see `ReconcileAsaasRowJob::applyPriceDrift`).
+     */
+    private function asaasSubscription(string $status, ?string $nextDueDate = null, string $id = 'sub_remote_1', int $value = 79): AsaasSubscription
     {
         return new AsaasSubscription(
             id: $id,
             customer: 'cus_remote_1',
             status: $status,
-            value: 9900,
+            value: $value,
             cycle: 'MONTHLY',
             nextDueDate: $nextDueDate,
             externalReference: null,

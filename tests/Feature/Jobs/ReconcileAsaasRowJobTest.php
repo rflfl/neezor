@@ -52,13 +52,18 @@ class ReconcileAsaasRowJobTest extends TestCase
         $this->app->instance(AsaasClient::class, $client);
     }
 
-    private function asaasSubscription(string $status, ?string $nextDueDate = null, string $id = 'sub_remote_1'): AsaasSubscription
+    /**
+     * Default `value: 79` (reais) matches `makePlan()`'s `price_cents: 7900`,
+     * so callers that don't care about price drift stay "in sync" by
+     * default (see `applyPriceDrift` in the job).
+     */
+    private function asaasSubscription(string $status, ?string $nextDueDate = null, string $id = 'sub_remote_1', int $value = 79): AsaasSubscription
     {
         return new AsaasSubscription(
             id: $id,
             customer: 'cus_remote_1',
             status: $status,
-            value: 9900,
+            value: $value,
             cycle: 'MONTHLY',
             nextDueDate: $nextDueDate,
             externalReference: null,
@@ -371,5 +376,60 @@ class ReconcileAsaasRowJobTest extends TestCase
 
         $this->assertSame('active', $sub->fresh()->status);
         $this->assertSame(0, AuditLog::count(), 'in-sync reconciliation must not write audit rows');
+    }
+
+    public function test_handle_records_price_drift_when_remote_value_does_not_match_plan(): void
+    {
+        $plan = $this->makePlan();
+        $org = Organization::factory()->create(['status' => 'active']);
+        $sub = Subscription::factory()->create([
+            'organization_id' => $org->id,
+            'plan_id' => $plan->id,
+            'provider' => 'asaas',
+            'provider_subscription_id' => 'sub_remote_1',
+            'status' => 'active',
+        ]);
+
+        $this->bindAsaasClient([
+            'sub_remote_1' => $this->asaasSubscription('ACTIVE', value: 59),
+        ]);
+
+        (new ReconcileAsaasRowJob($sub->id))->handle($this->app->make(AsaasClient::class), new AuditLogger);
+
+        $log = AuditLog::where('action', 'subscription.asaas_price_drift')->first();
+        $this->assertNotNull($log);
+        $this->assertSame('reconcile_asaas', $log->metadata['source']);
+        $this->assertSame($sub->id, $log->metadata['subscription_id']);
+        $this->assertSame(7900, $log->metadata['expected_price_cents']);
+        $this->assertSame(5900, $log->metadata['remote_price_cents']);
+        $this->assertSame($plan->id, $log->metadata['target_plan_id']);
+    }
+
+    public function test_handle_compares_price_against_scheduled_plan_when_pending(): void
+    {
+        $plan = $this->makePlan();
+        $scheduledPlan = Plan::factory()->create(['slug' => 'pro', 'price_cents' => 14900, 'is_active' => true]);
+        $org = Organization::factory()->create(['status' => 'active']);
+        $sub = Subscription::factory()->create([
+            'organization_id' => $org->id,
+            'plan_id' => $plan->id,
+            'scheduled_plan_id' => $scheduledPlan->id,
+            'scheduled_plan_starts_at' => now()->addDays(10),
+            'provider' => 'asaas',
+            'provider_subscription_id' => 'sub_remote_1',
+            'status' => 'active',
+        ]);
+
+        $this->bindAsaasClient([
+            'sub_remote_1' => $this->asaasSubscription('ACTIVE', value: 149),
+        ]);
+
+        (new ReconcileAsaasRowJob($sub->id))->handle($this->app->make(AsaasClient::class), new AuditLogger);
+
+        $this->assertSame(
+            0,
+            AuditLog::count(),
+            'remote already reflects the scheduled plan price — no drift while the change is pending',
+        );
     }
 }

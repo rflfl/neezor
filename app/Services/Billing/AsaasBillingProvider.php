@@ -118,6 +118,20 @@ class AsaasBillingProvider implements BillingProvider
                     'subscription_id' => $subscription->id,
                     'exception' => $e->getMessage(),
                 ]);
+
+                $this->auditLogger->log(
+                    actor: $actor,
+                    action: 'subscription.asaas_price_drift',
+                    target: $organization,
+                    metadata: [
+                        'source' => 'asaas_billing_provider',
+                        'subscription_id' => $subscription->id,
+                        'old_plan_id' => $subscription->plan_id,
+                        'new_plan_id' => $plan->id,
+                        'new_price_cents' => $plan->price_cents,
+                        'error' => $e->getMessage(),
+                    ],
+                );
             }
         }
 
