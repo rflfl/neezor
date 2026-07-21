@@ -12,6 +12,7 @@ use App\Models\Service;
 use App\Services\TenantManager;
 use App\Support\DateRange;
 use App\Support\PaymentMethod;
+use Barryvdh\DomPDF\Facade\Pdf;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -23,6 +24,8 @@ class ReportsController extends Controller
     {
         [$startDate, $endDate] = DateRange::parseOrFail($request);
 
+        $summary = $this->buildSummary($startDate, $endDate);
+
         // Daily metrics
         $today = Carbon::today();
         $dayEntries = DailyServiceEntry::whereDate('service_date', $today)
@@ -32,23 +35,6 @@ class ReportsController extends Controller
         $dayCommission = $dayEntries->sum('professional_amount');
         $dayServices = $dayEntries->count();
         $dayCustomers = $dayEntries->distinct('customer_id')->count('customer_id');
-
-        // Period metrics (not just month)
-        $periodEntries = DailyServiceEntry::whereBetween('service_date', [$startDate, $endDate])
-            ->where('payment_status', 'paid');
-
-        $periodRevenue = $periodEntries->sum('gross_amount');
-        $periodCommission = $periodEntries->sum('professional_amount');
-        $periodSalon = $periodEntries->sum('salon_amount');
-        $periodServicesCount = $periodEntries->count();
-        $avgTicket = $periodServicesCount > 0 ? $periodRevenue / $periodServicesCount : 0;
-
-        // Expenses for the period
-        $periodExpenses = MonthlyExpense::whereBetween('expense_date', [$startDate, $endDate])
-            ->sum('amount');
-
-        // Profit calculation
-        $periodProfit = $periodRevenue - $periodCommission - $periodExpenses;
 
         // Cash transactions (income/expense/withdrawal/supply) — informational only, not folded into profit
         $cashTransactionTotals = CashTransaction::whereBetween('created_at', [$startDate, $endDate])
@@ -62,39 +48,6 @@ class ReportsController extends Controller
             'withdrawal' => (float) ($cashTransactionTotals['withdrawal'] ?? 0),
             'supply' => (float) ($cashTransactionTotals['supply'] ?? 0),
         ];
-
-        $topServices = DailyServiceEntry::whereBetween('service_date', [$startDate, $endDate])
-            ->where('payment_status', 'paid')
-            ->selectRaw('service_id, COUNT(*) as count, SUM(gross_amount) as total')
-            ->groupBy('service_id')
-            ->orderByDesc('count')
-            ->limit(5)
-            ->get()
-            ->map(function ($entry) {
-                $service = Service::find($entry->service_id);
-
-                return [
-                    'name' => $service ? $service->name : 'Serviço',
-                    'count' => $entry->count,
-                    'total' => $entry->total,
-                ];
-            });
-
-        $topProfessionals = DailyServiceEntry::whereBetween('service_date', [$startDate, $endDate])
-            ->selectRaw('professional_id, SUM(professional_amount) as commission, COUNT(*) as services')
-            ->groupBy('professional_id')
-            ->orderByDesc('commission')
-            ->limit(5)
-            ->get()
-            ->map(function ($entry) {
-                $professional = Professional::find($entry->professional_id);
-
-                return [
-                    'name' => $professional ? $professional->name : 'Profissional',
-                    'commission' => $entry->commission,
-                    'services' => $entry->services,
-                ];
-            });
 
         // Payment methods breakdown
         $paymentMethodRows = DailyServiceEntry::whereBetween('service_date', [$startDate, $endDate])
@@ -143,6 +96,95 @@ class ReportsController extends Controller
                 'services' => $dayServices,
                 'customers' => $dayCustomers,
             ],
+            'period' => $summary['period'],
+            'cash_transactions' => $cashTransactions,
+            'top_services' => $summary['top_services'],
+            'top_professionals' => $summary['top_professionals'],
+            'chart' => [
+                'labels' => $chartLabels,
+                'revenue' => $chartRevenue,
+                'commission' => $chartCommission,
+            ],
+            'expenses' => [
+                'total' => $summary['period']['expenses'],
+                'by_category' => $expensesByCategory,
+            ],
+            'stats' => $summary['stats'],
+            'payment_methods' => $paymentMethods,
+        ]);
+    }
+
+    public function pdf(Request $request)
+    {
+        [$startDate, $endDate] = DateRange::parseOrFail($request);
+
+        $summary = $this->buildSummary($startDate, $endDate);
+
+        $pdf = Pdf::loadView('reports.pdf', $summary);
+
+        $filename = sprintf(
+            'relatorio-%s_%s.pdf',
+            $startDate->toDateString(),
+            $endDate->toDateString(),
+        );
+
+        return $pdf->download($filename);
+    }
+
+    /**
+     * Aggregates the period/top-services/top-professionals/stats data shared by the
+     * JSON report endpoint and the PDF export — single source of truth for the numbers.
+     */
+    private function buildSummary(Carbon $startDate, Carbon $endDate): array
+    {
+        $periodEntries = DailyServiceEntry::whereBetween('service_date', [$startDate, $endDate])
+            ->where('payment_status', 'paid');
+
+        $periodRevenue = $periodEntries->sum('gross_amount');
+        $periodCommission = $periodEntries->sum('professional_amount');
+        $periodSalon = $periodEntries->sum('salon_amount');
+        $periodServicesCount = $periodEntries->count();
+        $avgTicket = $periodServicesCount > 0 ? $periodRevenue / $periodServicesCount : 0;
+
+        $periodExpenses = MonthlyExpense::whereBetween('expense_date', [$startDate, $endDate])
+            ->sum('amount');
+
+        $periodProfit = $periodRevenue - $periodCommission - $periodExpenses;
+
+        $topServices = DailyServiceEntry::whereBetween('service_date', [$startDate, $endDate])
+            ->where('payment_status', 'paid')
+            ->selectRaw('service_id, COUNT(*) as count, SUM(gross_amount) as total')
+            ->groupBy('service_id')
+            ->orderByDesc('count')
+            ->limit(5)
+            ->get()
+            ->map(function ($entry) {
+                $service = Service::find($entry->service_id);
+
+                return [
+                    'name' => $service ? $service->name : 'Serviço',
+                    'count' => $entry->count,
+                    'total' => $entry->total,
+                ];
+            });
+
+        $topProfessionals = DailyServiceEntry::whereBetween('service_date', [$startDate, $endDate])
+            ->selectRaw('professional_id, SUM(professional_amount) as commission, COUNT(*) as services')
+            ->groupBy('professional_id')
+            ->orderByDesc('commission')
+            ->limit(5)
+            ->get()
+            ->map(function ($entry) {
+                $professional = Professional::find($entry->professional_id);
+
+                return [
+                    'name' => $professional ? $professional->name : 'Profissional',
+                    'commission' => $entry->commission,
+                    'services' => $entry->services,
+                ];
+            });
+
+        return [
             'period' => [
                 'start_date' => $startDate->toDateString(),
                 'end_date' => $endDate->toDateString(),
@@ -154,25 +196,14 @@ class ReportsController extends Controller
                 'expenses' => $periodExpenses,
                 'profit' => $periodProfit,
             ],
-            'cash_transactions' => $cashTransactions,
             'top_services' => $topServices,
             'top_professionals' => $topProfessionals,
-            'chart' => [
-                'labels' => $chartLabels,
-                'revenue' => $chartRevenue,
-                'commission' => $chartCommission,
-            ],
-            'expenses' => [
-                'total' => $periodExpenses,
-                'by_category' => $expensesByCategory,
-            ],
             'stats' => [
                 'total_customers' => Customer::count(),
                 'total_professionals' => Professional::where('active', true)->count(),
                 'total_services' => Service::where('active', true)->count(),
             ],
-            'payment_methods' => $paymentMethods,
-        ]);
+        ];
     }
 
     private function buildPaymentMethodBreakdown($rows): array

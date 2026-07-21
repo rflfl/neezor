@@ -64,6 +64,7 @@ Route::middleware(['auth', TenantMiddleware::class, 'throttle:120,1'])->group(fu
 
     // Reports
     Route::get('/reports', ReportsController::class);
+    Route::get('/reports/pdf', [ReportsController::class, 'pdf']);
 
     // Consent
     Route::post('/consent/reconsent', [ReconsentController::class, 'store'])->name('consent.reconsent');
