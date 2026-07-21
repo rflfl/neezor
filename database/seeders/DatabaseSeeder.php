@@ -7,9 +7,11 @@ use App\Models\Customer;
 use App\Models\DailyServiceEntry;
 use App\Models\ExpenseCategory;
 use App\Models\Organization;
+use App\Models\Plan;
 use App\Models\Professional;
 use App\Models\Service;
 use App\Models\ServiceCategory;
+use App\Models\Subscription;
 use App\Models\User;
 use App\Services\TenantManager;
 use Carbon\Carbon;
@@ -50,6 +52,19 @@ class DatabaseSeeder extends Seeder
 
         // Definir tenant atual para que factories preencham organization_id
         TenantManager::setCurrentTenant($organization);
+
+        // Criar assinatura ativa para o plano da organization (exibida na pagina de billing)
+        $plan = Plan::where('slug', $organization->plan)->firstOrFail();
+        Subscription::withoutGlobalScope('organization')->firstOrCreate(
+            ['organization_id' => $organization->id],
+            [
+                'plan_id' => $plan->id,
+                'status' => 'active',
+                'current_period_start' => now()->startOfMonth(),
+                'current_period_end' => now()->endOfMonth(),
+                'provider' => 'manual',
+            ]
+        );
 
         $this->command->info('Usuario criado: owner@neezor.com / password');
 

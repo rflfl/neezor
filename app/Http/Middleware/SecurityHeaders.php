@@ -45,6 +45,7 @@ class SecurityHeaders
              ."font-src 'self' https://fonts.bunny.net; "
              ."img-src 'self' data: https:; "
              ."connect-src {$connectSrc}; "
+             ."worker-src 'self' blob:; "
              ."frame-ancestors 'none'; "
              ."base-uri 'self'; "
              ."form-action 'self'";
