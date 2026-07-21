@@ -114,6 +114,61 @@ class ReportsController extends Controller
         ]);
     }
 
+    public function professionalsPerformance(Request $request): JsonResponse
+    {
+        [$startDate, $endDate] = DateRange::parseOrFail($request);
+
+        $entriesByProfessional = DailyServiceEntry::whereBetween('service_date', [$startDate, $endDate])
+            ->where('payment_status', 'paid')
+            ->selectRaw('professional_id, SUM(gross_amount) as revenue, SUM(professional_amount) as commission, COUNT(*) as services_count')
+            ->groupBy('professional_id')
+            ->get()
+            ->keyBy('professional_id');
+
+        $servicesByProfessional = DailyServiceEntry::whereBetween('service_date', [$startDate, $endDate])
+            ->where('payment_status', 'paid')
+            ->selectRaw('professional_id, service_id, COUNT(*) as count, SUM(gross_amount) as total')
+            ->groupBy('professional_id', 'service_id')
+            ->orderByDesc('count')
+            ->get()
+            ->groupBy('professional_id');
+
+        $serviceNames = Service::pluck('name', 'id');
+
+        $performance = Professional::where('active', true)
+            ->get()
+            ->map(function (Professional $professional) use ($entriesByProfessional, $servicesByProfessional, $serviceNames) {
+                $entry = $entriesByProfessional->get($professional->id);
+                $revenue = $entry ? (float) $entry->revenue : 0.0;
+                $commission = $entry ? (float) $entry->commission : 0.0;
+                $servicesCount = $entry ? (int) $entry->services_count : 0;
+
+                $topServices = ($servicesByProfessional->get($professional->id) ?? collect())
+                    ->take(5)
+                    ->map(fn ($row) => [
+                        'name' => $serviceNames->get($row->service_id) ?? 'Serviço',
+                        'count' => (int) $row->count,
+                        'total' => (float) $row->total,
+                    ])
+                    ->values()
+                    ->all();
+
+                return [
+                    'id' => $professional->id,
+                    'name' => $professional->name,
+                    'revenue' => $revenue,
+                    'commission' => $commission,
+                    'services_count' => $servicesCount,
+                    'avg_ticket' => $servicesCount > 0 ? round($revenue / $servicesCount, 2) : 0.0,
+                    'top_services' => $topServices,
+                ];
+            })
+            ->sortByDesc('revenue')
+            ->values();
+
+        return response()->json($performance);
+    }
+
     public function pdf(Request $request)
     {
         [$startDate, $endDate] = DateRange::parseOrFail($request);
