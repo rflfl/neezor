@@ -7,6 +7,7 @@ use App\Http\Controllers\Api\CustomerController;
 use App\Http\Controllers\Api\DailyServiceEntryController;
 use App\Http\Controllers\Api\DashboardController;
 use App\Http\Controllers\Api\ExpenseCategoryController;
+use App\Http\Controllers\Api\LoyaltyAdjustmentController;
 use App\Http\Controllers\Api\MonthlyExpenseController;
 use App\Http\Controllers\Api\MyDataController;
 use App\Http\Controllers\Api\OrganizationUserController;
@@ -39,6 +40,7 @@ Route::middleware(['auth', TenantMiddleware::class, 'throttle:120,1'])->group(fu
     Route::get('/today-entries', [DailyServiceEntryController::class, 'index'])
         ->defaults('today', true);
     Route::get('/customers/{customer}/loyalty-history', [CustomerController::class, 'loyaltyHistory']);
+    Route::post('/customers/{customer}/loyalty-adjustments', [LoyaltyAdjustmentController::class, 'store']);
 
     Route::apiResource('customers', CustomerController::class);
 
