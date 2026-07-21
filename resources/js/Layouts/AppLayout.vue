@@ -196,7 +196,7 @@ const logout = () => {
                       :key="child.name"
                       :href="child.href"
                       class="flex items-center gap-3 px-4 py-2 rounded-xl text-muted hover:text-primary hover:bg-primary/5 transition-all text-sm"
-                      active-class="bg-primary/10 text-primary"
+                      :class="{ 'bg-primary/10 text-primary font-medium': $page.url.startsWith(child.href) }"
                     >
                       <component :is="child.icon" class="w-4 h-4" />
                       <span>{{ child.name }}</span>
@@ -208,7 +208,7 @@ const logout = () => {
                 <Link
                   :href="item.href"
                   class="lg:hidden flex items-center gap-3 px-4 py-3 rounded-xl text-muted hover:text-primary hover:bg-primary/5 transition-all group"
-                  active-class="bg-primary/10 text-primary"
+                  :class="{ 'bg-primary/10 text-primary': $page.url.startsWith(item.href) }"
                 >
                   <component :is="item.icon" class="w-5 h-5 group-hover:scale-110 transition-transform" />
                   <span class="font-medium">{{ item.name }}</span>
@@ -220,7 +220,7 @@ const logout = () => {
                 v-else
                 :href="item.href"
                 class="flex items-center gap-3 px-4 py-3 rounded-xl text-muted hover:text-primary hover:bg-primary/5 transition-all group"
-                active-class="bg-primary/10 text-primary"
+                :class="{ 'bg-primary/10 text-primary': $page.url.startsWith(item.href) }"
               >
                 <component :is="item.icon" class="w-5 h-5 group-hover:scale-110 transition-transform" />
                 <span class="font-medium">{{ item.name }}</span>

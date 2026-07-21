@@ -52,6 +52,13 @@ export function useNavigation(): NavigationConfig {
         ],
       },
       {
+        label: 'Financeiro',
+        defaultOpen: true,
+        items: [
+          { name: 'Relatórios', href: '/relatorios', icon: PhChartLine },
+        ],
+      },
+      {
         label: 'Cadastros',
         defaultOpen: true,
         items: [
@@ -59,13 +66,6 @@ export function useNavigation(): NavigationConfig {
           { name: 'Serviços', href: '/servicos', icon: PhScissors },
           { name: 'Categorias de Serviços', href: '/categorias-servicos', icon: PhTag },
           { name: 'Categorias de Despesas', href: '/categorias-despesas', icon: PhReceipt },
-        ],
-      },
-      {
-        label: 'Financeiro',
-        defaultOpen: true,
-        items: [
-          { name: 'Relatórios', href: '/relatorios', icon: PhChartLine },
         ],
       },
       {
