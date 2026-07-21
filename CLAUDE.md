@@ -50,7 +50,7 @@ Note: `composer run setup` installs npm deps with `--ignore-scripts` — run `np
 Every business table has `organization_id` (never `user_id` for ownership).
 
 - **`BelongsToOrganization` trait** (`app/Models/Concerns/`): applies a global Eloquent scope and auto-fills `organization_id` on `creating`. Business models use this trait — controllers do **not** filter by tenant manually; they rely on the global scope + Policy checks (`$user->belongsToOrganization($model->organization_id)`).
-- **Resolution chain:** `TenantMiddleware` → `SubdomainTenantFinder` → fallback `UserCurrentOrganizationFinder` (both in `app/Multitenancy/`).
+- **Resolution:** `TenantMiddleware` → `UserCurrentOrganizationFinder` (`app/Multitenancy/`) — resolves the tenant from the authenticated user's `current_organization_id`, falling back to their first active/trial org. Single application domain — no subdomain-based routing.
 - **Singleton:** `TenantManager::setCurrentTenant($organization)` / `getCurrentTenant()` / `clearCurrentTenant()`.
 - **Users ↔ organizations:** many-to-many via `organization_user` pivot with a `role` column (`admin`, `attendant`).
 - **Exception:** `created_by`, `opened_by`, `closed_by` columns hold a `user_id` (who acted), not tenant identity — don't confuse these with tenant scoping.

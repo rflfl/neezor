@@ -5,6 +5,42 @@
 
 ---
 
+## [0.6.1] — 2026-07-21
+
+### Commit principal
+Remoção do multi-tenancy por subdomínio: a aplicação passa a rodar em domínio único, resolvendo a
+organização do tenant exclusivamente via `current_organization_id` do usuário autenticado
+(`UserCurrentOrganizationFinder`), em vez de `salao-x.neezor.com.br`. Motivado por custo de infra
+(DNS/TLS wildcard por tenant) e por UX (usuário podia ficar sem saber qual subdomínio usar para
+logar). Ver `.specs/features/remove-subdomain-tenancy/{spec,design,tasks}.md` e
+`.specs/project/STATE.md` (AD-008).
+
+### Status do Projeto
+**Fase:** Refactor pós-v0.6.0
+**Branch:** `develop`
+**Spec:** `.specs/features/remove-subdomain-tenancy/{spec,design,tasks}.md`
+**Testes:** 1410 passando, 8 skipped, 0 falhas (5759 assertions)
+
+### Funcionalidades Implementadas Nesta Versão
+
+| Mudança | Ação |
+|---|---|
+| Resolução de tenant unificada | `TenantMiddleware` e `HandleInertiaRequests` colapsaram para uma única implementação (`UserCurrentOrganizationFinder`), corrigindo de brinde um bug de drift: `HandleInertiaRequests` filtrava só `status = 'active'`, agora inclui `'trial'` como todo o resto do app. |
+| Login/registro em domínio único | `LoginResponse`/`RegisterResponse` deixaram de redirecionar para um subdomínio; removida a resposta `409`/`X-Inertia-Location` que existia só para forçar navegação full-page na troca de host. |
+| Código morto removido | `SubdomainTenantFinder`, `SubdomainUrlBuilder`, `config/multitenancy.php` e seus testes deletados. Rodapé "Seu endereço" (subdomínio) removido de `AppLayout.vue`. |
+| Config simplificada | `SESSION_DOMAIN` e o padrão wildcard de CORS (`https://*.{parent}`) não dependem mais de `APP_PARENT_DOMAIN`; a env var foi removida. |
+
+### Correção de escopo durante a execução (ver AD-008 em `.specs/project/STATE.md`)
+
+O plano original incluía remover `organizations.slug` (migration destrutiva) por assumir que seu
+único uso era o roteamento por subdomínio. Ao implementar essa etapa, descobriu-se que `slug` é
+usado ativamente no console de super-admin (busca em `TenantController::index()`, payloads de
+`PlatformMetricsService`, e 3 páginas Vue em `Admin/`) — uma pesquisa de blast-radius incompleta
+não havia cruzado com a árvore de rotas do super-admin. A coluna e `OrganizationSlugService` foram
+mantidas; apenas seu papel em roteamento de tenant foi removido (já feito nos itens acima).
+
+---
+
 ## [0.5.2] — 2026-07-20
 
 ### Commit principal

@@ -44,7 +44,7 @@ Todas as tabelas de negócio têm `organization_id` (NÃO `user_id`). Isso afeta
 
 - **Trait:** `BelongsToOrganization` aplica Global Scope automático + auto-preenche `organization_id` no `creating`
 - **Relação:** `users` ↔ `organizations` via `organization_user` pivot com `role` (`admin`, `attendant`)
-- **Resolution:** `TenantMiddleware` → `SubdomainTenantFinder` → fallback `UserCurrentOrganizationFinder`
+- **Resolution:** `TenantMiddleware` → `UserCurrentOrganizationFinder` — via `current_organization_id` do usuário autenticado (fallback: primeira org ativa/trial). Domínio único, sem roteamento por subdomínio.
 - **Singleton:** `TenantManager::setCurrentTenant($organization)` / `getCurrentTenant()`
 - **Policies:** verificam `$user->belongsToOrganization($model->organization_id)`
 - **Controllers:** NÃO filtram manualmente; confiam no Global Scope + Policy
