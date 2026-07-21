@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, reactive, onMounted, computed } from 'vue';
+import { ref, reactive, onMounted, computed, watch } from 'vue';
 import { PhClipboardText, PhPlus, PhX, PhPencil, PhTrash, PhCurrencyCircleDollar, PhUser, PhScissors, PhWarningCircle } from '@phosphor-icons/vue';
 import { usePage, router } from '@inertiajs/vue3';
 import AppLayout from '@/Layouts/AppLayout.vue';
@@ -30,11 +30,33 @@ const initialState = {
   professional_percentage: 40,
   payment_status: 'pending',
   payment_method: 'cash',
+  loyalty_points_redeemed: null as number | null,
   notes: '',
 };
 const form = reactive({ ...initialState });
 const errors = ref<Record<string, string[]>>({});
 const loading = ref(false);
+
+const loyaltyEnabled = ref(false);
+const loyaltyRatio = ref(1);
+const selectedCustomerBalance = ref(0);
+
+const loyaltyDiscountPreview = computed(() => {
+  if (!form.loyalty_points_redeemed || loyaltyRatio.value <= 0) return 0;
+  return form.loyalty_points_redeemed / loyaltyRatio.value;
+});
+
+watch(() => form.customer_id, async (customerId) => {
+  selectedCustomerBalance.value = 0;
+  form.loyalty_points_redeemed = null;
+  if (!customerId || !loyaltyEnabled.value) return;
+  try {
+    const data = await api.get(`/customers/${customerId}`);
+    selectedCustomerBalance.value = data?.stats?.loyalty_balance || 0;
+  } catch {
+    selectedCustomerBalance.value = 0;
+  }
+});
 
 const paymentStatusLabels: Record<string, string> = {
   pending: 'Pendente',
@@ -57,7 +79,18 @@ onMounted(() => {
   urlFilterEndDate.value = url.searchParams.get('end_date');
   fetchEntries();
   fetchRelatedData();
+  fetchLoyaltySettings();
 });
+
+async function fetchLoyaltySettings() {
+  try {
+    const settings = await api.get<{ enabled: boolean; points_per_currency_unit: number }>('/organization/loyalty-settings');
+    loyaltyEnabled.value = settings.enabled;
+    loyaltyRatio.value = settings.points_per_currency_unit;
+  } catch {
+    loyaltyEnabled.value = false;
+  }
+}
 
 async function fetchEntries() {
   loadError.value = null;
@@ -129,10 +162,14 @@ async function saveEntry() {
   loading.value = true;
   errors.value = {};
   try {
+    const payload: Record<string, unknown> = { ...form };
+    if (!payload.loyalty_points_redeemed) {
+      delete payload.loyalty_points_redeemed;
+    }
     if (editingEntry.value) {
-      await api.put(`/daily-service-entries/${editingEntry.value.id}`, { ...form });
+      await api.put(`/daily-service-entries/${editingEntry.value.id}`, payload);
     } else {
-      await api.post('/daily-service-entries', { ...form });
+      await api.post('/daily-service-entries', payload);
     }
     closeModal();
     fetchEntries();
@@ -415,6 +452,22 @@ const dayTotals = computed(() => {
             <div>
               <label class="block text-sm font-medium text-text dark:text-white mb-2">% Comissão Profissional *</label>
               <input v-model="form.professional_percentage" type="number" step="0.01" min="0" max="100" required class="w-full px-4 py-2 bg-secondary/30 dark:bg-zinc-800 border border-border/50 rounded-xl focus:border-teal-600 focus:ring-2 focus:ring-teal-600/20 outline-none" />
+            </div>
+            <div v-if="loyaltyEnabled && selectedCustomerBalance > 0">
+              <label class="block text-sm font-medium text-text dark:text-white mb-2">
+                Pontos a resgatar (saldo: {{ selectedCustomerBalance }})
+              </label>
+              <input
+                v-model.number="form.loyalty_points_redeemed"
+                type="number"
+                step="1"
+                min="0"
+                :max="selectedCustomerBalance"
+                class="w-full px-4 py-2 bg-secondary/30 dark:bg-zinc-800 border border-border/50 rounded-xl focus:border-teal-600 focus:ring-2 focus:ring-teal-600/20 outline-none"
+              />
+              <p v-if="loyaltyDiscountPreview > 0" class="mt-1 text-sm text-teal-600">
+                Desconto estimado: {{ formatCurrency(loyaltyDiscountPreview) }}
+              </p>
             </div>
             <div class="grid grid-cols-2 gap-4">
               <div>
