@@ -1,11 +1,26 @@
 # State
 
 **Last Updated:** 2026-07-20T00:00:00-03:00
-**Current Work:** Project status review — synced stale docs with actual shipped state (see AD-002).
+**Current Work:** Shipped v0.5.5 Professional Performance Dashboard (see AD-005).
 
 ---
 
 ## Recent Decisions (Last 60 days)
+
+### AD-005: Professional Performance Dashboard ships without Professional↔User linkage (2026-07-20)
+
+**Decision:** During Specify for the "Dashboard de performance por profissional" backlog item, the
+user's original ask for permissions ("attendant vê só o próprio") turned out to be unimplementable
+as-is: `professionals` has no `user_id` and no relation to `User` at all — it's a pure organization-
+scoped record (name, phone, comissão padrão). User chose to simplify: this version has no
+per-user restriction, same access as the rest of `/relatorios` (any authenticated org user sees all
+professionals). Full spec at
+`.specs/features/professional-performance-dashboard/spec.md`.
+**Reason:** Adding `professionals.user_id` would have expanded scope significantly (migration,
+account-linking UI, auth changes) for a feature that was meant to be Medium-sized. Restricting by
+"logged-in professional" is deferred until that linkage exists for another reason.
+**Impact:** Shipped `GET /api/reports/professionals-performance` + "Desempenho" tab in `Reports.vue`.
+See Deferred Ideas below for the linkage follow-up.
 
 ### AD-004: Remove the cash register session concept entirely (2026-07-20)
 
@@ -134,6 +149,10 @@ assume a specific integration pattern (e.g., "tokenized via JS SDK").
 
 - [ ] Full PCI/SAQ-D compliance review of the card payment path (raw card data transits the
       Laravel backend on Cartão subscribe) — captured during: asaas-integration-hardening (B-001).
+- [ ] Add `professionals.user_id` linkage so an attendant's login can be tied to their own
+      Professional record — would unlock "attendant vê só o próprio desempenho" on the Performance
+      Dashboard (currently: everyone sees all professionals) — captured during:
+      professional-performance-dashboard (AD-005).
 
 ---
 
@@ -144,3 +163,7 @@ assume a specific integration pattern (e.g., "tokenized via JS SDK").
       confirmed `AsaasBillingProvider::subscribe(method: Cartao)` end-to-end against the real
       sandbox instead). Found and fixed a real bug — see AD-003. The Vue component itself
       (`SubscribeModal.vue::submitCartao()`) still hasn't been visually exercised in a browser.
+- [ ] Exercise the new "Desempenho" tab (`Reports.vue`) visually in a browser — no browser tool
+      available in this session (same pattern as B-001/Cartão, the Transações tab, and the
+      Exportar PDF button). Feature-tested at the API layer instead
+      (`ReportsProfessionalsPerformanceTest`, 8 tests green).

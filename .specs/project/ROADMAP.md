@@ -90,10 +90,22 @@ cálculo duplicada. Ver `.specs/features/reports-pdf-export/spec.md`.
 - Pendente: exercitar o botão "Exportar PDF" visualmente num browser (sem ferramenta de browser
   disponível nesta sessão — mesmo padrão do B-001/Cartão e da aba Transações do v0.5.3)
 
-## Backlog
+## v0.5.5 — Professional Performance Dashboard 🟢
 
-### v0.5.5+ — Cash flow polish
-- Dashboard de performance por profissional
+Shipped em 2026-07-20. Nova aba "Desempenho" em `/relatorios` lista todos os profissionais ativos
+(faturamento, comissão, nº de atendimentos, ticket médio) ordenados por faturamento, reaproveitando
+o filtro de período já existente. Cada linha expande para mostrar o ranking de até 5 serviços mais
+realizados por aquele profissional no período. Ver
+`.specs/features/professional-performance-dashboard/spec.md`.
+
+- `GET /api/reports/professionals-performance` — filtra `payment_status = 'paid'` (consistente com
+  o resto de `ReportsController`, ao contrário do `top_professionals` pré-existente que não filtrava)
+- Sem vínculo `Professional`↔`User` no schema atual — permissão de acesso ao dashboard é a mesma do
+  resto de `/relatorios` (não há filtro "só vejo meus dados"); ver Deferred Ideas em `STATE.md`
+- Pendente: exercitar a aba "Desempenho" visualmente num browser (sem ferramenta de browser
+  disponível nesta sessão — mesmo padrão do B-001/Cartão, da aba Transações e do botão Exportar PDF)
+
+## Backlog
 
 ### v0.6.0 — Customer engagement
 - Notificações WhatsApp (lembrete 24h antes)
