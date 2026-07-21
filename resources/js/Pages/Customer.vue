@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import { ref, computed, onMounted } from 'vue';
 import { usePage, router } from '@inertiajs/vue3';
-import { PhArrowLeft, PhPencil, PhPhone, PhEnvelope, PhCake, PhCalendar, PhScissors, PhEye } from '@phosphor-icons/vue';
+import { PhArrowLeft, PhPencil, PhPhone, PhEnvelope, PhCake, PhCalendar, PhScissors, PhCurrencyCircleDollar, PhTrophy, PhCaretLeft, PhCaretRight } from '@phosphor-icons/vue';
 import AppLayout from '@/Layouts/AppLayout.vue';
-import { useApi, localDateStr } from '@/composables/useApi';
+import { useApi } from '@/composables/useApi';
 
 const api = useApi();
 
@@ -11,9 +11,15 @@ const page = usePage();
 const customerId = computed(() => Number(page.props.customer?.id));
 
 const customer = ref<any>(null);
-const appointments = ref<any[]>([]);
-const dailyEntries = ref<any[]>([]);
 const loading = ref(true);
+
+const appointments = ref<any[]>([]);
+const appointmentsPage = ref(1);
+const appointmentsLastPage = ref(1);
+
+const dailyEntries = ref<any[]>([]);
+const entriesPage = ref(1);
+const entriesLastPage = ref(1);
 
 onMounted(async () => {
   if (!customerId.value) {
@@ -23,17 +29,58 @@ onMounted(async () => {
   try {
     const data = await api.get(`/customers/${customerId.value}`);
     customer.value = data;
-    appointments.value = data.appointments || [];
-    dailyEntries.value = data.daily_service_entries || [];
   } catch (e) {
     console.error('Erro ao carregar cliente:', e);
   } finally {
     loading.value = false;
   }
+
+  fetchAppointments();
+  fetchDailyEntries();
 });
+
+async function fetchAppointments() {
+  try {
+    const data = await api.get(`/appointments?customer_id=${customerId.value}&page=${appointmentsPage.value}`);
+    appointments.value = data.data || [];
+    appointmentsPage.value = data.current_page || 1;
+    appointmentsLastPage.value = data.last_page || 1;
+  } catch (e) {
+    console.error('Erro ao carregar agendamentos:', e);
+  }
+}
+
+function goToAppointmentsPage(target: number) {
+  if (target < 1 || target > appointmentsLastPage.value || target === appointmentsPage.value) return;
+  appointmentsPage.value = target;
+  fetchAppointments();
+}
+
+async function fetchDailyEntries() {
+  try {
+    const data = await api.get(`/daily-service-entries?customer_id=${customerId.value}&page=${entriesPage.value}`);
+    dailyEntries.value = data.data || [];
+    entriesPage.value = data.current_page || 1;
+    entriesLastPage.value = data.last_page || 1;
+  } catch (e) {
+    console.error('Erro ao carregar lançamentos:', e);
+  }
+}
+
+function goToEntriesPage(target: number) {
+  if (target < 1 || target > entriesLastPage.value || target === entriesPage.value) return;
+  entriesPage.value = target;
+  fetchDailyEntries();
+}
 
 function formatCurrency(value: number) {
   return new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(value || 0);
+}
+
+function formatAppointmentDate(apt: any) {
+  if (!apt.appointment_date) return '-';
+  const date = new Date(`${apt.appointment_date}T${apt.starts_at || '00:00'}`);
+  return date.toLocaleDateString('pt-BR');
 }
 
 function goBack() {
@@ -116,6 +163,47 @@ function goBack() {
           </div>
         </div>
 
+        <!-- Histórico: resumo -->
+        <div class="bg-white dark:bg-zinc-900 rounded-2xl p-6 border border-border/50">
+          <h3 class="text-lg font-semibold text-text dark:text-white mb-4">Histórico</h3>
+          <div v-if="customer.stats" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <div class="bg-secondary/30 rounded-2xl p-4">
+              <div class="flex items-center gap-2 mb-1">
+                <PhCurrencyCircleDollar class="w-4 h-4 text-success" />
+                <span class="text-xs text-muted">Total gasto</span>
+              </div>
+              <p class="text-xl font-bold text-text dark:text-white">{{ formatCurrency(customer.stats.total_spent) }}</p>
+            </div>
+            <div class="bg-secondary/30 rounded-2xl p-4">
+              <div class="flex items-center gap-2 mb-1">
+                <PhCurrencyCircleDollar class="w-4 h-4 text-teal-600" />
+                <span class="text-xs text-muted">Ticket médio</span>
+              </div>
+              <p class="text-xl font-bold text-text dark:text-white">{{ formatCurrency(customer.stats.avg_ticket) }}</p>
+            </div>
+            <div class="bg-secondary/30 rounded-2xl p-4">
+              <div class="flex items-center gap-2 mb-1">
+                <PhScissors class="w-4 h-4 text-muted" />
+                <span class="text-xs text-muted">Serviço favorito</span>
+              </div>
+              <p v-if="customer.stats.favorite_service" class="text-sm font-semibold text-text dark:text-white">
+                {{ customer.stats.favorite_service.name }} <span class="text-muted font-normal">({{ customer.stats.favorite_service.count }}x)</span>
+              </p>
+              <p v-else class="text-sm text-muted">Nenhum atendimento ainda</p>
+            </div>
+            <div class="bg-secondary/30 rounded-2xl p-4">
+              <div class="flex items-center gap-2 mb-1">
+                <PhTrophy class="w-4 h-4 text-muted" />
+                <span class="text-xs text-muted">Profissional favorito</span>
+              </div>
+              <p v-if="customer.stats.favorite_professional" class="text-sm font-semibold text-text dark:text-white">
+                {{ customer.stats.favorite_professional.name }} <span class="text-muted font-normal">({{ customer.stats.favorite_professional.count }}x)</span>
+              </p>
+              <p v-else class="text-sm text-muted">Nenhum atendimento ainda</p>
+            </div>
+          </div>
+        </div>
+
         <div v-if="appointments.length > 0" class="bg-white dark:bg-zinc-900 rounded-2xl p-6 border border-border/50">
           <h3 class="text-lg font-semibold text-text dark:text-white mb-4 flex items-center gap-2">
             <PhCalendar class="w-5 h-5 text-teal-600" />
@@ -139,7 +227,7 @@ function goBack() {
                   class="border-b border-border/30 hover:bg-secondary/20 transition-colors"
                 >
                   <td class="py-3 px-4 text-sm text-text dark:text-white">
-                    {{ new Date(apt.scheduled_at).toLocaleDateString('pt-BR') }}
+                    {{ formatAppointmentDate(apt) }}
                   </td>
                   <td class="py-3 px-4 text-sm text-muted">
                     {{ apt.service?.name }}
@@ -160,11 +248,32 @@ function goBack() {
                     </span>
                   </td>
                   <td class="py-3 px-4 text-right font-medium text-teal-600">
-                    {{ formatCurrency(apt.total_price) }}
+                    {{ formatCurrency(apt.service_price) }}
                   </td>
                 </tr>
               </tbody>
             </table>
+          </div>
+          <div v-if="appointmentsLastPage > 1" class="flex items-center justify-between mt-4">
+            <p class="text-sm text-muted">Página {{ appointmentsPage }} de {{ appointmentsLastPage }}</p>
+            <div class="flex items-center gap-1">
+              <button
+                :disabled="appointmentsPage <= 1"
+                @click="goToAppointmentsPage(appointmentsPage - 1)"
+                class="p-2 rounded-lg border border-border/50 text-muted hover:text-teal-600 hover:border-teal-600 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+                aria-label="Página anterior de agendamentos"
+              >
+                <PhCaretLeft class="w-4 h-4" />
+              </button>
+              <button
+                :disabled="appointmentsPage >= appointmentsLastPage"
+                @click="goToAppointmentsPage(appointmentsPage + 1)"
+                class="p-2 rounded-lg border border-border/50 text-muted hover:text-teal-600 hover:border-teal-600 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+                aria-label="Próxima página de agendamentos"
+              >
+                <PhCaretRight class="w-4 h-4" />
+              </button>
+            </div>
           </div>
         </div>
 
@@ -199,17 +308,38 @@ function goBack() {
                     {{ entry.professional?.name }}
                   </td>
                   <td class="py-3 px-4 text-right font-medium text-teal-600">
-                    {{ formatCurrency(entry.price) }}
+                    {{ formatCurrency(entry.gross_amount) }}
                   </td>
                 </tr>
               </tbody>
             </table>
           </div>
+          <div v-if="entriesLastPage > 1" class="flex items-center justify-between mt-4">
+            <p class="text-sm text-muted">Página {{ entriesPage }} de {{ entriesLastPage }}</p>
+            <div class="flex items-center gap-1">
+              <button
+                :disabled="entriesPage <= 1"
+                @click="goToEntriesPage(entriesPage - 1)"
+                class="p-2 rounded-lg border border-border/50 text-muted hover:text-teal-600 hover:border-teal-600 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+                aria-label="Página anterior de lançamentos"
+              >
+                <PhCaretLeft class="w-4 h-4" />
+              </button>
+              <button
+                :disabled="entriesPage >= entriesLastPage"
+                @click="goToEntriesPage(entriesPage + 1)"
+                class="p-2 rounded-lg border border-border/50 text-muted hover:text-teal-600 hover:border-teal-600 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+                aria-label="Próxima página de lançamentos"
+              >
+                <PhCaretRight class="w-4 h-4" />
+              </button>
+            </div>
+          </div>
         </div>
 
-        <div v-if="appointments.length === 0 && dailyEntries.length === 0 && !loading" class="bg-white dark:bg-zinc-900 rounded-2xl p-6 border border-border/50 text-center text-muted">
+        <div v-if="appointments.length === 0 && dailyEntries.length === 0" class="bg-white dark:bg-zinc-900 rounded-2xl p-6 border border-border/50 text-center text-muted">
           <PhCalendar class="w-10 h-10 mx-auto mb-3 opacity-50" />
-          <p>Nenhum agendamento ou lançamento encontrado</p>
+          <p>Nenhum histórico ainda</p>
         </div>
       </div>
     </div>
