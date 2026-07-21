@@ -6,9 +6,11 @@ use App\Exceptions\Billing\PlanLimitExceededException;
 use App\Http\Controllers\Controller;
 use App\Models\Customer;
 use App\Models\DailyServiceEntry;
+use App\Models\LoyaltyPointTransaction;
 use App\Models\Professional;
 use App\Models\Service;
 use App\Services\Billing\PlanEntitlement;
+use App\Services\LoyaltyPointService;
 use App\Services\TenantManager;
 use Illuminate\Http\Request;
 
@@ -68,6 +70,15 @@ class CustomerController extends Controller
         ]);
     }
 
+    public function loyaltyHistory(Customer $customer)
+    {
+        $this->authorize('view', $customer);
+
+        return LoyaltyPointTransaction::where('customer_id', $customer->id)
+            ->orderBy('created_at', 'desc')
+            ->paginate(50);
+    }
+
     /**
      * Consolidated history stats (total spent, avg ticket, favorite service/professional),
      * computed only from paid DailyServiceEntry rows.
@@ -111,6 +122,7 @@ class CustomerController extends Controller
             'total_visits' => $totalVisits,
             'favorite_service' => $favoriteService,
             'favorite_professional' => $favoriteProfessional,
+            'loyalty_balance' => app(LoyaltyPointService::class)->balanceFor($customer),
         ];
     }
 

@@ -38,6 +38,7 @@ Route::middleware(['auth', TenantMiddleware::class, 'throttle:120,1'])->group(fu
     Route::get('/services/categories', [ServiceController::class, 'categories']);
     Route::get('/today-entries', [DailyServiceEntryController::class, 'index'])
         ->defaults('today', true);
+    Route::get('/customers/{customer}/loyalty-history', [CustomerController::class, 'loyaltyHistory']);
 
     Route::apiResource('customers', CustomerController::class);
 
