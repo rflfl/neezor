@@ -9,6 +9,7 @@ use App\Http\Controllers\Api\DashboardController;
 use App\Http\Controllers\Api\ExpenseCategoryController;
 use App\Http\Controllers\Api\MonthlyExpenseController;
 use App\Http\Controllers\Api\MyDataController;
+use App\Http\Controllers\Api\OrganizationUserController;
 use App\Http\Controllers\Api\ProfessionalController;
 use App\Http\Controllers\Api\ReconsentController;
 use App\Http\Controllers\Api\ReportsController;
@@ -61,6 +62,9 @@ Route::middleware(['auth', TenantMiddleware::class, 'throttle:120,1'])->group(fu
     Route::get('/monthly-expenses/categories/list', [MonthlyExpenseController::class, 'categories']);
     Route::get('/monthly-expenses/summary/totals', [MonthlyExpenseController::class, 'summary']);
     Route::apiResource('monthly-expenses', MonthlyExpenseController::class);
+
+    // Organization
+    Route::get('/organization/users', [OrganizationUserController::class, 'index']);
 
     // Reports
     Route::get('/reports', ReportsController::class);
