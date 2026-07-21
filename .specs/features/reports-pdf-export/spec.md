@@ -2,6 +2,13 @@
 
 **Branch**: `feature/reports-pdf-export` (de `develop`)
 **Roadmap**: substitui o item "Relatórios PDF" em `v0.5.4+ — Cash flow polish`
+**Status**: Implementado 2026-07-20 — `composer run test` 1406 passed (0 failed), `npm run
+check:imports`/`npm run build` limpos. Endpoint `GET /api/reports/pdf` reaproveita
+`ReportsController::buildSummary()` (mesma fonte de dados do `/api/reports` JSON). Smoke test
+manual feito na camada backend (sem ferramenta de browser disponível nesta sessão — mesmo padrão
+já usado no Cartão/B-001): chamada direta ao controller gerou um PDF válido (`%PDF-1.7`, contém
+`/Catalog` e `/Page`) com os totais corretos do período. O botão "Exportar PDF" em `Reports.vue`
+ainda não foi clicado visualmente num browser real.
 
 ## Decisões do usuário (Specify, 2026-07-20)
 
