@@ -73,7 +73,7 @@ function humanMessage(e: any): string {
 }
 
 onMounted(() => {
-  const url = new URL(page.value.url, window.location.origin);
+  const url = new URL(page.url, window.location.origin);
   urlFilterPaymentMethod.value = url.searchParams.get('payment_method');
   urlFilterStartDate.value = url.searchParams.get('start_date');
   urlFilterEndDate.value = url.searchParams.get('end_date');
