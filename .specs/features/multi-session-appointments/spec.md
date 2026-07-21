@@ -16,12 +16,12 @@ Os dados existentes de pacotes serão apagados (destructive migration).
 
 ## Goals
 
-- [ ] **G1** — Ao agendar um serviço, o utilizador pode definir o número de sessões (N ≥ 1)
-- [ ] **G2** — O sistema cria N agendamentos com intervalo de 7 dias, mesmo cliente, mesmo profissional, mesmo horário
-- [ ] **G3** — Cada agendamento da série exibe o número da sessão (ex.: `2/4`) na agenda
-- [ ] **G4** — Apenas o **1º agendamento** da série gera lançamento (daily_service_entry), com o **valor total** (N × preço) marcado como pago
-- [ ] **G5** — Detecção de conflitos (mesmo profissional, mesma data/hora) sinaliza todas as sessões conflitantes sem bloquear a criação
-- [ ] **G6** — Módulo "Pacotes" completamente removido (API, UI, models, migrations, testes, navegação)
+- [x] **G1** — Ao agendar um serviço, o utilizador pode definir o número de sessões (N ≥ 1)
+- [x] **G2** — O sistema cria N agendamentos com intervalo de 7 dias, mesmo cliente, mesmo profissional, mesmo horário
+- [x] **G3** — Cada agendamento da série exibe o número da sessão (ex.: `2/4`) na agenda
+- [x] **G4** — Apenas o **1º agendamento** da série gera lançamento (daily_service_entry), com o **valor total** (N × preço) marcado como pago
+- [x] **G5** — Detecção de conflitos (mesmo profissional, mesma data/hora) sinaliza todas as sessões conflitantes sem bloquear a criação
+- [x] **G6** — Módulo "Pacotes" completamente removido (API, UI, models, migrations, testes, navegação)
 
 ## Out of Scope
 
@@ -184,9 +184,9 @@ Os dados existentes de pacotes serão apagados (destructive migration).
 
 ## Success Criteria
 
-- [ ] Criar agendamento com 4 sessões resulta em 4 appointments + 1 entry (após finalizar 1ª) com valor total
-- [ ] `php artisan migrate:fresh` + `composer run test` passam 100% (após remoção dos testes de Packages e adição dos novos)
-- [ ] Nenhuma referência a `package_purchase_id` / `ServicePackage*` / `packageSession` no código (verificado por grep)
-- [ ] UI do menu lateral não mostra "Pacotes"
-- [ ] Bundle JS do frontend reduzido (Pages/Packages.vue removido)
-- [ ] 0 regressões: smoke test manual cobre criar agendamento simples, criar série, finalizar 1ª sessão, gerar lançamento, ver badge na agenda
+- [x] Criar agendamento com 4 sessões resulta em 4 appointments + 1 entry (após finalizar 1ª) com valor total
+- [x] `php artisan migrate:fresh` + `composer run test` passam 100% (após remoção dos testes de Packages e adição dos novos)
+- [x] Nenhuma referência a `package_purchase_id` / `ServicePackage*` / `packageSession` no código (verificado por grep)
+- [x] UI do menu lateral não mostra "Pacotes"
+- [x] Bundle JS do frontend reduzido (Pages/Packages.vue removido)
+- [x] 0 regressões: smoke test manual cobre criar agendamento simples, criar série, finalizar 1ª sessão, gerar lançamento, ver badge na agenda

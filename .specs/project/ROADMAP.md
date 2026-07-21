@@ -14,11 +14,14 @@
 
 Já em produção. Detalhes em `docs/technical/SUPER_ADMIN_SETUP.md`.
 
-## v0.4.0 — Multi-Session Appointments 🟡 (em curso)
+## v0.4.0 — Multi-Session Appointments 🟢
 
-Refatoração do módulo de Pacotes. Ver spec em `.specs/features/multi-session-appointments/spec.md`.
+Shipped. Refatoração do módulo de Pacotes concluída — verificado 2026-07-20 (T01–T19 do
+`.specs/features/multi-session-appointments/tasks.md` todos completos: `composer run test` 100%
+verde, zero resíduo de `ServicePackage*` fora das migrations históricas). Ver spec em
+`.specs/features/multi-session-appointments/spec.md`.
 
-- Remover `ServicePackage*` (3 models, 3 controllers, 4 requests, 2 policies, 1 service, 1 page Vue)
+- Removido `ServicePackage*` (3 models, 3 controllers, 4 requests, 2 policies, 1 service, 1 page Vue)
 - Sessões múltiplas nativas em `appointments.series_id`
 - Pré-agendamento a 7 dias de diferença
 - Indicador `2/4` na agenda
@@ -28,20 +31,57 @@ Refatoração do módulo de Pacotes. Ver spec em `.specs/features/multi-session-
 
 Shipped em 2026-07-01. Provider Asaas, webhooks, reconciliação, console super-admin. Ver `docs/technical/CHANGELOG.md` [0.5.0].
 
-## v0.5.1 — Asaas payment methods (Cartão + Boleto) 🔵
+## v0.5.1 — Asaas payment methods (Cartão + Boleto) 🟢
 
-Especificado, não implementado. Ver `.specs/features/asaas-payment-methods/{spec,design,tasks}.md`.
+Shipped — verificado 2026-07-20. Ver `.specs/features/asaas-payment-methods/{spec,design,tasks}.md`
+(spec com nota de correção: PAY-002 originalmente assumia tokenização via Asaas JS SDK, que não
+existe — ver `B-001`/`STATE.md`; implementação real envia dados de cartão diretamente ao backend).
 
 - Estende `BillingProvider::subscribe` com enum `PaymentMethod` (`pix_automatico|cartao|boleto`)
-- Cartão recorrente tokenizado via Asaas JS SDK (PCI-lean)
+- Cartão recorrente: dados enviados diretamente ao backend Laravel (sem SDK client-side — Asaas não
+  oferece tokenização client-side, ver B-001)
 - Boleto recorrente com vencimento
 - Compat 100% com Pix Automático (v0.5.0); Manual tenant continua 422
-- Branch: `feature/asaas-payment-methods` a partir de `develop`
+- Testes: `SubscribeCardFlowTest`, `SubscribeBoletoFlowTest`,
+  `AsaasBillingProviderSubscribeCardTest`, `AsaasBillingProviderSubscribeBoletoTest`
+- Smoke test do fluxo Cartão em sandbox: feito 2026-07-20 na camada backend/Asaas API — encontrou e
+  corrigiu um bug real (`AsaasClient` enviava `credit_card`/`credit_card_holder_info` em snake_case;
+  Asaas exige camelCase, rejeitando toda subscription de cartão real com 422). Ver AD-003 em
+  `STATE.md`. Ainda falta exercitar `SubscribeModal.vue` visualmente num browser.
+- Pendente: revisão PCI/SAQ-D formal (ver Deferred Ideas em `STATE.md`)
+
+## v0.5.2 — Asaas integration hardening 🟢
+
+Shipped em 2026-07-20. Fechou 8 gaps encontrados em revisão da integração Asaas: cobertura de
+sandbox para fluxos de escrita, drift de preço em `changePlan()`, `resume()` com cartão, matriz de
+idempotência do webhook, teste de rate-limit, confirmação do mecanismo de auth do webhook, e
+remoção do SDK JS de cartão fictício (a Asaas nunca teve tokenização client-side — ver
+`.specs/project/STATE.md` B-001). Ver `.specs/features/asaas-integration-hardening/{spec,tasks}.md`
+e `docs/technical/CHANGELOG.md` [0.5.2].
+
+## v0.5.3 — Remove Cash Register Session 🟢
+
+Shipped em 2026-07-20 na branch `refactor/remove-cash-register-session` (T01–T20 completos,
+`composer run test` 100% verde — 1401 passed, `npm run check:imports`/`npm run build` limpos, zero
+resíduo de `CashRegister`/`cash_register_id`/`useCashRegisterStatus` fora de migrations históricas).
+Substituiu o item "Sangria/Suprimento no caixa (melhorar UX)" — durante o Specify ficou claro que o
+problema real era o próprio conceito de sessão de caixa (abrir/fechar, `expected_amount`),
+burocracia sem função (o salão nunca confere dinheiro físico). Ver
+`.specs/features/remove-cash-register-session/{spec,design,tasks}.md`.
+
+- Removido `CashRegister` (model, controller, policy, eventos, e-mails de abertura/fechamento,
+  migration destrutiva) — mesmo precedente do refactor de Pacotes
+- `CashTransaction`/`DailyServiceEntry` deixaram de exigir "caixa aberto" para lançar
+- `/api/reports` passou a incluir bloco `cash_transactions` (entrada/saída/sangria/suprimento) nos
+  totais do período — informativo, não entra na fórmula de lucro
+- Aba "Transações" em `/relatorios` substitui `/caixa` e `/caixa/transacoes/{type}` (decisão revisada
+  na fase Design: reaproveita `Reports.vue` em vez de página `/financeiro` nova)
+- Pendente: exercitar a aba "Transações" visualmente num browser (sem ferramenta de browser
+  disponível nesta sessão — mesmo padrão do B-001/Cartão)
 
 ## Backlog
 
-### v0.5.2+ — Cash flow polish
-- Sangria/Suprimento no caixa (já existe, melhorar UX)
+### v0.5.4+ — Cash flow polish
 - Relatórios PDF
 - Dashboard de performance por profissional
 

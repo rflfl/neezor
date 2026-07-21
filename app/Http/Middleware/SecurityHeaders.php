@@ -31,9 +31,12 @@ class SecurityHeaders
         $viteWsHost = $this->deriveWebSocketHost($viteHost);
         $isDev = ! app()->environment('production');
 
-        $scriptSrc = "'self' 'unsafe-inline' 'unsafe-eval' https://static.cloudflareinsights.com https://*.asaas.com"
+        // No *.asaas.com allowance: the browser never loads Asaas scripts or
+        // connects to Asaas directly — card/subscribe data goes through our
+        // own backend (see CardResumeNotSupportedException / STATE.md B-001).
+        $scriptSrc = "'self' 'unsafe-inline' 'unsafe-eval' https://static.cloudflareinsights.com"
             .($isDev ? ' '.$viteHost : '');
-        $connectSrc = "'self' https://static.cloudflareinsights.com https://*.asaas.com"
+        $connectSrc = "'self' https://static.cloudflareinsights.com"
             .($isDev ? ' '.$viteWsHost.' '.$viteHost : '');
 
         $csp = "default-src 'self'; "

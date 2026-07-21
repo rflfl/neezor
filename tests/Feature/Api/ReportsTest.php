@@ -2,14 +2,13 @@
 
 namespace Tests\Feature\Api;
 
-use App\Models\CashRegister;
+use App\Models\CashTransaction;
 use App\Models\Customer;
 use App\Models\DailyServiceEntry;
 use App\Models\Organization;
 use App\Models\Professional;
 use App\Models\Service;
 use App\Models\User;
-use App\Services\CashRegisterStatus;
 use App\Support\PaymentMethod;
 use Carbon\Carbon;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -118,7 +117,6 @@ class ReportsTest extends TestCase
             'payment_method' => null,
             'gross_amount' => 50.00,
             'service_date' => now()->format('Y-m-d'),
-            'cash_register_id' => CashRegister::factory(),
         ]);
 
         $startDate = now()->startOfMonth()->format('Y-m-d');
@@ -136,7 +134,6 @@ class ReportsTest extends TestCase
 
     public function test_payment_methods_respects_date_range(): void
     {
-        $cashRegister = CashRegister::factory()->create();
         $lastMonth = now()->subMonth();
 
         DailyServiceEntry::factory()->paid()->create([
@@ -167,9 +164,6 @@ class ReportsTest extends TestCase
     public function test_payment_methods_respects_tenant_boundary(): void
     {
         $otherOrg = Organization::factory()->create();
-        $otherCashRegister = CashRegister::factory()->create([
-            'organization_id' => $otherOrg->id,
-        ]);
 
         DailyServiceEntry::factory()->paid()->create([
             'payment_method' => 'pix',
@@ -181,7 +175,6 @@ class ReportsTest extends TestCase
             'gross_amount' => 200.00,
             'service_date' => now()->format('Y-m-d'),
             'organization_id' => $otherOrg->id,
-            'cash_register_id' => $otherCashRegister->id,
         ]);
 
         $startDate = now()->startOfMonth()->format('Y-m-d');
@@ -316,7 +309,6 @@ class ReportsTest extends TestCase
             'payment_method' => null,
             'gross_amount' => 50.00,
             'service_date' => now()->format('Y-m-d'),
-            'cash_register_id' => CashRegister::factory(),
         ]);
 
         $startDate = now()->startOfMonth()->format('Y-m-d');
@@ -440,7 +432,6 @@ class ReportsTest extends TestCase
         $customer = Customer::factory()->create();
         $professional = Professional::factory()->create();
         $service = Service::factory()->create();
-        $cashRegister = CashRegister::factory()->create();
 
         DailyServiceEntry::factory()
             ->paid()
@@ -448,7 +439,6 @@ class ReportsTest extends TestCase
             ->recycle($customer)
             ->recycle($professional)
             ->recycle($service)
-            ->recycle($cashRegister)
             ->sequence(fn ($seq) => [
                 'payment_method' => PaymentMethod::ALL[$seq->index % 5],
                 'service_date' => now()->subDays($seq->index % 30)->format('Y-m-d'),
@@ -465,34 +455,6 @@ class ReportsTest extends TestCase
         $this->assertLessThan(1.0, microtime(true) - $t0, 'payment_methods exceeded 1s SLA');
     }
 
-    public function test_reports_open_cash_register_uses_business_day_filter(): void
-    {
-        $register = CashRegister::factory()->create([
-            'opened_by' => $this->user->id,
-            'status' => CashRegister::STATE_OPEN,
-            'open_date' => today()->subDay()->toDateString(),
-        ]);
-
-        $startDate = now()->startOfMonth()->format('Y-m-d');
-        $endDate = now()->endOfMonth()->format('Y-m-d');
-
-        $response = $this->actingAs($this->user)
-            ->getJson("/api/reports?start_date={$startDate}&end_date={$endDate}");
-
-        $response->assertOk();
-        $response->assertJson([
-            'open_cash_register' => [
-                'state' => CashRegisterStatus::STATE_STALE,
-            ],
-        ]);
-        $response->assertJsonStructure([
-            'open_cash_register' => [
-                'state',
-                'register' => ['id'],
-            ],
-        ]);
-    }
-
     public function test_reports_endpoint_returns_200(): void
     {
         $startDate = now()->startOfMonth()->format('Y-m-d');
@@ -503,7 +465,80 @@ class ReportsTest extends TestCase
 
         $response->assertOk();
         $response->assertJsonStructure([
-            'open_cash_register' => ['state'],
+            'cash_transactions' => ['income', 'expense', 'withdrawal', 'supply'],
         ]);
+    }
+
+    public function test_reports_includes_cash_transaction_totals_by_type(): void
+    {
+        CashTransaction::factory()->create([
+            'type' => 'supply',
+            'amount' => 100.00,
+            'created_at' => now(),
+        ]);
+        CashTransaction::factory()->create([
+            'type' => 'expense',
+            'amount' => 50.00,
+            'created_at' => now(),
+        ]);
+
+        $startDate = now()->startOfMonth()->format('Y-m-d');
+        $endDate = now()->endOfMonth()->format('Y-m-d');
+
+        $response = $this->actingAs($this->user)
+            ->getJson("/api/reports?start_date={$startDate}&end_date={$endDate}");
+
+        $response->assertOk();
+        $response->assertJson([
+            'cash_transactions' => [
+                'income' => 0,
+                'expense' => 50.0,
+                'withdrawal' => 0,
+                'supply' => 100.0,
+            ],
+        ]);
+    }
+
+    public function test_reports_cash_transactions_are_zero_when_none_in_period(): void
+    {
+        $startDate = now()->startOfMonth()->format('Y-m-d');
+        $endDate = now()->endOfMonth()->format('Y-m-d');
+
+        $response = $this->actingAs($this->user)
+            ->getJson("/api/reports?start_date={$startDate}&end_date={$endDate}");
+
+        $response->assertOk();
+        $response->assertJson([
+            'cash_transactions' => [
+                'income' => 0,
+                'expense' => 0,
+                'withdrawal' => 0,
+                'supply' => 0,
+            ],
+        ]);
+    }
+
+    public function test_reports_profit_formula_unchanged_by_cash_transactions(): void
+    {
+        DailyServiceEntry::factory()->paid()->create([
+            'gross_amount' => 100.00,
+            'professional_amount' => 40.00,
+            'salon_amount' => 60.00,
+            'service_date' => now()->format('Y-m-d'),
+        ]);
+        CashTransaction::factory()->create([
+            'type' => 'income',
+            'amount' => 500.00,
+            'created_at' => now(),
+        ]);
+
+        $startDate = now()->startOfMonth()->format('Y-m-d');
+        $endDate = now()->endOfMonth()->format('Y-m-d');
+
+        $response = $this->actingAs($this->user)
+            ->getJson("/api/reports?start_date={$startDate}&end_date={$endDate}");
+
+        $response->assertOk();
+        $this->assertEquals(60.0, $response->json('period.profit'));
     }
 }

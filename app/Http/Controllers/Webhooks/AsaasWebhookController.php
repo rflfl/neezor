@@ -101,6 +101,21 @@ final class AsaasWebhookController extends Controller
         }
     }
 
+    /**
+     * Driver → unique-violation code matrix (PHPUnit runs against SQLite;
+     * production runs PostgreSQL per README.md `DB_CONNECTION=pgsql`):
+     *
+     * - PostgreSQL: SQLSTATE `23505` (unique_violation)
+     * - MySQL/MariaDB: SQLSTATE `23000` (integrity_constraint_violation,
+     *   MySQL's class for all constraint violations) + driver error code
+     *   `1062` (ER_DUP_ENTRY) in `errorInfo[1]`
+     * - SQLite: SQLSTATE `23000` + driver error code `19`
+     *   (SQLITE_CONSTRAINT) in `errorInfo[1]`, or the message fallback
+     *   below (PDO's SQLite driver doesn't always populate `errorInfo`)
+     *
+     * If a new database driver is ever added, its unique-violation code
+     * must be added here explicitly — this check does not fail open.
+     */
     private function isUniqueViolation(QueryException $e): bool
     {
         $sqlState = $e->getCode();

@@ -2,7 +2,6 @@
 
 namespace Database\Factories;
 
-use App\Models\CashRegister;
 use App\Models\CashTransaction;
 use App\Models\User;
 use App\Support\PaymentMethod;
@@ -15,7 +14,6 @@ class CashTransactionFactory extends Factory
     public function definition(): array
     {
         return [
-            'cash_register_id' => CashRegister::factory(),
             'created_by' => User::factory(),
             'type' => fake()->randomElement(['income', 'expense', 'withdrawal', 'supply']),
             'payment_method' => fake()->randomElement(PaymentMethod::ALL),

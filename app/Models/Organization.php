@@ -65,11 +65,6 @@ class Organization extends Model
         return $this->hasMany(Appointment::class);
     }
 
-    public function cashRegisters(): HasMany
-    {
-        return $this->hasMany(CashRegister::class);
-    }
-
     public function dailyServiceEntries(): HasMany
     {
         return $this->hasMany(DailyServiceEntry::class);

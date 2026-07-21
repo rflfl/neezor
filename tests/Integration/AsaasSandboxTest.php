@@ -2,20 +2,30 @@
 
 namespace Tests\Integration;
 
+use App\Enums\Billing\PaymentMethod;
 use App\Exceptions\Asaas\AsaasAuthException;
 use App\Exceptions\Asaas\AsaasNotFoundException;
 use App\Services\Asaas\AsaasClient;
 use App\Services\Asaas\Dto\AsaasCustomer;
 use App\Services\Asaas\Dto\AsaasSubscription;
+use Illuminate\Support\Facades\Http;
 use PHPUnit\Framework\Attributes\Group;
 use Tests\TestCase;
+use Throwable;
 
 /**
  * Integration tests against the real Asaas sandbox API.
  *
- * READ-ONLY by design: this test only issues GET requests to verify
- * authentication, DTO mapping, and error handling. It NEVER creates,
- * updates, or deletes customers/subscriptions/payments.
+ * Mostly read-only (GET requests to verify authentication, DTO mapping,
+ * and error handling). A few tests below exercise write paths
+ * (createCustomer, createSubscription for Pix/Boleto) to catch Asaas API
+ * contract drift that mocked unit tests can't — each one cleans up the
+ * resource it creates in a `finally` block, even on assertion failure, so
+ * repeated runs never accumulate sandbox residue. Credit card
+ * (`PaymentMethod::Cartao`) write-path coverage is intentionally NOT
+ * included here yet — see ASAAS-HARD-02/03 in
+ * `.specs/features/asaas-integration-hardening/spec.md` (the client-side
+ * tokenization SDK assumption is under review).
  *
  * The tests are auto-skipped when sandbox credentials are not configured
  * (CI without secrets, fresh checkout without .env). To run locally:
@@ -136,5 +146,112 @@ class AsaasSandboxTest extends TestCase
         $client->testConnection();
 
         $this->expectNotToPerformAssertions();
+    }
+
+    /**
+     * Delete a sandbox customer via raw HTTP (AsaasClient has no
+     * deleteCustomer — the app never deletes customers in production, so
+     * this stays test-only rather than adding an unused method to the
+     * client).
+     */
+    private function deleteCustomer(string $customerId): void
+    {
+        Http::withHeaders([
+            'access_token' => (string) config('billing.asaas.api_key'),
+        ])->delete(self::SANDBOX_BASE.'/customers/'.$customerId);
+    }
+
+    public function test_sandbox_create_customer_and_clean_up(): void
+    {
+        $client = $this->client();
+        $cpf = preg_replace('/\D/', '', fake('pt_BR')->cpf());
+
+        $customer = $client->createCustomer(
+            'Neezor Sandbox Test '.uniqid('', true),
+            'sandbox-test+'.uniqid('', true).'@neezor.test',
+            $cpf,
+        );
+
+        try {
+            $this->assertNotEmpty($customer->id);
+            $this->assertStringStartsWith('cus_', $customer->id);
+        } finally {
+            $this->deleteCustomer($customer->id);
+        }
+    }
+
+    public function test_sandbox_create_and_cancel_pix_authorization(): void
+    {
+        $client = $this->client();
+        $cpf = preg_replace('/\D/', '', fake('pt_BR')->cpf());
+
+        $customer = $client->createCustomer(
+            'Neezor Sandbox Pix Test '.uniqid('', true),
+            'sandbox-pix+'.uniqid('', true).'@neezor.test',
+            $cpf,
+        );
+
+        $authorizationId = null;
+
+        try {
+            try {
+                $authorization = $client->createPixAutomaticAuthorization($customer->id, 'sandbox-plan', 7900);
+            } catch (AsaasAuthException $e) {
+                // Pix Automático is a feature Asaas enables per-account on request
+                // (distinct from the API key auth already proven by the other
+                // sandbox tests) — this sandbox account doesn't have it enabled.
+                $this->markTestSkipped(
+                    'Pix Automático is not enabled for this sandbox account: '.$e->getMessage()
+                );
+            }
+
+            $authorizationId = $authorization->id;
+
+            $this->assertNotEmpty($authorization->id);
+            $this->assertSame($customer->id, $authorization->customer);
+        } finally {
+            if ($authorizationId !== null) {
+                try {
+                    $client->cancelPixAutomaticAuthorization($authorizationId);
+                } catch (Throwable $e) {
+                    fwrite(STDERR, "\n[asaas-sandbox cleanup] failed to cancel orphaned Pix authorization {$authorizationId}: {$e->getMessage()}\n");
+                }
+            }
+
+            $this->deleteCustomer($customer->id);
+        }
+    }
+
+    public function test_sandbox_create_and_cancel_boleto_subscription(): void
+    {
+        $client = $this->client();
+        $cpf = preg_replace('/\D/', '', fake('pt_BR')->cpf());
+
+        $customer = $client->createCustomer(
+            'Neezor Sandbox Boleto Test '.uniqid('', true),
+            'sandbox-boleto+'.uniqid('', true).'@neezor.test',
+            $cpf,
+        );
+
+        $subscriptionId = null;
+
+        try {
+            $subscription = $client->createSubscription($customer->id, 'sandbox-plan', 7900, PaymentMethod::Boleto);
+            $subscriptionId = $subscription->id;
+
+            $this->assertNotEmpty($subscription->id);
+            $this->assertSame($customer->id, $subscription->customer);
+            $this->assertSame('BOLETO', $subscription->billingType);
+        } finally {
+            if ($subscriptionId !== null) {
+                try {
+                    $client->cancelSubscription($subscriptionId);
+                } catch (Throwable $e) {
+                    fwrite(STDERR, "\n[asaas-sandbox cleanup] failed to cancel orphaned subscription {$subscriptionId}: {$e->getMessage()}\n");
+                }
+            }
+
+            $this->deleteCustomer($customer->id);
+        }
     }
 }

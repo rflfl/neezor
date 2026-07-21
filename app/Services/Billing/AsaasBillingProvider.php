@@ -5,6 +5,7 @@ namespace App\Services\Billing;
 use App\Enums\Billing\PaymentMethod;
 use App\Enums\Billing\SubscriptionStatus;
 use App\Exceptions\Billing\AsaasValidationException;
+use App\Exceptions\Billing\CardResumeNotSupportedException;
 use App\Exceptions\Billing\NoActiveSubscriptionException;
 use App\Exceptions\Billing\OrganizationSuspendedException;
 use App\Exceptions\Billing\PlanArchivedException;
@@ -118,6 +119,20 @@ class AsaasBillingProvider implements BillingProvider
                     'subscription_id' => $subscription->id,
                     'exception' => $e->getMessage(),
                 ]);
+
+                $this->auditLogger->log(
+                    actor: $actor,
+                    action: 'subscription.asaas_price_drift',
+                    target: $organization,
+                    metadata: [
+                        'source' => 'asaas_billing_provider',
+                        'subscription_id' => $subscription->id,
+                        'old_plan_id' => $subscription->plan_id,
+                        'new_plan_id' => $plan->id,
+                        'new_price_cents' => $plan->price_cents,
+                        'error' => $e->getMessage(),
+                    ],
+                );
             }
         }
 
@@ -192,10 +207,19 @@ class AsaasBillingProvider implements BillingProvider
             throw new NoActiveSubscriptionException;
         }
 
+        $method = $subscription->subscriptionMethod();
+
+        if ($method === PaymentMethod::Cartao) {
+            // recreateSubscriptionOnAsaas() never re-collects card data (there is
+            // no stored PAN/token to reuse — see CardResumeNotSupportedException),
+            // so a Cartao resume would otherwise reach Asaas without a `creditCard`
+            // payload and fail with an opaque remote validation error.
+            throw new CardResumeNotSupportedException;
+        }
+
         $newRemoteId = null;
 
         try {
-            $method = $subscription->subscriptionMethod();
             $newRemoteId = $method === PaymentMethod::PixAutomatico
                 ? $this->recreateAuthorizationOnAsaas($subscription, $organization)
                 : $this->recreateSubscriptionOnAsaas($subscription, $organization);
@@ -429,8 +453,9 @@ class AsaasBillingProvider implements BillingProvider
 
     /**
      * Subscribe a tenant to a recurring credit card plan via Asaas.
-     * The front-end is responsible for tokenizing the PAN/CVV via the Asaas
-     * JS SDK; this method receives only the opaque token + holder info.
+     * Asaas does not offer client-side tokenization (see B-001 in
+     * .specs/project/STATE.md), so the card data submitted by the front-end
+     * (raw PAN/CVV, never persisted) is forwarded to Asaas as-is here.
      *
      * The Asaas subscription is created BEFORE the local DB write so a
      * remote failure (Asaas 422) does not persist a half-state locally.

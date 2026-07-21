@@ -4,12 +4,8 @@ namespace App\Providers;
 
 use App\Events\AppointmentCreated;
 use App\Events\AppointmentStatusUpdated;
-use App\Events\CashRegisterClosed;
-use App\Events\CashRegisterOpened;
 use App\Listeners\SendAppointmentConfirmation;
 use App\Listeners\SendAppointmentStatusNotification;
-use App\Listeners\SendCashRegisterClosedSummary;
-use App\Listeners\SendCashRegisterOpenedNotification;
 use Illuminate\Foundation\Support\Providers\EventServiceProvider as ServiceProvider;
 
 class EventServiceProvider extends ServiceProvider
@@ -25,12 +21,6 @@ class EventServiceProvider extends ServiceProvider
         ],
         AppointmentStatusUpdated::class => [
             SendAppointmentStatusNotification::class,
-        ],
-        CashRegisterOpened::class => [
-            SendCashRegisterOpenedNotification::class,
-        ],
-        CashRegisterClosed::class => [
-            SendCashRegisterClosedSummary::class,
         ],
     ];
 

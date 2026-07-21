@@ -13,7 +13,6 @@ import {
 import { useFocusTrap } from '@/composables/useFocusTrap';
 import { useMask } from '@/composables/useMask';
 import { useBilling, type PaymentMethodLiteral, type SubscribeAuthorization } from '@/composables/useBilling';
-import { useAsaasSdk } from '@/composables/useAsaasSdk';
 import type { BillingSnapshot } from '@/composables/types/billing';
 
 const props = defineProps<{
@@ -28,7 +27,6 @@ const emit = defineEmits<{
 
 const billing = useBilling();
 const { maskCpfCnpj, maskPhone, maskCustom, unmask } = useMask();
-const { ensureLoaded } = useAsaasSdk();
 
 const dialogRef = ref<HTMLElement | null>(null);
 const openComputed = computed(() => props.open);
@@ -115,29 +113,18 @@ async function submitCartao() {
   if (!planId) return;
 
   try {
-    await ensureLoaded();
-    if (!window.Asaas) throw new Error('Asaas SDK indisponível');
-
-    const token = await window.Asaas.card.tokenize({
-      number: creditCard.value.number,
-      holderName: creditCard.value.holder_name,
-      expiryMonth: creditCard.value.expiry_month,
-      expiryYear: creditCard.value.expiry_year,
-      ccv: creditCard.value.ccv,
-    });
-
-    // Send only the token to the backend; PAN/CVV never leave the browser.
-    const masked = {
-      ...creditCard.value,
-      number: '**** **** **** ' + creditCard.value.number.slice(-4),
-      ccv: '***',
-    };
-
+    // Asaas has no client-side tokenization SDK — card data is submitted
+    // directly to our backend over HTTPS (Asaas's own supported pattern),
+    // which forwards it to Asaas without persisting it. Not sent to any
+    // third party from the browser.
     await billing.subscribe({
       document: unmask(document.value),
       planId,
       method: 'cartao',
-      creditCard: { ...masked, number: token.token },
+      creditCard: {
+        ...creditCard.value,
+        number: unmask(creditCard.value.number),
+      },
       creditCardHolderInfo: {
         ...cardHolder.value,
         cpf_cnpj: unmask(cardHolder.value.cpf_cnpj),
@@ -370,7 +357,7 @@ onBeforeUnmount(() => {
         <!-- Step: Cartão Form -->
         <div v-else-if="step === 'cartao-form'">
           <p class="text-sm text-muted mb-4">
-            Preencha os dados do cartão. Os números são tokenizados pelo Asaas e não passam pelo nosso servidor.
+            Preencha os dados do cartão. As informações são enviadas com segurança (HTTPS) e usadas apenas para processar o pagamento no Asaas — não são armazenadas.
           </p>
 
           <div class="space-y-4 max-h-[50vh] overflow-y-auto pr-1">

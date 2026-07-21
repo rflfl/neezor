@@ -1,13 +1,10 @@
 <script setup lang="ts">
-import { ref, watch, onMounted } from 'vue';
+import { ref, watch } from 'vue';
 import { Head, Link, router, usePage } from '@inertiajs/vue3';
 import { PhSignOut, PhList, PhX, PhBell, PhCaretDown, PhShield, PhCopy, PhCheck, PhGlobe } from '@phosphor-icons/vue';
 import AppReconsentBanner from '@/Components/AppReconsentBanner.vue';
-import CashRegisterStatusBanner from '@/Components/CashRegisterStatusBanner.vue';
-import CashRegisterStaleCleanupBanner from '@/Components/CashRegisterStaleCleanupBanner.vue';
 import ImpersonationBanner from '@/Components/Admin/ImpersonationBanner.vue';
 import { useNavigation, type NavGroup, type NavItem } from '@/composables/useNavigation';
-import { refresh } from '@/composables/useCashRegisterStatus';
 
 defineProps({
   title: String,
@@ -136,10 +133,6 @@ const syncActiveExpansion = () => {
 syncActiveExpansion();
 
 watch(() => page.url, syncActiveExpansion);
-
-onMounted(() => {
-  refresh();
-});
 
 const logout = () => {
   router.post(route('logout'));
@@ -301,10 +294,6 @@ const logout = () => {
 
     <!-- Main content -->
     <div class="lg:pl-64">
-      <CashRegisterStatusBanner v-if="page.props.auth.user" />
-
-      <CashRegisterStaleCleanupBanner v-if="page.props.auth.user?.role === 'admin'" />
-
       <!-- Top bar -->
       <header class="h-16 bg-white dark:bg-zinc-900 border-b border-border/50 flex items-center justify-between px-4 sticky top-0 z-30">
         <div class="flex items-center gap-4">
