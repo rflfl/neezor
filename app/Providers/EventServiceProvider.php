@@ -4,6 +4,8 @@ namespace App\Providers;
 
 use App\Events\AppointmentCreated;
 use App\Events\AppointmentStatusUpdated;
+use App\Listeners\NotifyAdminsOfAppointmentCancellation;
+use App\Listeners\NotifyAdminsOfNewAppointment;
 use App\Listeners\SendAppointmentConfirmation;
 use App\Listeners\SendAppointmentStatusNotification;
 use Illuminate\Foundation\Support\Providers\EventServiceProvider as ServiceProvider;
@@ -18,9 +20,11 @@ class EventServiceProvider extends ServiceProvider
     protected $listen = [
         AppointmentCreated::class => [
             SendAppointmentConfirmation::class,
+            NotifyAdminsOfNewAppointment::class,
         ],
         AppointmentStatusUpdated::class => [
             SendAppointmentStatusNotification::class,
+            NotifyAdminsOfAppointmentCancellation::class,
         ],
     ];
 

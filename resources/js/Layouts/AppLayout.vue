@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import { ref, watch } from 'vue';
+import { ref, watch, onMounted, onUnmounted } from 'vue';
 import { Head, Link, router, usePage } from '@inertiajs/vue3';
 import { PhSignOut, PhList, PhX, PhBell, PhCaretDown, PhShield } from '@phosphor-icons/vue';
 import AppReconsentBanner from '@/Components/AppReconsentBanner.vue';
 import ImpersonationBanner from '@/Components/Admin/ImpersonationBanner.vue';
 import { useNavigation, type NavGroup, type NavItem } from '@/composables/useNavigation';
+import { useNotifications, type AppNotification } from '@/composables/useNotifications';
 
 defineProps({
   title: String,
@@ -110,6 +111,46 @@ watch(() => page.url, syncActiveExpansion);
 const logout = () => {
   router.post(route('logout'));
 };
+
+const { notifications, unreadCount, fetchNotifications, refreshUnreadCount, markAsRead, markAllAsRead } = useNotifications();
+
+const showingNotifications = ref(false);
+let pollTimer: ReturnType<typeof setInterval> | undefined;
+
+const toggleNotifications = () => {
+  showingNotifications.value = !showingNotifications.value;
+  if (showingNotifications.value) {
+    fetchNotifications();
+  }
+};
+
+const handleNotificationClick = async (notification: AppNotification) => {
+  await markAsRead(notification);
+  showingNotifications.value = false;
+  if (notification.data.url) {
+    router.visit(notification.data.url);
+  }
+};
+
+const timeAgo = (dateStr: string): string => {
+  const diffMs = Date.now() - new Date(dateStr).getTime();
+  const minutes = Math.floor(diffMs / 60000);
+  if (minutes < 1) return 'agora';
+  if (minutes < 60) return `há ${minutes} min`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `há ${hours}h`;
+  const days = Math.floor(hours / 24);
+  return `há ${days}d`;
+};
+
+onMounted(() => {
+  refreshUnreadCount();
+  pollTimer = setInterval(refreshUnreadCount, 30000);
+});
+
+onUnmounted(() => {
+  if (pollTimer) clearInterval(pollTimer);
+});
 </script>
 
 <template>
@@ -257,10 +298,61 @@ const logout = () => {
           </Link>
 
           <!-- Notifications -->
-          <button class="p-2 text-muted hover:text-primary transition-colors relative">
-            <PhBell class="w-5 h-5" />
-            <span class="absolute top-1 right-1 w-2 h-2 bg-danger rounded-full"></span>
-          </button>
+          <div class="relative">
+            <button
+              @click="toggleNotifications"
+              class="p-2 text-muted hover:text-primary transition-colors relative"
+            >
+              <PhBell class="w-5 h-5" />
+              <span
+                v-if="unreadCount > 0"
+                class="absolute top-1 right-1 w-2 h-2 bg-danger rounded-full"
+              ></span>
+            </button>
+
+            <div v-if="showingNotifications" class="fixed inset-0 z-40" @click="showingNotifications = false"></div>
+
+            <div
+              v-if="showingNotifications"
+              class="absolute right-0 mt-2 w-80 max-h-96 overflow-y-auto bg-white dark:bg-zinc-900 border border-border/50 rounded-xl shadow-lg z-50"
+            >
+              <div class="flex items-center justify-between px-4 py-3 border-b border-border/50">
+                <span class="font-semibold text-sm text-text dark:text-white">Notificações</span>
+                <button
+                  v-if="unreadCount > 0"
+                  @click="markAllAsRead"
+                  class="text-xs text-primary hover:underline"
+                >
+                  Marcar todas como lidas
+                </button>
+              </div>
+
+              <div v-if="notifications.length === 0" class="px-4 py-8 text-center text-sm text-muted">
+                Nenhuma notificação por aqui.
+              </div>
+
+              <button
+                v-for="notification in notifications"
+                :key="notification.id"
+                @click="handleNotificationClick(notification)"
+                class="w-full text-left px-4 py-3 border-b border-border/50 last:border-b-0 hover:bg-primary/5 transition-colors"
+                :class="{ 'bg-primary/5': !notification.read_at }"
+              >
+                <div class="flex items-start gap-2">
+                  <span
+                    v-if="!notification.read_at"
+                    class="mt-1.5 w-1.5 h-1.5 rounded-full bg-primary shrink-0"
+                  ></span>
+                  <span v-else class="mt-1.5 w-1.5 h-1.5 shrink-0"></span>
+                  <div class="flex-1 min-w-0">
+                    <p class="text-sm font-medium text-text dark:text-white">{{ notification.data.title }}</p>
+                    <p class="text-xs text-muted mt-0.5">{{ notification.data.message }}</p>
+                    <p class="text-xs text-muted mt-1">{{ timeAgo(notification.created_at) }}</p>
+                  </div>
+                </div>
+              </button>
+            </div>
+          </div>
 
           <!-- User menu -->
           <div class="flex items-center gap-3 pl-3 border-l border-border/50">

@@ -10,6 +10,7 @@ use App\Http\Controllers\Api\ExpenseCategoryController;
 use App\Http\Controllers\Api\LoyaltyAdjustmentController;
 use App\Http\Controllers\Api\MonthlyExpenseController;
 use App\Http\Controllers\Api\MyDataController;
+use App\Http\Controllers\Api\NotificationController;
 use App\Http\Controllers\Api\OrganizationLoyaltySettingsController;
 use App\Http\Controllers\Api\OrganizationUserController;
 use App\Http\Controllers\Api\ProfessionalController;
@@ -68,6 +69,11 @@ Route::middleware(['auth', TenantMiddleware::class, 'throttle:120,1'])->group(fu
     Route::apiResource('monthly-expenses', MonthlyExpenseController::class);
 
     // Organization
+    Route::get('/notifications', [NotificationController::class, 'index']);
+    Route::get('/notifications/unread-count', [NotificationController::class, 'unreadCount']);
+    Route::post('/notifications/{notification}/read', [NotificationController::class, 'markAsRead']);
+    Route::post('/notifications/read-all', [NotificationController::class, 'markAllAsRead']);
+
     Route::get('/organization/users', [OrganizationUserController::class, 'index']);
     Route::get('/organization/loyalty-settings', [OrganizationLoyaltySettingsController::class, 'show']);
     Route::put('/organization/loyalty-settings', [OrganizationLoyaltySettingsController::class, 'update']);
