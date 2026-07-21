@@ -9,6 +9,7 @@ use App\Models\Service;
 use App\Models\User;
 use App\Support\PaymentMethod;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
 use Tests\TestCase;
@@ -57,7 +58,7 @@ class DailyEntryApiTest extends TestCase
     // test
     public function test_creates_a_paid_entry_with_zero_cash_registers_in_the_database()
     {
-        $this->assertFalse(\Illuminate\Support\Facades\Schema::hasTable('cash_registers'));
+        $this->assertFalse(Schema::hasTable('cash_registers'));
 
         $data = [
             'customer_id' => $this->customer->id,
@@ -380,6 +381,33 @@ class DailyEntryApiTest extends TestCase
 
         $response->assertOk();
         $this->assertCount(3, $response->json('data'));
+    }
+
+    public function test_index_filters_by_customer_id(): void
+    {
+        $otherCustomer = Customer::factory()->create();
+
+        DailyServiceEntry::factory()->count(2)->create([
+            'customer_id' => $this->customer->id,
+            'professional_id' => $this->professional->id,
+            'service_id' => $this->service->id,
+        ]);
+        DailyServiceEntry::factory()->create([
+            'customer_id' => $otherCustomer->id,
+            'professional_id' => $this->professional->id,
+            'service_id' => $this->service->id,
+        ]);
+
+        $response = $this->actingAs($this->user)
+            ->getJson("/api/daily-service-entries?customer_id={$this->customer->id}");
+
+        $response->assertOk();
+        $data = $response->json('data');
+        $this->assertCount(2, $data);
+
+        foreach ($data as $row) {
+            $this->assertEquals($this->customer->id, $row['customer_id']);
+        }
     }
 
     public function test_index_filters_by_date_range(): void

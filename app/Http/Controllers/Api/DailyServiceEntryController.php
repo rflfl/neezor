@@ -35,6 +35,10 @@ class DailyServiceEntryController extends Controller
             $query->where('professional_id', $request->professional_id);
         }
 
+        if ($request->customer_id) {
+            $query->where('customer_id', $request->customer_id);
+        }
+
         if ($request->payment_status) {
             $query->where('payment_status', $request->payment_status);
         }
