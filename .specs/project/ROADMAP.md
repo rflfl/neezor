@@ -105,6 +105,21 @@ realizados por aquele profissional no período. Ver
 - Pendente: exercitar a aba "Desempenho" visualmente num browser (sem ferramenta de browser
   disponível nesta sessão — mesmo padrão do B-001/Cartão, da aba Transações e do botão Exportar PDF)
 
+## v0.5.6 — Professional↔User Linking 🟢
+
+Shipped em 2026-07-21. Resolve a limitação do v0.5.5: `professionals.user_id` (nullable, único por
+organização) permite ao admin vincular um profissional a um usuário existente da equipe. Ver
+`.specs/features/professional-user-linking/{spec,tasks}.md`.
+
+- `GET /api/organization/users` — lista usuários da organização atual com papel (admin/attendant)
+- `ProfessionalController::store/update` validam `user_id` (pertence à organização, não duplicado)
+- Dropdown "Usuário vinculado" no formulário de `Professionals.vue`
+- `GET /api/reports/professionals-performance` agora filtra por papel: admin vê todos, attendant
+  vinculado vê só o próprio, attendant sem vínculo vê lista vazia
+- Escopo mínimo por decisão do usuário: vínculo é feito só editando um Professional existente (sem
+  fluxo de convite combinado); só restringe o Dashboard de Desempenho, nenhuma outra tela
+- Pendente: exercitar o dropdown visualmente num browser (mesmo padrão dos itens anteriores)
+
 ## Backlog
 
 ### v0.6.0 — Customer engagement

@@ -1,11 +1,28 @@
 # State
 
-**Last Updated:** 2026-07-20T00:00:00-03:00
-**Current Work:** Shipped v0.5.5 Professional Performance Dashboard (see AD-005).
+**Last Updated:** 2026-07-21T00:00:00-03:00
+**Current Work:** Shipped v0.5.6 Professional↔User Linking, resolving the AD-005 deferred idea.
 
 ---
 
 ## Recent Decisions (Last 60 days)
+
+### AD-006: Professional↔User linking shipped with minimal scope (2026-07-21)
+
+**Decision:** Resolved the AD-005 deferred idea. Added `professionals.user_id` (nullable FK,
+`nullOnDelete`, unique per `organization_id`) plus `GET /api/organization/users` and validation on
+`ProfessionalController::store/update`. `ReportsController::professionalsPerformance` now checks
+`$user->isAdmin($organizationId)`: admins see all professionals (unchanged), a linked attendant
+sees only their own row, an unlinked attendant sees an empty list. User explicitly chose the
+minimal scope for both open questions: (1) this only restricts the Performance Dashboard, no other
+screen (agenda, lançamentos, etc.); (2) the link is created by an admin editing an existing
+Professional's form — no combined "invite attendant + create professional" flow. Full spec at
+`.specs/features/professional-user-linking/{spec,tasks}.md`.
+**Reason:** A general-purpose linkage (invite flow, multi-screen restriction) would have expanded
+scope well past what was needed to unblock the one dashboard that motivated this work.
+**Impact:** `professionals.user_id` now exists and can be reused by future features (e.g. "minha
+agenda" for attendants) without another schema migration — see the new Deferred Idea below for
+that potential follow-up.
 
 ### AD-005: Professional Performance Dashboard ships without Professional↔User linkage (2026-07-20)
 
@@ -149,10 +166,12 @@ assume a specific integration pattern (e.g., "tokenized via JS SDK").
 
 - [ ] Full PCI/SAQ-D compliance review of the card payment path (raw card data transits the
       Laravel backend on Cartão subscribe) — captured during: asaas-integration-hardening (B-001).
-- [ ] Add `professionals.user_id` linkage so an attendant's login can be tied to their own
-      Professional record — would unlock "attendant vê só o próprio desempenho" on the Performance
-      Dashboard (currently: everyone sees all professionals) — captured during:
-      professional-performance-dashboard (AD-005).
+- [x] ~~Add `professionals.user_id` linkage so an attendant's login can be tied to their own
+      Professional record~~ — done 2026-07-21, see AD-006.
+- [ ] Extend the now-existing `professionals.user_id` link beyond the Performance Dashboard — e.g.
+      a combined "invite attendant + create professional" flow, or restricting agenda/lançamentos
+      to the attendant's own records — explicitly deferred during professional-user-linking (AD-006)
+      to keep that feature's scope minimal.
 
 ---
 
@@ -167,3 +186,6 @@ assume a specific integration pattern (e.g., "tokenized via JS SDK").
       available in this session (same pattern as B-001/Cartão, the Transações tab, and the
       Exportar PDF button). Feature-tested at the API layer instead
       (`ReportsProfessionalsPerformanceTest`, 8 tests green).
+- [ ] Exercise the "Usuário vinculado" dropdown (`Professionals.vue`) visually in a browser — same
+      no-browser-tool limitation. Feature-tested at the API layer instead
+      (`OrganizationUserApiTest` + `ProfessionalApiTest` linking tests, all green).
