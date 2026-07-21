@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\Appointment;
 use App\Models\DailyServiceEntry;
+use App\Services\LoyaltyPointService;
 use App\Services\TenantManager;
 use App\Support\DateRange;
 use App\Support\PaymentMethod;
@@ -18,6 +19,8 @@ use Illuminate\Validation\ValidationException;
 
 class DailyServiceEntryController extends Controller
 {
+    public function __construct(private LoyaltyPointService $loyaltyService) {}
+
     public function index(Request $request)
     {
         $query = DailyServiceEntry::with(['customer', 'professional', 'service']);
@@ -68,8 +71,12 @@ class DailyServiceEntryController extends Controller
             'professional_percentage' => 'required|numeric|min:0|max:100',
             'payment_status' => 'sometimes|in:pending,paid',
             'payment_method' => ['sometimes', 'string', Rule::in(PaymentMethod::ALL)],
+            'loyalty_points_redeemed' => 'sometimes|integer|min:1',
             'notes' => 'nullable|string',
         ]);
+
+        $loyaltyPointsRedeemed = $validated['loyalty_points_redeemed'] ?? null;
+        unset($validated['loyalty_points_redeemed']);
 
         if (! empty($validated['appointment_id'])) {
             $appointment = Appointment::where('id', $validated['appointment_id'])
@@ -108,7 +115,7 @@ class DailyServiceEntryController extends Controller
         $salonAmount = $validated['gross_amount'] - $professionalAmount;
 
         try {
-            $entry = DB::transaction(function () use ($validated, $professionalAmount, $salonAmount) {
+            $entry = DB::transaction(function () use ($validated, $professionalAmount, $salonAmount, $loyaltyPointsRedeemed) {
                 $entry = DailyServiceEntry::create(array_merge($validated, [
                     'professional_amount' => $professionalAmount,
                     'salon_amount' => $salonAmount,
@@ -117,6 +124,19 @@ class DailyServiceEntryController extends Controller
                 if ($entry->appointment_id) {
                     Appointment::where('id', $entry->appointment_id)
                         ->update(['daily_service_entry_id' => $entry->id]);
+                }
+
+                if ($loyaltyPointsRedeemed) {
+                    $this->loyaltyService->redeem($entry, $loyaltyPointsRedeemed);
+
+                    $commissionBase = $entry->original_amount ?? $entry->gross_amount;
+                    $entry->professional_amount = round($commissionBase * $entry->professional_percentage / 100, 2);
+                    $entry->salon_amount = $entry->gross_amount - $entry->professional_amount;
+                    $entry->save();
+                }
+
+                if ($entry->payment_status === 'paid') {
+                    $this->loyaltyService->earn($entry);
                 }
 
                 return $entry;
@@ -172,8 +192,12 @@ class DailyServiceEntryController extends Controller
             'professional_percentage' => 'sometimes|numeric|min:0|max:100',
             'payment_status' => 'sometimes|in:pending,paid',
             'payment_method' => ['sometimes', 'string', Rule::in(PaymentMethod::ALL)],
+            'loyalty_points_redeemed' => 'sometimes|integer|min:1',
             'notes' => 'nullable|string',
         ]);
+
+        $loyaltyPointsRedeemed = $validated['loyalty_points_redeemed'] ?? null;
+        unset($validated['loyalty_points_redeemed']);
 
         if (isset($validated['gross_amount']) || isset($validated['professional_percentage'])) {
             $grossAmount = $validated['gross_amount'] ?? $dailyServiceEntry->gross_amount;
@@ -182,7 +206,32 @@ class DailyServiceEntryController extends Controller
             $validated['salon_amount'] = $grossAmount - $validated['professional_amount'];
         }
 
-        $dailyServiceEntry->update($validated);
+        $oldPaymentStatus = $dailyServiceEntry->payment_status;
+        $oldGrossAmount = (float) $dailyServiceEntry->gross_amount;
+
+        DB::transaction(function () use ($validated, $dailyServiceEntry, $loyaltyPointsRedeemed, $oldPaymentStatus, $oldGrossAmount) {
+            $dailyServiceEntry->update($validated);
+
+            if ($loyaltyPointsRedeemed) {
+                $this->loyaltyService->redeem($dailyServiceEntry, $loyaltyPointsRedeemed);
+
+                $commissionBase = $dailyServiceEntry->original_amount ?? $dailyServiceEntry->gross_amount;
+                $dailyServiceEntry->professional_amount = round($commissionBase * $dailyServiceEntry->professional_percentage / 100, 2);
+                $dailyServiceEntry->salon_amount = $dailyServiceEntry->gross_amount - $dailyServiceEntry->professional_amount;
+                $dailyServiceEntry->save();
+            }
+
+            $newPaymentStatus = $dailyServiceEntry->payment_status;
+            $newGrossAmount = (float) $dailyServiceEntry->gross_amount;
+
+            if ($oldPaymentStatus !== 'paid' && $newPaymentStatus === 'paid') {
+                $this->loyaltyService->earn($dailyServiceEntry);
+            } elseif ($oldPaymentStatus === 'paid' && $newPaymentStatus !== 'paid') {
+                $this->loyaltyService->reverseForEntry($dailyServiceEntry);
+            } elseif ($oldPaymentStatus === 'paid' && $newPaymentStatus === 'paid' && $newGrossAmount !== $oldGrossAmount) {
+                $this->loyaltyService->adjustEarnedDelta($dailyServiceEntry);
+            }
+        });
 
         return response()->json($dailyServiceEntry->load(['customer', 'professional', 'service']));
     }
@@ -194,6 +243,8 @@ class DailyServiceEntryController extends Controller
         $appointmentId = $dailyServiceEntry->appointment_id;
 
         DB::transaction(function () use ($dailyServiceEntry, $appointmentId) {
+            $this->loyaltyService->reverseForEntry($dailyServiceEntry);
+
             $dailyServiceEntry->delete();
 
             if ($appointmentId !== null) {
