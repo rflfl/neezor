@@ -1,7 +1,9 @@
 # Remove Subdomain-Based Tenancy Tasks
 
 **Design**: `.specs/features/remove-subdomain-tenancy/design.md`
-**Status**: In Progress — T1, T2, T3 done (commits e113a068, b4f1cb37, 4b10961d, merged into develop). Next: T4.
+**Status**: Done. T1-T5, T7-T9 shipped; T6 cancelled (see AD-008 in STATE.md — `organizations.slug`
+kept, real consumer found in super-admin console). Full suite green (1410 passed, 8 skipped),
+`npm run check:imports`/`npm run build` clean. Shipped as v0.6.1 in ROADMAP.md.
 
 **Test Coverage Matrix** (no `.specs/codebase/TESTING.md` exists yet — derived directly from
 `CLAUDE.md` + existing test suite conventions, all PHPUnit/Feature-Unit split, no JS test runner

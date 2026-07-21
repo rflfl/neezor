@@ -1,7 +1,7 @@
 # State
 
-**Last Updated:** 2026-07-21T10:30:00-03:00
-**Current Work:** Executing remove-subdomain-tenancy refactor (T1-T5 done, T6 cancelled, T7-T9 pending). See AD-008.
+**Last Updated:** 2026-07-21T11:15:00-03:00
+**Current Work:** Shipped v0.6.1 Remove Subdomain-Based Tenancy (T1-T5,T7-T9 done, T6 cancelled). See AD-008.
 
 ---
 

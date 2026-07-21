@@ -139,6 +139,23 @@ o novo filtro `customer_id` em `/api/appointments` e `/api/daily-service-entries
 - Pendente: exercitar a seção "Histórico" visualmente num browser (mesmo padrão dos itens
   anteriores)
 
+## v0.6.1 — Remove Subdomain-Based Tenancy 🟢
+
+Shipped em 2026-07-21. Aplicação passa a rodar em domínio único — tenant resolvido só via
+`current_organization_id`/`UserCurrentOrganizationFinder`, sem mais `salao-x.neezor.com.br`. Ver
+`.specs/features/remove-subdomain-tenancy/{spec,design,tasks}.md` e AD-008 em `STATE.md`.
+
+- `TenantMiddleware`/`HandleInertiaRequests` colapsados para uma única implementação de resolução
+  de tenant (corrigido de brinde um drift: `HandleInertiaRequests` ignorava orgs em `trial`)
+- `LoginResponse`/`RegisterResponse` simplificados — sem mais redirect cross-host nem o
+  `409`/`X-Inertia-Location` que existia só pra sobreviver à troca de subdomínio
+- Removidos `SubdomainTenantFinder`, `SubdomainUrlBuilder`, `config/multitenancy.php` e testes;
+  rodapé "Seu endereço" removido de `AppLayout.vue`; `SESSION_DOMAIN`/CORS/`APP_PARENT_DOMAIN`
+  simplificados
+- **Escopo revisado em execução**: `organizations.slug` e `OrganizationSlugService` foram
+  **mantidos** — descoberto que `slug` é usado ativamente no console de super-admin (busca de
+  tenants, 3 páginas Vue em `Admin/`), não só em roteamento por subdomínio. Ver AD-008.
+
 ## Backlog
 
 ### v0.6.0 — Customer engagement
