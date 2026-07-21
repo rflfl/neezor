@@ -24,6 +24,10 @@ class DailyServiceEntry extends Model
         'professional_percentage',
         'professional_amount',
         'salon_amount',
+        'original_amount',
+        'loyalty_points_earned',
+        'loyalty_points_redeemed',
+        'loyalty_discount_amount',
         'payment_status',
         'payment_method',
         'notes',
@@ -36,6 +40,8 @@ class DailyServiceEntry extends Model
         'professional_percentage' => 'decimal:2',
         'professional_amount' => 'decimal:2',
         'salon_amount' => 'decimal:2',
+        'original_amount' => 'decimal:2',
+        'loyalty_discount_amount' => 'decimal:2',
     ];
 
     public function customer(): BelongsTo
