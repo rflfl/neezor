@@ -13,6 +13,7 @@ import {
   PhTag,
   PhReceipt,
   PhCreditCard,
+  PhFolders,
 } from '@phosphor-icons/vue';
 
 export interface NavItem {
@@ -64,8 +65,15 @@ export function useNavigation(): NavigationConfig {
         items: [
           { name: 'Profissionais', href: '/profissionais', icon: PhUserCircle },
           { name: 'Serviços', href: '/servicos', icon: PhScissors },
-          { name: 'Categorias de Serviços', href: '/categorias-servicos', icon: PhTag },
-          { name: 'Categorias de Despesas', href: '/categorias-despesas', icon: PhReceipt },
+          {
+            name: 'Categorias',
+            href: '/categorias-servicos',
+            icon: PhFolders,
+            children: [
+              { name: 'Categorias de Serviços', href: '/categorias-servicos', icon: PhTag },
+              { name: 'Categorias de Despesas', href: '/categorias-despesas', icon: PhReceipt },
+            ],
+          },
         ],
       },
       {
