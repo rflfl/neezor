@@ -4,7 +4,7 @@ namespace App\Http\Middleware;
 
 use App\Models\Organization;
 use App\Models\User;
-use App\Multitenancy\SubdomainUrlBuilder;
+use App\Multitenancy\UserCurrentOrganizationFinder;
 use App\Services\Billing\BillingProvider;
 use App\Services\LegalService;
 use App\Services\TenantManager;
@@ -39,25 +39,12 @@ class HandleInertiaRequests extends Middleware
         $tenant = TenantManager::getCurrentTenant();
 
         if (! $tenant && $user && ! $user->isSuperAdmin()) {
-            if ($user->current_organization_id) {
-                $tenant = Organization::where('id', $user->current_organization_id)
-                    ->where('status', 'active')
-                    ->first();
-            }
-
-            if (! $tenant) {
-                $tenant = $user->organizations()
-                    ->where('organizations.status', 'active')
-                    ->first();
-            }
+            $tenant = app(UserCurrentOrganizationFinder::class)->find($request);
 
             if ($tenant) {
                 TenantManager::setCurrentTenant($tenant);
             }
         }
-
-        $subdomainUrl = app(SubdomainUrlBuilder::class)
-            ->buildFor($tenant, $request, '/');
 
         $impersonation = null;
         $sessionData = session('impersonation');
@@ -111,8 +98,6 @@ class HandleInertiaRequests extends Middleware
                 'organization' => $tenant ? [
                     'id' => $tenant->id,
                     'name' => $tenant->name,
-                    'slug' => $tenant->slug,
-                    'subdomain_url' => $subdomainUrl,
                 ] : null,
             ],
             'impersonation' => $impersonation,
