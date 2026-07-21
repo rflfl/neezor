@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref, computed, onMounted } from 'vue';
 import { usePage, router } from '@inertiajs/vue3';
-import { PhArrowLeft, PhPencil, PhPhone, PhEnvelope, PhCake, PhCalendar, PhScissors, PhCurrencyCircleDollar, PhTrophy, PhCaretLeft, PhCaretRight } from '@phosphor-icons/vue';
+import { PhArrowLeft, PhPencil, PhPhone, PhEnvelope, PhCake, PhCalendar, PhScissors, PhCurrencyCircleDollar, PhTrophy, PhCaretLeft, PhCaretRight, PhGift } from '@phosphor-icons/vue';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import { useApi } from '@/composables/useApi';
 
@@ -9,6 +9,7 @@ const api = useApi();
 
 const page = usePage();
 const customerId = computed(() => Number(page.props.customer?.id));
+const isAdmin = computed(() => (page.props.auth as any)?.user?.role === 'admin');
 
 const customer = ref<any>(null);
 const loading = ref(true);
@@ -20,6 +21,16 @@ const appointmentsLastPage = ref(1);
 const dailyEntries = ref<any[]>([]);
 const entriesPage = ref(1);
 const entriesLastPage = ref(1);
+
+const loyaltyHistory = ref<any[]>([]);
+const loyaltyPage = ref(1);
+const loyaltyLastPage = ref(1);
+
+const adjustPoints = ref<number | null>(null);
+const adjustReason = ref('');
+const adjustingLoyalty = ref(false);
+const adjustError = ref('');
+const showAdjustForm = ref(false);
 
 onMounted(async () => {
   if (!customerId.value) {
@@ -37,6 +48,7 @@ onMounted(async () => {
 
   fetchAppointments();
   fetchDailyEntries();
+  fetchLoyaltyHistory();
 });
 
 async function fetchAppointments() {
@@ -71,6 +83,60 @@ function goToEntriesPage(target: number) {
   if (target < 1 || target > entriesLastPage.value || target === entriesPage.value) return;
   entriesPage.value = target;
   fetchDailyEntries();
+}
+
+async function fetchLoyaltyHistory() {
+  try {
+    const data = await api.get(`/customers/${customerId.value}/loyalty-history?page=${loyaltyPage.value}`);
+    loyaltyHistory.value = data.data || [];
+    loyaltyPage.value = data.current_page || 1;
+    loyaltyLastPage.value = data.last_page || 1;
+  } catch (e) {
+    console.error('Erro ao carregar histórico de pontos:', e);
+  }
+}
+
+function goToLoyaltyPage(target: number) {
+  if (target < 1 || target > loyaltyLastPage.value || target === loyaltyPage.value) return;
+  loyaltyPage.value = target;
+  fetchLoyaltyHistory();
+}
+
+const loyaltyTypeLabels: Record<string, string> = {
+  earn: 'Ganho',
+  redeem: 'Resgate',
+  reversal: 'Estorno',
+  refund: 'Reembolso',
+  adjustment: 'Ajuste manual',
+};
+
+async function submitAdjustment() {
+  adjustError.value = '';
+  if (!adjustPoints.value || !adjustReason.value.trim()) {
+    adjustError.value = 'Informe os pontos e o motivo.';
+    return;
+  }
+  adjustingLoyalty.value = true;
+  try {
+    const result = await api.post<{ balance: number }>(`/customers/${customerId.value}/loyalty-adjustments`, {
+      points: adjustPoints.value,
+      reason: adjustReason.value,
+    });
+    if (customer.value?.stats) {
+      customer.value.stats.loyalty_balance = result.balance;
+    }
+    adjustPoints.value = null;
+    adjustReason.value = '';
+    showAdjustForm.value = false;
+    loyaltyPage.value = 1;
+    fetchLoyaltyHistory();
+  } catch (e: any) {
+    adjustError.value = e?.response?.data?.errors?.points?.[0]
+      || e?.response?.data?.errors?.reason?.[0]
+      || 'Não foi possível ajustar os pontos.';
+  } finally {
+    adjustingLoyalty.value = false;
+  }
 }
 
 function formatCurrency(value: number) {
@@ -201,6 +267,13 @@ function goBack() {
               </p>
               <p v-else class="text-sm text-muted">Nenhum atendimento ainda</p>
             </div>
+            <div v-if="customer.stats?.loyalty_balance !== undefined" class="bg-secondary/30 rounded-2xl p-4">
+              <div class="flex items-center gap-2 mb-1">
+                <PhGift class="w-4 h-4 text-primary" />
+                <span class="text-xs text-muted">Pontos de fidelidade</span>
+              </div>
+              <p class="text-xl font-bold text-text dark:text-white">{{ customer.stats.loyalty_balance }}</p>
+            </div>
           </div>
         </div>
 
@@ -330,6 +403,99 @@ function goBack() {
                 @click="goToEntriesPage(entriesPage + 1)"
                 class="p-2 rounded-lg border border-border/50 text-muted hover:text-teal-600 hover:border-teal-600 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
                 aria-label="Próxima página de lançamentos"
+              >
+                <PhCaretRight class="w-4 h-4" />
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div v-if="customer.stats?.loyalty_balance !== undefined" class="bg-white dark:bg-zinc-900 rounded-2xl p-6 border border-border/50">
+          <div class="flex items-center justify-between mb-4">
+            <h3 class="text-lg font-semibold text-text dark:text-white flex items-center gap-2">
+              <PhGift class="w-5 h-5 text-primary" />
+              Fidelização
+            </h3>
+            <button
+              v-if="isAdmin"
+              @click="showAdjustForm = !showAdjustForm"
+              class="text-sm text-primary hover:underline"
+            >
+              Ajustar pontos
+            </button>
+          </div>
+
+          <div v-if="showAdjustForm" class="mb-4 p-4 bg-secondary/30 rounded-xl space-y-3">
+            <div class="flex gap-3">
+              <input
+                v-model.number="adjustPoints"
+                type="number"
+                placeholder="Pontos (+/-)"
+                class="w-40 px-3 py-2 rounded-lg border border-border/50 bg-white dark:bg-zinc-800 text-text dark:text-white outline-none focus:ring-2 focus:ring-primary"
+              />
+              <input
+                v-model="adjustReason"
+                type="text"
+                placeholder="Motivo"
+                class="flex-1 px-3 py-2 rounded-lg border border-border/50 bg-white dark:bg-zinc-800 text-text dark:text-white outline-none focus:ring-2 focus:ring-primary"
+              />
+            </div>
+            <p v-if="adjustError" class="text-sm text-danger">{{ adjustError }}</p>
+            <button
+              @click="submitAdjustment"
+              :disabled="adjustingLoyalty"
+              class="px-4 py-2 bg-primary text-white rounded-lg hover:bg-primary/90 transition-colors disabled:opacity-50"
+            >
+              {{ adjustingLoyalty ? 'Salvando...' : 'Confirmar ajuste' }}
+            </button>
+          </div>
+
+          <div v-if="loyaltyHistory.length > 0" class="overflow-x-auto">
+            <table class="w-full">
+              <thead>
+                <tr class="border-b border-border/50">
+                  <th class="text-left py-3 px-4 text-sm font-medium text-muted">Data</th>
+                  <th class="text-left py-3 px-4 text-sm font-medium text-muted">Tipo</th>
+                  <th class="text-left py-3 px-4 text-sm font-medium text-muted">Motivo</th>
+                  <th class="text-right py-3 px-4 text-sm font-medium text-muted">Pontos</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr
+                  v-for="tx in loyaltyHistory"
+                  :key="tx.id"
+                  class="border-b border-border/30 hover:bg-secondary/20 transition-colors"
+                >
+                  <td class="py-3 px-4 text-sm text-text dark:text-white">
+                    {{ new Date(tx.created_at).toLocaleDateString('pt-BR') }}
+                  </td>
+                  <td class="py-3 px-4 text-sm text-muted">{{ loyaltyTypeLabels[tx.type] || tx.type }}</td>
+                  <td class="py-3 px-4 text-sm text-muted">{{ tx.reason || '-' }}</td>
+                  <td class="py-3 px-4 text-right font-medium" :class="tx.points >= 0 ? 'text-success' : 'text-danger'">
+                    {{ tx.points >= 0 ? '+' : '' }}{{ tx.points }}
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <p v-else class="text-sm text-muted">Nenhuma movimentação de pontos ainda</p>
+
+          <div v-if="loyaltyLastPage > 1" class="flex items-center justify-between mt-4">
+            <p class="text-sm text-muted">Página {{ loyaltyPage }} de {{ loyaltyLastPage }}</p>
+            <div class="flex items-center gap-1">
+              <button
+                :disabled="loyaltyPage <= 1"
+                @click="goToLoyaltyPage(loyaltyPage - 1)"
+                class="p-2 rounded-lg border border-border/50 text-muted hover:text-teal-600 hover:border-teal-600 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+                aria-label="Página anterior de fidelização"
+              >
+                <PhCaretLeft class="w-4 h-4" />
+              </button>
+              <button
+                :disabled="loyaltyPage >= loyaltyLastPage"
+                @click="goToLoyaltyPage(loyaltyPage + 1)"
+                class="p-2 rounded-lg border border-border/50 text-muted hover:text-teal-600 hover:border-teal-600 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+                aria-label="Próxima página de fidelização"
               >
                 <PhCaretRight class="w-4 h-4" />
               </button>
