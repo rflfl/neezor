@@ -8,6 +8,7 @@ use App\Models\Professional;
 use App\Services\Billing\PlanEntitlement;
 use App\Services\TenantManager;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 
 class ProfessionalController extends Controller
 {
@@ -32,6 +33,7 @@ class ProfessionalController extends Controller
             'phone' => 'nullable|string|max:20',
             'email' => 'nullable|email',
             'default_commission_percentage' => 'nullable|numeric|min:0|max:100',
+            'user_id' => $this->userIdRules(),
         ]);
 
         $organization = TenantManager::getCurrentTenant();
@@ -62,6 +64,7 @@ class ProfessionalController extends Controller
             'email' => 'nullable|email',
             'default_commission_percentage' => 'nullable|numeric|min:0|max:100',
             'active' => 'sometimes|boolean',
+            'user_id' => $this->userIdRules($professional),
         ]);
 
         $professional->update($validated);
@@ -75,5 +78,24 @@ class ProfessionalController extends Controller
         $professional->delete();
 
         return response()->json(null, 204);
+    }
+
+    /**
+     * Validates that user_id (when present) belongs to the current organization and
+     * isn't already linked to a different Professional in the same organization.
+     */
+    private function userIdRules(?Professional $ignoring = null): array
+    {
+        $organizationId = TenantManager::getTenantId();
+
+        return [
+            'nullable',
+            'integer',
+            Rule::exists('organization_user', 'user_id')->where('organization_id', $organizationId),
+            Rule::unique('professionals', 'user_id')
+                ->where('organization_id', $organizationId)
+                ->whereNull('deleted_at')
+                ->ignore($ignoring?->id),
+        ];
     }
 }

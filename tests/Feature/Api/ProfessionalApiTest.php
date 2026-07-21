@@ -163,4 +163,130 @@ class ProfessionalApiTest extends TestCase
             ->assertJsonFragment(['name' => 'Carla Mendes'])
             ->assertJsonFragment(['organization_id' => $this->organization->id]);
     }
+
+    // --- user_id linking (professional-user-linking) ---
+
+    // test
+    public function test_creates_a_professional_linked_to_a_user()
+    {
+        $attendant = User::factory()->create();
+
+        $response = $this->actingAs($this->user)
+            ->postJson('/api/professionals', [
+                'name' => 'Carla Mendes',
+                'user_id' => $attendant->id,
+            ]);
+
+        $response->assertCreated();
+        $this->assertDatabaseHas('professionals', [
+            'name' => 'Carla Mendes',
+            'user_id' => $attendant->id,
+        ]);
+    }
+
+    // test
+    public function test_rejects_user_id_from_another_organization_on_create()
+    {
+        $otherOrg = Organization::factory()->create();
+        $otherUser = User::factory()->create();
+        TenantManager::getCurrentTenant()->users()->detach($otherUser->id);
+        $otherOrg->users()->attach($otherUser->id, ['role' => 'attendant']);
+
+        $response = $this->actingAs($this->user)
+            ->postJson('/api/professionals', [
+                'name' => 'Carla Mendes',
+                'user_id' => $otherUser->id,
+            ]);
+
+        $response->assertUnprocessable()
+            ->assertJsonValidationErrors(['user_id']);
+    }
+
+    // test
+    public function test_rejects_user_id_already_linked_to_another_professional_on_create()
+    {
+        $attendant = User::factory()->create();
+        Professional::factory()->create(['user_id' => $attendant->id]);
+
+        $response = $this->actingAs($this->user)
+            ->postJson('/api/professionals', [
+                'name' => 'Segundo Vínculo',
+                'user_id' => $attendant->id,
+            ]);
+
+        $response->assertUnprocessable()
+            ->assertJsonValidationErrors(['user_id']);
+    }
+
+    // test
+    public function test_updates_a_professional_to_link_a_user()
+    {
+        $professional = Professional::factory()->create();
+        $attendant = User::factory()->create();
+
+        $response = $this->actingAs($this->user)
+            ->putJson("/api/professionals/{$professional->id}", [
+                'user_id' => $attendant->id,
+            ]);
+
+        $response->assertOk();
+        $this->assertDatabaseHas('professionals', [
+            'id' => $professional->id,
+            'user_id' => $attendant->id,
+        ]);
+    }
+
+    // test
+    public function test_updates_a_professional_to_unlink_a_user()
+    {
+        $attendant = User::factory()->create();
+        $professional = Professional::factory()->create(['user_id' => $attendant->id]);
+
+        $response = $this->actingAs($this->user)
+            ->putJson("/api/professionals/{$professional->id}", [
+                'user_id' => null,
+            ]);
+
+        $response->assertOk();
+        $this->assertDatabaseHas('professionals', [
+            'id' => $professional->id,
+            'user_id' => null,
+        ]);
+    }
+
+    // test
+    public function test_rejects_user_id_already_linked_to_another_professional_on_update()
+    {
+        $attendant = User::factory()->create();
+        Professional::factory()->create(['user_id' => $attendant->id]);
+        $professional = Professional::factory()->create();
+
+        $response = $this->actingAs($this->user)
+            ->putJson("/api/professionals/{$professional->id}", [
+                'user_id' => $attendant->id,
+            ]);
+
+        $response->assertUnprocessable()
+            ->assertJsonValidationErrors(['user_id']);
+    }
+
+    // test
+    public function test_allows_keeping_the_same_user_id_on_update()
+    {
+        $attendant = User::factory()->create();
+        $professional = Professional::factory()->create(['user_id' => $attendant->id]);
+
+        $response = $this->actingAs($this->user)
+            ->putJson("/api/professionals/{$professional->id}", [
+                'name' => 'Nome Atualizado',
+                'user_id' => $attendant->id,
+            ]);
+
+        $response->assertOk();
+        $this->assertDatabaseHas('professionals', [
+            'id' => $professional->id,
+            'user_id' => $attendant->id,
+            'name' => 'Nome Atualizado',
+        ]);
+    }
 }
