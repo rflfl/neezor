@@ -79,10 +79,20 @@ burocracia sem função (o salão nunca confere dinheiro físico). Ver
 - Pendente: exercitar a aba "Transações" visualmente num browser (sem ferramenta de browser
   disponível nesta sessão — mesmo padrão do B-001/Cartão)
 
+## v0.5.4 — Reports PDF Export 🟢
+
+Shipped em 2026-07-20 na branch `feature/reports-pdf-export`. Botão "Exportar PDF" na aba Resumo de
+`/relatorios`, baixa um PDF do resumo financeiro do período filtrado (KPIs, top 5 serviços, top 5
+profissionais, stats). `GET /api/reports/pdf` via `barryvdh/laravel-dompdf`, reaproveita
+`ReportsController::buildSummary()` — mesma fonte de dados do `/api/reports` JSON, sem lógica de
+cálculo duplicada. Ver `.specs/features/reports-pdf-export/spec.md`.
+
+- Pendente: exercitar o botão "Exportar PDF" visualmente num browser (sem ferramenta de browser
+  disponível nesta sessão — mesmo padrão do B-001/Cartão e da aba Transações do v0.5.3)
+
 ## Backlog
 
-### v0.5.4+ — Cash flow polish
-- Relatórios PDF
+### v0.5.5+ — Cash flow polish
 - Dashboard de performance por profissional
 
 ### v0.6.0 — Customer engagement
