@@ -1,11 +1,28 @@
 # State
 
 **Last Updated:** 2026-07-21T00:00:00-03:00
-**Current Work:** Shipped v0.5.6 Professional↔User Linking, resolving the AD-005 deferred idea.
+**Current Work:** Shipped v0.6.0 Customer Consolidated History (see AD-007).
 
 ---
 
 ## Recent Decisions (Last 60 days)
+
+### AD-007: Customer Consolidated History fixed a live field-mismatch bug in the same pass (2026-07-21)
+
+**Decision:** While building the "Histórico do cliente consolidado" feature (stats block +
+paginated history on `Customer.vue`), discovered `Customer.vue` was reading
+`apt.scheduled_at`/`apt.total_price` (Appointment has no such columns — real ones are
+`appointment_date`+`starts_at` and `service_price`) and `entry.price` (DailyServiceEntry's real
+column is `gross_amount`). Both silently rendered `Invalid Date`/`R$ 0,00` in production. User
+chose to fix this in the same pass rather than defer it, since it's the exact section being
+touched. Full spec at `.specs/features/customer-consolidated-history/spec.md`.
+**Reason:** Fixing separately would have meant touching the same lines twice and shipping a new
+feature next to a visibly broken table.
+**Impact:** Also replaced the old unbounded `$customer->load(['appointments',
+'dailyServiceEntries'])` eager load in `CustomerController::show()` with a `stats` block computed
+server-side, plus real pagination via the existing `/api/appointments` and
+`/api/daily-service-entries` endpoints (new `customer_id` filter added to both). No more unbounded
+payload growth for long-time customers.
 
 ### AD-006: Professional↔User linking shipped with minimal scope (2026-07-21)
 
@@ -189,3 +206,6 @@ assume a specific integration pattern (e.g., "tokenized via JS SDK").
 - [ ] Exercise the "Usuário vinculado" dropdown (`Professionals.vue`) visually in a browser — same
       no-browser-tool limitation. Feature-tested at the API layer instead
       (`OrganizationUserApiTest` + `ProfessionalApiTest` linking tests, all green).
+- [ ] Exercise the new "Histórico" section (`Customer.vue`) visually in a browser — same
+      no-browser-tool limitation. Feature-tested at the API layer instead (`CustomerApiTest` stats
+      tests + `AppointmentApiTest`/`DailyEntryApiTest` customer_id filter tests, all green).

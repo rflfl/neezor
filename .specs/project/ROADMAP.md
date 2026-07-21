@@ -120,12 +120,30 @@ organização) permite ao admin vincular um profissional a um usuário existente
   fluxo de convite combinado); só restringe o Dashboard de Desempenho, nenhuma outra tela
 - Pendente: exercitar o dropdown visualmente num browser (mesmo padrão dos itens anteriores)
 
+## v0.6.0 — Customer Consolidated History 🟢
+
+Shipped em 2026-07-21. Nova seção "Histórico" em `Customer.vue` com cards de resumo (total gasto,
+ticket médio, serviço/profissional favorito) e paginação real para Agendamentos e Lançamentos, via
+o novo filtro `customer_id` em `/api/appointments` e `/api/daily-service-entries`. Ver
+`.specs/features/customer-consolidated-history/spec.md`.
+
+- `GET /api/customers/{id}` agora retorna `stats` (total_spent, avg_ticket, total_visits,
+  favorite_service, favorite_professional), computado só de `DailyServiceEntry` pagos, com
+  desempate alfabético
+- Corrigido bug pré-existente: a tabela de Agendamentos lia `scheduled_at`/`total_price` (campos
+  inexistentes) e a de Lançamentos lia `price` (idem) — ambas renderizavam silenciosamente
+  `Invalid Date`/R$ 0,00; agora usam `appointment_date`+`starts_at`, `service_price` e
+  `gross_amount`
+- Removido o eager-load ilimitado de `appointments`/`dailyServiceEntries` em `show()` — histórico
+  agora pagina 50 por página, mesmo padrão de `AppointmentController`/`DailyServiceEntryController`
+- Pendente: exercitar a seção "Histórico" visualmente num browser (mesmo padrão dos itens
+  anteriores)
+
 ## Backlog
 
 ### v0.6.0 — Customer engagement
 - Notificações WhatsApp (lembrete 24h antes)
 - Programa de fidelidade (pontos)
-- Histórico do cliente consolidado
 
 ### v1.0.0 — Polish & scale
 - Real-time (Laravel Reverb) para agenda partilhada
