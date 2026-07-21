@@ -1,7 +1,8 @@
 # Loyalty Points Program Tasks
 
 **Design**: `.specs/features/loyalty-points/design.md`
-**Status**: Draft
+**Status**: Done. T1-T11 shipped. Full suite green (1452 passed, 8 skipped), `npm run
+check:imports`/`npm run build` clean. Shipped as v0.7.0 in ROADMAP.md. See AD-009 in STATE.md.
 
 **Test Coverage Matrix** (no `.specs/codebase/TESTING.md` exists — derived from `CLAUDE.md` +
 existing suite conventions, all PHPUnit, no JS test runner in this repo):

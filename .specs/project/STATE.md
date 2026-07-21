@@ -1,11 +1,48 @@
 # State
 
-**Last Updated:** 2026-07-21T11:15:00-03:00
-**Current Work:** Shipped v0.6.1 Remove Subdomain-Based Tenancy (T1-T5,T7-T9 done, T6 cancelled). See AD-008.
+**Last Updated:** 2026-07-21T15:00:00-03:00
+**Current Work:** Shipped v0.7.0 Loyalty Points Program (T1-T11 all done). See AD-009.
 
 ---
 
 ## Recent Decisions (Last 60 days)
+
+### AD-009: Loyalty Points Program — gross_amount becomes net to keep reports correct for free (2026-07-21)
+
+**Decision:** Built the "Programa de fidelidade (pontos)" backlog item end-to-end: customers earn
+1 point per R$ spent (ratio configurable per org, toggle in `Settings.vue`), redeem points as a R$
+discount on a future `DailyServiceEntry`, admin can manually adjust with a mandatory reason, and
+balance is always `SUM(points)` over a new append-only `loyalty_point_transactions` ledger — never
+denormalized. Full spec/design/tasks at `.specs/features/loyalty-points/{spec,design,tasks}.md`.
+**Key technical decision**: `daily_service_entries.gross_amount` was redefined to hold the NET
+(post-discount) amount rather than adding a separate discount-subtracting step to every report
+aggregate. `ReportsController` sums `gross_amount` as `revenue` in 5+ places (dashboard, chart, top
+services, PDF, professional performance) — making `gross_amount` already-net means zero of those
+queries needed to change, and `profit = revenue - commission - expenses` is automatically correct
+without touching a single report query. The trade-off: commission needed a separate `original_amount`
+base (pre-discount price) so the professional's commission isn't reduced by a discount that's a
+salon cost, not a professional cost — this mirrors the `original_appointment_price` pattern already
+established on this exact model, so it cost nothing extra in complexity. Manually verified via
+`php artisan tinker`: a period with a 1000+200(net 150) entries reported `revenue=1150`, confirming
+the net-amount design holds in practice, not just in unit tests.
+**Reason:** Discovered while writing the design doc — the alternative (keep `gross_amount` as the
+full price, add `loyalty_discount_amount`, update every report aggregate to subtract it) is strictly
+more surface area and strictly higher risk of silently overstating profit if any one aggregate were
+missed.
+**Impact:** New table `loyalty_point_transactions`, 2 new columns on `organizations`, 4 new nullable
+columns on `daily_service_entries` (`original_amount`, `loyalty_points_earned`,
+`loyalty_points_redeemed`, `loyalty_discount_amount`), new `LoyaltyPointService` (16 unit tests),
+wired into `DailyServiceEntryController` (7 new tests), new
+`GET/POST /api/customers/{id}/loyalty-history|loyalty-adjustments` and
+`GET/PUT /api/organization/loyalty-settings` endpoints, UI in `Settings.vue`/`Customer.vue`/
+`DailyEntries.vue`. `composer run test`: 1452 passed, 8 skipped, 0 failed.
+**Process note:** `Agent` tool's `isolation: "worktree"` defaults to branching from `main`, which
+lags significantly behind `develop` in this repo (missing the entire subdomain-tenancy and cash-
+register refactors). Two of five parallel sub-agent tasks in this feature failed or needed manual
+recovery because of this (one agent self-detected and fast-forward-merged `develop` before
+proceeding; another correctly reported itself Blocked rather than guessing). Prefer implementing
+directly (no worktree isolation) for tasks that depend on very recent `develop` history until this
+is fixed, or explicitly instruct sub-agents to rebase onto `origin/develop` first.
 
 ### AD-008: Remove Subdomain-Based Tenancy — in progress, T6 cancelled after incomplete blast-radius research (2026-07-21)
 

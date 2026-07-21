@@ -156,11 +156,37 @@ Shipped em 2026-07-21. Aplicação passa a rodar em domínio único — tenant r
   **mantidos** — descoberto que `slug` é usado ativamente no console de super-admin (busca de
   tenants, 3 páginas Vue em `Admin/`), não só em roteamento por subdomínio. Ver AD-008.
 
+## v0.7.0 — Programa de Fidelidade (Pontos) 🟢
+
+Shipped em 2026-07-21. Clientes acumulam pontos a cada atendimento pago e podem resgatá-los como
+desconto em R$ num atendimento futuro. Ver
+`.specs/features/loyalty-points/{spec,design,tasks}.md` e AD-009 em `STATE.md`.
+
+- `organizations.loyalty_enabled`/`loyalty_points_per_currency_unit` — cada salão ativa e define a
+  própria razão de pontos por R$ gasto (`GET/PUT /api/organization/loyalty-settings`, aba em
+  `Settings.vue`)
+- `LoyaltyPointService` centraliza acúmulo/resgate/reversão/ajuste, escrevendo num ledger
+  append-only (`loyalty_point_transactions`) — saldo sempre computado via `SUM`, nunca
+  desnormalizado
+- **Decisão técnica chave**: `daily_service_entries.gross_amount` passa a representar o valor
+  **líquido** (já com desconto de pontos aplicado) — mantém `revenue`/`profit` corretos em todo o
+  `ReportsController` sem tocar em nenhuma query existente. `original_amount` guarda o valor cheio
+  só para o cálculo de comissão (comissão do profissional não é afetada pelo desconto)
+- `DailyServiceEntryController` credita pontos ao pagar, reverte ao cancelar/despagar, ajusta por
+  delta ao editar valor, e aplica resgate (`loyalty_points_redeemed`) antes de calcular comissão
+- `GET /api/customers/{id}` retorna `stats.loyalty_balance`; novo
+  `GET /api/customers/{id}/loyalty-history` paginado (mesmo padrão de `AD-007`)
+- `POST /api/customers/{id}/loyalty-adjustments` — ajuste manual admin-only, motivo obrigatório,
+  saldo nunca fica negativo
+- UI: aba de configuração em `Settings.vue`, saldo/histórico/ajuste em `Customer.vue`, input de
+  resgate em `DailyEntries.vue`
+- Pendente: exercitar o fluxo completo visualmente num browser (mesmo padrão dos itens anteriores
+  sem ferramenta de browser disponível)
+
 ## Backlog
 
 ### v0.6.0 — Customer engagement
 - Notificações WhatsApp (lembrete 24h antes)
-- Programa de fidelidade (pontos)
 
 ### v1.0.0 — Polish & scale
 - Real-time (Laravel Reverb) para agenda partilhada
