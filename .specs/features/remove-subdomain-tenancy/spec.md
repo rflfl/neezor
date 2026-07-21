@@ -24,9 +24,12 @@ session/user-based: `TenantMiddleware` resolves the organization from the authen
 - [ ] All tenant resolution happens via `current_organization_id`/`UserCurrentOrganizationFinder`;
       `SubdomainTenantFinder` and `SubdomainUrlBuilder` are deleted, not just unused.
 - [ ] Login/registration keep the user on the single app domain — no cross-host redirect.
-- [ ] `organizations.slug` column is dropped (destructive migration) along with
-      `OrganizationSlugService` and all its call sites — same precedent as the Packages and Cash
-      Register removals (`AD-004`-style destructive migration, since nothing else consumes it).
+- [ ] `organizations.slug` column and `OrganizationSlugService` are **kept** — corrected mid-Execute
+      (see `.specs/project/STATE.md` AD-008): `slug` is a real consumer beyond subdomain routing,
+      used as a human-readable tenant identifier in the super-admin console
+      (`TenantController::index()` search, `PlatformMetricsService` tenant payloads, and 4 Vue
+      pages under `Admin/`). Only its subdomain-routing role is removed; the column, mutator, and
+      service stay exactly as-is.
 - [ ] Cookie (`SESSION_DOMAIN`) and CORS (`allowed_origins_patterns` wildcard) configs simplify to
       single-domain, dropping their `APP_PARENT_DOMAIN`-derived logic.
 - [ ] `composer run test`, `npm run check:imports`, `npm run build` stay green throughout.
@@ -36,8 +39,8 @@ session/user-based: `TenantMiddleware` resolves the organization from the authen
 | Feature | Reason |
 | --- | --- |
 | Multi-org-per-user / org switcher / invite flow | Explicitly deferred (STATE.md Deferred Ideas) — this refactor removes subdomain routing, it does not add multi-org support. If that ships later, tenant selection would be a separate feature on top of the now-simplified `UserCurrentOrganizationFinder`-only resolution. |
-| Super-admin console / impersonation changes | Confirmed via codebase scan: impersonation (`ImpersonationController`, `EnsureSuperAdmin`) has zero subdomain/parent-domain dependency. Untouched. |
-| Public-facing booking pages, billing links, or any other consumer of `organization.slug` | Confirmed via codebase scan: no such consumer exists today. If one is added later, it needs its own slug/identifier design — not resurrected as part of this removal. |
+| Super-admin console / impersonation changes | Confirmed via codebase scan: impersonation (`ImpersonationController`, `EnsureSuperAdmin`) has zero subdomain/parent-domain dependency. Untouched. Tenant Management's use of `organization.slug` as a display/search identifier is also untouched — it was never subdomain-routing related, just missed in the initial blast-radius scan (see AD-008). |
+| Removing `organizations.slug` / `OrganizationSlugService` | **Reversed mid-Execute** — originally planned (see superseded Goals bullet in earlier drafts), but `slug` turned out to be a real consumer in the super-admin console, not dead weight. Kept as-is; only decoupled from subdomain routing. |
 | Rewriting past CHANGELOG.md entries describing the old subdomain architecture | Historical record, left as-is. |
 | Production DNS/TLS decommissioning (removing the wildcard cert, updating deployment config outside this repo) | Infra operations outside the codebase; flagged as a deploy-time follow-up, not a code task. |
 
@@ -85,22 +88,23 @@ subdomain-routing code left to confuse future contributors.
 contradicts the project's own precedent (Packages/Cash Register refactors both did destructive
 cleanup in the same pass) and the user explicitly chose full removal over keeping-but-unused.
 
-**Acceptance Criteria**:
+**Acceptance Criteria** (revised mid-Execute — see AD-008 — `organizations.slug` and
+`OrganizationSlugService` are kept, not dropped; only `SubdomainTenantFinder`/`SubdomainUrlBuilder`
+and the dead config are removed):
 
-1. WHEN the destructive migration runs THEN `organizations.slug` SHALL no longer exist in the
-   schema (new migration, not editing history — same pattern as prior destructive refactors).
-2. WHEN grepping the codebase for `SubdomainTenantFinder`, `SubdomainUrlBuilder`,
-   `OrganizationSlugService`, `subdomain_url`, `->slug` on `Organization`, or `APP_PARENT_DOMAIN`
-   THEN zero non-historical hits SHALL remain (excluding `CHANGELOG.md` and this spec's own
-   references).
-3. WHEN `config/multitenancy.php`'s `tenant_finder`/`fallback_finder` keys are confirmed dead
+1. WHEN grepping the codebase for `SubdomainTenantFinder`, `SubdomainUrlBuilder`, `subdomain_url`,
+   or `APP_PARENT_DOMAIN` THEN zero non-historical hits SHALL remain (excluding `CHANGELOG.md` and
+   this spec's own references). `OrganizationSlugService` and `->slug` on `Organization` are
+   explicitly EXCLUDED from this check — they remain in active use by the super-admin console.
+2. WHEN `config/multitenancy.php`'s `tenant_finder`/`fallback_finder` keys are confirmed dead
    (nothing reads them at runtime — `TenantMiddleware` hardcodes the finder classes) THEN the
    config file SHALL be removed entirely rather than edited to look consistent with dead keys.
-4. WHEN `HandleInertiaRequests` shares the `organization` prop THEN it SHALL no longer include
-   `slug`/`subdomain_url` keys — only `{ id, name }` (or whatever subset is still consumed by
-   `AppLayout.vue` after its "Seu endereço" footer block is removed).
+3. WHEN `HandleInertiaRequests` shares the `organization` prop THEN it SHALL no longer include
+   `slug`/`subdomain_url` keys — only `{ id, name }` (this prop feeds `AppLayout.vue`'s user-menu
+   display only; the super-admin console's separate `organization`/`tenant` payloads built by
+   `TenantController`/`PlatformMetricsService` keep their own `slug` key untouched).
 
-**Independent Test**: `grep -rn "SubdomainTenantFinder\|SubdomainUrlBuilder\|subdomain_url\|APP_PARENT_DOMAIN" app/ resources/js/ config/ routes/` returns nothing outside historical docs; `php artisan migrate:fresh` succeeds; `Organization` model has no `slug` attribute.
+**Independent Test**: `grep -rn "SubdomainTenantFinder\|SubdomainUrlBuilder\|subdomain_url\|APP_PARENT_DOMAIN" app/ resources/js/ config/ routes/` returns nothing outside historical docs; `composer run test` stays green with no changes to `Organization`'s schema.
 
 ---
 
@@ -133,9 +137,9 @@ stale config the rest of this refactor is trying to eliminate.
   active/trial org THEN `TenantMiddleware` SHALL continue to 403 exactly as
   `UserCurrentOrganizationFinder` already handles today (no behavior change here — this path is
   unchanged, only the subdomain-first branch is removed).
-- WHEN existing production rows have a non-null `slug` at migration time THEN the destructive
-  migration SHALL simply drop the column — no data migration needed since nothing reads `slug`
-  post-refactor (confirmed no other consumer exists).
+- WHEN a new organization is created (registration, seeders, admin tooling) THEN `slug` SHALL
+  continue to be generated via `OrganizationSlugService` exactly as before — this refactor does not
+  change slug generation, only its (now removed) use for subdomain-based auth routing.
 - WHEN a super-admin accesses `/admin/*` THEN behavior is unchanged (`EnsureSuperAdmin` already
   clears tenant context independent of subdomain — confirmed no dependency).
 - WHEN existing tests assert subdomain redirect behavior (`SubdomainRedirectTest`,
@@ -152,7 +156,7 @@ stale config the rest of this refactor is trying to eliminate.
 | SUBDOM-02 | P1: Single-domain login/registration | Design | Pending |
 | SUBDOM-03 | P1: TenantMiddleware single-finder resolution | Design | Pending |
 | SUBDOM-04 | P1: Unresolvable tenant still 403s | Design | Pending |
-| SUBDOM-05 | P2: Drop slug column + service | Design | Pending |
+| SUBDOM-05 | P2: (Cancelled — slug column/service kept, see AD-008) | Design | Cancelled |
 | SUBDOM-06 | P2: Zero dead references remain | Design | Pending |
 | SUBDOM-07 | P2: Remove dead config/multitenancy.php | Design | Pending |
 | SUBDOM-08 | P2: Inertia prop drops slug/subdomain_url | Design | Pending |
@@ -171,4 +175,5 @@ stale config the rest of this refactor is trying to eliminate.
 - [ ] `grep` for subdomain-tenancy symbols (see P2 Independent Test) returns nothing outside
       historical docs.
 - [ ] `composer run test`, `npm run check:imports`, `npm run build` all green.
-- [ ] `php artisan migrate:fresh --seed` succeeds with the new destructive migration.
+- [ ] Super-admin Tenant Management console (search, list, detail pages) works unchanged —
+      `organizations.slug` was never touched.

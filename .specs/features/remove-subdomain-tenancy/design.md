@@ -116,12 +116,18 @@ graph TD
 | --- | --- |
 | `app/Multitenancy/SubdomainTenantFinder.php` | Superseded by `UserCurrentOrganizationFinder` as the sole finder. |
 | `app/Multitenancy/SubdomainUrlBuilder.php` | No cross-host redirect needed once there's one host. |
-| `app/Multitenancy/OrganizationSlugService.php` | `slug` column is being dropped (P2, user confirmed); this service's only purpose was generating/validating that column. |
 | `config/multitenancy.php` | Confirmed dead at runtime — `tenant_finder`/`fallback_finder` keys are never read (`TenantMiddleware` hardcodes classes directly); `reserved_subdomains` key has no reader either once `SubdomainTenantFinder` is gone. |
 | `tests/Unit/Multitenancy/SubdomainTenantFinderTest.php` | Tests deleted code. |
 | `tests/Unit/Multitenancy/SubdomainUrlBuilderTest.php` | Tests deleted code. |
-| `tests/Unit/Multitenancy/OrganizationSlugServiceTest.php` | Tests deleted code. |
 | `tests/Feature/SubdomainRedirectTest.php` | Tests deleted redirect behavior. |
+
+**Reversed mid-Execute (see AD-008):** `app/Multitenancy/OrganizationSlugService.php` and
+`tests/Unit/Multitenancy/OrganizationSlugServiceTest.php` are **NOT deleted**. Original assumption
+("slug's only purpose was subdomain routing") was wrong — `organization.slug` is a real consumer in
+the super-admin console (`TenantController::index()` search, `PlatformMetricsService` payloads, and
+4 Vue pages: `Admin/Tenants/Index.vue`, `Admin/Tenants/Show.vue`, `Admin/Users/Show.vue`). Both
+files are kept exactly as they were before this refactor, only their stale docblock reference to
+the now-deleted `SubdomainTenantFinder`/`config/multitenancy.php` was corrected.
 
 ### Modified tests
 
@@ -134,30 +140,12 @@ graph TD
 
 ## Data Models
 
-### `Organization` (column removed)
+### `Organization` (no schema change)
 
-```
-organizations
-  id
-  name
-  status
-  plan
-  provider_customer_id
-  billing_document
-  timestamps
-  deleted_at
-- slug   -- REMOVED (destructive migration)
-```
-
-**Migration**: new file `database/migrations/YYYY_MM_DD_HHMMSS_remove_slug_from_organizations_table.php`
-with `Schema::table('organizations', fn ($t) => $t->dropColumn('slug'))` in `up()`. No `down()`
-data restoration needed (matches the destructive-migration precedent from the Packages/Cash
-Register refactors — irreversible by design, not a concern since `slug` has no other consumer).
-
-**Model change**: `app/Models/Organization.php` — remove `'slug'` from `$fillable`, remove
-`setSlugAttribute()` mutator, remove the `OrganizationSlugService` import/dependency.
-
-**Factory**: `database/factories/OrganizationFactory.php` — remove the fake `slug` line.
+**Reversed mid-Execute (see AD-008)**: no migration, no model change, no factory change.
+`organizations.slug`, its `setSlugAttribute()` mutator, and `OrganizationSlugService` are all kept
+exactly as they were — `slug` remains a real, actively-consumed identifier in the super-admin
+console, not dead subdomain-routing weight.
 
 ---
 

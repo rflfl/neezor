@@ -1,11 +1,42 @@
 # State
 
-**Last Updated:** 2026-07-21T00:00:00-03:00
-**Current Work:** Shipped v0.6.0 Customer Consolidated History (see AD-007).
+**Last Updated:** 2026-07-21T10:30:00-03:00
+**Current Work:** Executing remove-subdomain-tenancy refactor (T1-T5 done, T6 cancelled, T7-T9 pending). See AD-008.
 
 ---
 
 ## Recent Decisions (Last 60 days)
+
+### AD-008: Remove Subdomain-Based Tenancy — in progress, T6 cancelled after incomplete blast-radius research (2026-07-21)
+
+**Decision:** Removing subdomain-based multi-tenancy entirely (single application domain; tenant
+resolved purely via `current_organization_id`/`UserCurrentOrganizationFinder`, already the existing
+fallback). Motivated by both infra cost (wildcard DNS/TLS per tenant) and UX cost (a user who
+doesn't know their subdomain can't reach the right login). Full spec at
+`.specs/features/remove-subdomain-tenancy/{spec,design,tasks}.md`. T1-T5 shipped: `TenantMiddleware`
+and `HandleInertiaRequests` now resolve tenant solely via `UserCurrentOrganizationFinder` (fixing a
+latent bug along the way — `HandleInertiaRequests` filtered `status = 'active'` only, missing
+`'trial'` orgs, now aligned with every other resolution path); `LoginResponse`/`RegisterResponse`
+dropped the cross-host redirect dance; `SubdomainTenantFinder`, `SubdomainUrlBuilder`, and
+`config/multitenancy.php` deleted along with their tests; `AppLayout.vue`'s subdomain footer
+removed.
+**T6 course-correction:** the plan originally included a destructive migration dropping
+`organizations.slug` + deleting `OrganizationSlugService`, based on an initial codebase scan that
+concluded "no consumer other than subdomain routing exists." That scan was wrong — while
+implementing T6, found `organizations.slug` is actively used as a human-readable tenant identifier
+in the super-admin console: `TenantController::index()` search (`app/Http/Controllers/Admin/TenantController.php:45`),
+`PlatformMetricsService` tenant payloads, and 3 Vue pages (`Admin/Tenants/Index.vue`,
+`Admin/Tenants/Show.vue`, `Admin/Users/Show.vue`). Stopped before running the migration, reverted
+the in-progress model/factory/test edits, and confirmed with the user: keep `slug` and
+`OrganizationSlugService` entirely — only their (already-removed) role in subdomain auth routing
+goes away. `spec.md`/`design.md`/`tasks.md` updated to record T6 as cancelled rather than silently
+dropped.
+**Reason:** User's call once presented with the corrected scan — decoupling from subdomain routing
+was the actual goal; removing a still-useful admin-console identifier was never the intent, it was
+an artifact of incomplete initial research.
+**Impact:** Confirms the Knowledge Verification Chain's codebase-first step needs to include
+*every* consumer surface (including the super-admin console, which lives in a separate route/page
+tree from the tenant app) before declaring a column "dead." See new Lesson Learned L-002.
 
 ### AD-007: Customer Consolidated History fixed a live field-mismatch bug in the same pass (2026-07-21)
 
@@ -162,6 +193,26 @@ protected it — but a SAQ-D compliance review is a business follow-up; see Defe
 ---
 
 ## Lessons Learned
+
+### L-002: "grep the codebase for consumers" must explicitly include the super-admin console tree
+
+**Context:** During Design for AD-008 (remove-subdomain-tenancy), a dedicated research pass grepped
+`app/`, `resources/js/`, `config/`, `routes/`, `tests/` for `organization.slug` consumers and
+concluded none existed outside subdomain routing. It missed `app/Http/Controllers/Admin/`,
+`app/Services/Admin/`, and `resources/js/Pages/Admin/` — the super-admin console is a fully separate
+route/page tree (per CLAUDE.md's own Super-admin console section) and was never explicitly
+included in the grep scope or prompt.
+**Problem:** The spec's Out-of-Scope table asserted "no other consumer exists" for `organization.slug`
+based on that incomplete scan; a destructive migration was planned and nearly executed against a
+column that's actively rendered/searched in 3+ admin Vue pages.
+**Solution:** Caught before the migration ran — mid-Execute, while re-verifying call sites for T6,
+a broader grep (`tests/`, `database/seeders/`, `app/`, `resources/js/`) surfaced the admin console
+hits. Reverted in-progress edits, corrected the spec/design/tasks docs (see AD-008).
+**Prevents:** Any future "is X dead code / safe to remove" research must explicitly enumerate ALL
+route/page trees this project has (tenant app under `web.php`/`Pages/`, super-admin console under
+`admin.php`/`api-admin.php`/`Pages/Admin/`, webhooks) rather than grepping only the most obviously
+relevant directories. A "no other consumer" claim in a spec's Out-of-Scope table should name which
+directories were actually searched, not just assert the conclusion.
 
 ### L-001: `.specs/features/asaas-payment-methods/spec.md` assumed a client-side Asaas SDK that doesn't exist
 

@@ -1,7 +1,7 @@
 # Remove Subdomain-Based Tenancy Tasks
 
 **Design**: `.specs/features/remove-subdomain-tenancy/design.md`
-**Status**: Draft
+**Status**: In Progress — T1, T2, T3 done (commits e113a068, b4f1cb37, 4b10961d, merged into develop). Next: T4.
 
 **Test Coverage Matrix** (no `.specs/codebase/TESTING.md` exists yet — derived directly from
 `CLAUDE.md` + existing test suite conventions, all PHPUnit/Feature-Unit split, no JS test runner
@@ -226,51 +226,30 @@ class)
 
 ---
 
-### T6: Drop `organizations.slug` column + `OrganizationSlugService` + registration cleanup
+### T6: ~~Drop `organizations.slug` column~~ — CANCELLED (see AD-008)
 
-**What**: New destructive migration dropping `organizations.slug`. Remove `'slug'` from
-`Organization::$fillable`, remove `setSlugAttribute()` mutator and the `OrganizationSlugService`
-import from `app/Models/Organization.php`. Delete `app/Multitenancy/OrganizationSlugService.php`
-and `tests/Unit/Multitenancy/OrganizationSlugServiceTest.php`. In
-`app/Actions/Fortify/CreateNewUser.php`, remove the `OrganizationSlugService $slugService`
-constructor dependency and the `'slug' => $this->slugService->generateUnique(...)` line from the
-`Organization::create()` call. Remove the fake `slug` line from
-`database/factories/OrganizationFactory.php`. In `tests/Feature/RegistrationTest.php`, delete
-`test_registration_generates_unique_slug_when_name_collides` and remove the
-`$this->assertEquals('salao-da-esquina', $org->slug);` assertion line from whichever test contains
-it (keep the rest of that test method — it very likely asserts other organization fields too).
+**Status: Cancelled mid-Execute.** While researching this task's exact call sites, discovered
+`organizations.slug` is a real consumer in the super-admin console, not dead subdomain-routing
+weight:
+- `app/Http/Controllers/Admin/TenantController.php:45` — `index()` search filters by `slug`
+- `app/Services/Admin/PlatformMetricsService.php:258,288` — tenant activity payloads include `slug`
+- `resources/js/Pages/Admin/Tenants/Index.vue`, `Admin/Tenants/Show.vue`, `Admin/Users/Show.vue` —
+  render `tenant.slug`/`org.slug` as a display subtitle; `Tenants/Index.vue` also searches by it
 
-**Where**: new migration file in `database/migrations/`, `app/Models/Organization.php`,
-`app/Actions/Fortify/CreateNewUser.php`, `database/factories/OrganizationFactory.php`,
-`tests/Feature/RegistrationTest.php`
-**Depends on**: T5 (config/multitenancy.php, the only other referencer of
-`OrganizationSlugService::RESERVED_SLUGS`, must already be gone)
-**Reuses**: n/a — this is the destructive-migration precedent from the Packages/Cash Register
-refactors (new migration file, never edit history)
-**Requirement**: SUBDOM-05, SUBDOM-06
+This contradicts the spec's original Out-of-Scope claim ("no other consumer exists") — that claim
+was based on an incomplete blast-radius scan that didn't cross-reference the super-admin console.
+User confirmed: **keep** `organizations.slug`, `OrganizationSlugService`, the model mutator, and
+the factory — only decouple `slug` from subdomain-based tenant *routing* (already done in
+T1–T5; nothing further needed here). The only change made under this task number was fixing
+`OrganizationSlugService`'s docblock, which referenced the now-deleted `SubdomainTenantFinder`/
+`config/multitenancy.php` (comment-only, no behavior change) — already committed as part of
+wrapping up this correction.
 
-**Tools**:
-- MCP: NONE
-- Skill: NONE
+No migration, no model/factory/test changes. `tests/Feature/RegistrationTest.php` and
+`tests/Unit/Multitenancy/OrganizationSlugServiceTest.php` are untouched (reverted back to their
+pre-task state after the initial — now-abandoned — edit attempt).
 
-**Done when**:
-- [ ] New migration exists, `up()` drops `slug` from `organizations`, runs cleanly via
-      `php artisan migrate:fresh`
-- [ ] `Organization` model has no `slug` in `$fillable` and no `setSlugAttribute()` method
-- [ ] `app/Multitenancy/OrganizationSlugService.php` and its test no longer exist
-- [ ] `CreateNewUser::create()` no longer references `slug` or `OrganizationSlugService`
-- [ ] `database/factories/OrganizationFactory.php` has no `slug` line
-- [ ] `tests/Feature/RegistrationTest.php` has 15 test methods (down from 16 —
-      `test_registration_generates_unique_slug_when_name_collides` removed) and no method
-      references `->slug`
-- [ ] Gate check passes: `composer run test`
-- [ ] Test count: full suite passes; `RegistrationTest` contributes 15 (down from 16, exactly the
-      one documented removal)
-
-**Tests**: feature
-**Gate**: full
-
-**Commit**: `refactor(organizations): drop slug column and OrganizationSlugService`
+**Requirement**: SUBDOM-05 marked Cancelled in spec.md's traceability table.
 
 ---
 
@@ -284,7 +263,7 @@ subdomain-wildcard CORS. In `config/app.php`, remove the `'parent_domain' => env
 key. In `.env.example`, remove the `APP_PARENT_DOMAIN=` line.
 
 **Where**: `config/session.php`, `config/cors.php`, `config/app.php`, `.env.example`
-**Depends on**: T6
+**Depends on**: T6 (cancelled — no-op, nothing actually blocks this task)
 **Reuses**: n/a
 **Requirement**: SUBDOM-09, SUBDOM-10, SUBDOM-11
 
