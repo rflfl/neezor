@@ -59,20 +59,25 @@ remoção do SDK JS de cartão fictício (a Asaas nunca teve tokenização clien
 `.specs/project/STATE.md` B-001). Ver `.specs/features/asaas-integration-hardening/{spec,tasks}.md`
 e `docs/technical/CHANGELOG.md` [0.5.2].
 
-## v0.5.3 — Remove Cash Register Session 🔵
+## v0.5.3 — Remove Cash Register Session 🟢
 
-Especificado, não implementado. Substitui o item "Sangria/Suprimento no caixa (melhorar UX)" —
-durante o Specify ficou claro que o problema real é o próprio conceito de sessão de caixa
-(abrir/fechar, `expected_amount`), burocracia sem função (o salão nunca confere dinheiro físico).
-Ver `.specs/features/remove-cash-register-session/spec.md`.
+Shipped em 2026-07-20 na branch `refactor/remove-cash-register-session` (T01–T20 completos,
+`composer run test` 100% verde — 1401 passed, `npm run check:imports`/`npm run build` limpos, zero
+resíduo de `CashRegister`/`cash_register_id`/`useCashRegisterStatus` fora de migrations históricas).
+Substituiu o item "Sangria/Suprimento no caixa (melhorar UX)" — durante o Specify ficou claro que o
+problema real era o próprio conceito de sessão de caixa (abrir/fechar, `expected_amount`),
+burocracia sem função (o salão nunca confere dinheiro físico). Ver
+`.specs/features/remove-cash-register-session/{spec,design,tasks}.md`.
 
-- Remove `CashRegister` (model, controller, policy, eventos, e-mails de abertura/fechamento,
-  migrations) — destrutivo, mesmo precedente do refactor de Pacotes
-- `CashTransaction`/`DailyServiceEntry` deixam de exigir "caixa aberto" para lançar
-- `/api/reports` passa a incluir `CashTransaction` (entrada/saída/sangria/suprimento) nos totais —
-  fecha gap: hoje o relatório só soma `DailyServiceEntry` + `MonthlyExpense`
-- Nova página `/financeiro` substitui `/caixa` e `/caixa/transacoes/{type}`
-- Escopo Complex — requer fase Design antes de Tasks (ver skill tlc-spec-driven)
+- Removido `CashRegister` (model, controller, policy, eventos, e-mails de abertura/fechamento,
+  migration destrutiva) — mesmo precedente do refactor de Pacotes
+- `CashTransaction`/`DailyServiceEntry` deixaram de exigir "caixa aberto" para lançar
+- `/api/reports` passou a incluir bloco `cash_transactions` (entrada/saída/sangria/suprimento) nos
+  totais do período — informativo, não entra na fórmula de lucro
+- Aba "Transações" em `/relatorios` substitui `/caixa` e `/caixa/transacoes/{type}` (decisão revisada
+  na fase Design: reaproveita `Reports.vue` em vez de página `/financeiro` nova)
+- Pendente: exercitar a aba "Transações" visualmente num browser (sem ferramenta de browser
+  disponível nesta sessão — mesmo padrão do B-001/Cartão)
 
 ## Backlog
 
