@@ -7,6 +7,7 @@ use App\Models\Organization;
 use App\Models\Professional;
 use App\Models\Service;
 use App\Models\User;
+use App\Services\TenantManager;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -206,5 +207,59 @@ class ReportsProfessionalsPerformanceTest extends TestCase
 
         $response->assertStatus(422);
         $response->assertJsonValidationErrors(['start_date']);
+    }
+
+    // --- role/link filtering (professional-user-linking) ---
+
+    public function test_admin_sees_all_professionals(): void
+    {
+        Professional::factory()->create(['name' => 'Ana']);
+        Professional::factory()->create(['name' => 'Bia']);
+
+        [$startDate, $endDate] = $this->period();
+
+        // $this->user is auto-attached as 'admin' by UserFactory
+        $response = $this->actingAs($this->user)
+            ->getJson("/api/reports/professionals-performance?start_date={$startDate}&end_date={$endDate}");
+
+        $response->assertOk();
+        $this->assertCount(2, $response->json());
+    }
+
+    public function test_attendant_linked_to_a_professional_sees_only_own_row(): void
+    {
+        $organization = TenantManager::getCurrentTenant();
+        $attendant = User::factory()->create();
+        $organization->users()->updateExistingPivot($attendant->id, ['role' => 'attendant']);
+
+        $ownProfessional = Professional::factory()->create(['name' => 'Ana', 'user_id' => $attendant->id]);
+        Professional::factory()->create(['name' => 'Bia']);
+
+        [$startDate, $endDate] = $this->period();
+
+        $response = $this->actingAs($attendant)
+            ->getJson("/api/reports/professionals-performance?start_date={$startDate}&end_date={$endDate}");
+
+        $response->assertOk();
+        $rows = $response->json();
+        $this->assertCount(1, $rows);
+        $this->assertEquals($ownProfessional->id, $rows[0]['id']);
+    }
+
+    public function test_attendant_without_link_sees_empty_list(): void
+    {
+        $organization = TenantManager::getCurrentTenant();
+        $attendant = User::factory()->create();
+        $organization->users()->updateExistingPivot($attendant->id, ['role' => 'attendant']);
+
+        Professional::factory()->create(['name' => 'Bia']);
+
+        [$startDate, $endDate] = $this->period();
+
+        $response = $this->actingAs($attendant)
+            ->getJson("/api/reports/professionals-performance?start_date={$startDate}&end_date={$endDate}");
+
+        $response->assertOk();
+        $this->assertEquals([], $response->json());
     }
 }

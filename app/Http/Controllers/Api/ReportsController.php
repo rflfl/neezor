@@ -135,7 +135,15 @@ class ReportsController extends Controller
 
         $serviceNames = Service::pluck('name', 'id');
 
-        $performance = Professional::where('active', true)
+        $professionalsQuery = Professional::where('active', true);
+
+        $user = $request->user();
+        $organizationId = TenantManager::getTenantId();
+        if ($organizationId && ! $user->isAdmin($organizationId)) {
+            $professionalsQuery->where('user_id', $user->id);
+        }
+
+        $performance = $professionalsQuery
             ->get()
             ->map(function (Professional $professional) use ($entriesByProfessional, $servicesByProfessional, $serviceNames) {
                 $entry = $entriesByProfessional->get($professional->id);
