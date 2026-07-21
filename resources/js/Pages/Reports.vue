@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, reactive, watch, nextTick, shallowRef, onBeforeUnmount } from 'vue';
-import { PhChartLine, PhCalendar, PhCurrencyCircleDollar, PhUsers, PhScissors, PhWallet, PhFunnel, PhReceipt, PhPlus, PhX, PhTrash, PhCreditCard, PhArrowUp, PhArrowDown, PhMinus, PhFilePdf } from '@phosphor-icons/vue';
+import { PhChartLine, PhCalendar, PhCurrencyCircleDollar, PhUsers, PhScissors, PhWallet, PhFunnel, PhReceipt, PhPlus, PhX, PhTrash, PhCreditCard, PhArrowUp, PhArrowDown, PhMinus, PhFilePdf, PhTrophy, PhCaretDown, PhCaretRight } from '@phosphor-icons/vue';
 import { router } from '@inertiajs/vue3';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import MultiSelect from '@/Components/MultiSelect.vue';
@@ -16,7 +16,10 @@ const report = ref<any>(null);
 const reportLoading = ref(false);
 const expenseLoading = ref(false);
 const pdfExporting = ref(false);
-const activeTab = ref<'resumo' | 'despesas' | 'pagamentos' | 'transacoes'>('resumo');
+const activeTab = ref<'resumo' | 'despesas' | 'pagamentos' | 'transacoes' | 'desempenho'>('resumo');
+const professionalsPerformance = ref<any[]>([]);
+const professionalsPerformanceLoading = ref(false);
+const expandedProfessionalId = ref<number | null>(null);
 const expenses = ref<any[]>([]);
 const showExpenseModal = ref(false);
 const editingExpense = ref<any>(null);
@@ -143,6 +146,7 @@ onMounted(() => {
   fetchExpenses();
   fetchExpenseCategoryOptions();
   fetchTransactions();
+  fetchProfessionalsPerformance();
 });
 
 async function fetchReport() {
@@ -185,6 +189,22 @@ async function exportPdf() {
   } finally {
     pdfExporting.value = false;
   }
+}
+
+async function fetchProfessionalsPerformance() {
+  professionalsPerformanceLoading.value = true;
+  try {
+    const data = await api.get(`/reports/professionals-performance?start_date=${startDate.value}&end_date=${endDate.value}`);
+    professionalsPerformance.value = data || [];
+  } catch (e) {
+    console.error('Erro ao carregar desempenho de profissionais:', e);
+  } finally {
+    professionalsPerformanceLoading.value = false;
+  }
+}
+
+function toggleProfessionalExpand(id: number) {
+  expandedProfessionalId.value = expandedProfessionalId.value === id ? null : id;
 }
 
 async function fetchExpenses() {
@@ -394,7 +414,7 @@ const paymentsAriaLabel = computed(() => {
             <label class="block text-sm text-muted mb-1">Data Final</label>
             <input v-model="endDate" type="date" class="w-full px-4 py-2 bg-secondary/30 dark:bg-zinc-800 border border-border/50 rounded-xl focus:border-teal-600 outline-none" />
           </div>
-          <button @click="fetchReport(); fetchExpenses(); fetchTransactions();" class="px-6 py-2 bg-teal-600 text-white rounded-xl hover:bg-teal-700 transition-colors">
+          <button @click="fetchReport(); fetchExpenses(); fetchTransactions(); fetchProfessionalsPerformance();" class="px-6 py-2 bg-teal-600 text-white rounded-xl hover:bg-teal-700 transition-colors">
             Filtrar
           </button>
           <button
@@ -450,6 +470,16 @@ const paymentsAriaLabel = computed(() => {
             <div class="flex items-center justify-center gap-2">
               <PhWallet class="w-4 h-4" />
               Transações
+            </div>
+          </button>
+          <button
+            @click="activeTab = 'desempenho'"
+            class="flex-1 px-4 py-3 text-sm font-medium transition-colors"
+            :class="activeTab === 'desempenho' ? 'text-teal-600 border-b-2 border-teal-600 bg-teal-50 dark:bg-teal-900/10' : 'text-muted hover:text-text'"
+          >
+            <div class="flex items-center justify-center gap-2">
+              <PhTrophy class="w-4 h-4" />
+              Desempenho
             </div>
           </button>
         </div>
@@ -759,6 +789,81 @@ const paymentsAriaLabel = computed(() => {
               <PhWallet class="w-12 h-12 mx-auto mb-4 opacity-50" />
               <p>Nenhuma transação neste período</p>
             </div>
+          </div>
+        </div>
+
+        <!-- Desempenho Tab -->
+        <div v-else-if="activeTab === 'desempenho'" class="p-6 space-y-6">
+          <div>
+            <h3 class="text-lg font-semibold text-text dark:text-white">Desempenho por Profissional</h3>
+            <p class="text-sm text-muted">{{ periodLabel }}</p>
+          </div>
+
+          <div v-if="professionalsPerformanceLoading" class="flex items-center justify-center py-20">
+            <div class="w-8 h-8 border-4 border-teal-600 border-t-transparent rounded-full animate-spin"></div>
+          </div>
+
+          <div v-else-if="professionalsPerformance.length === 0" class="text-center py-12 text-muted">
+            <PhTrophy class="w-12 h-12 mx-auto mb-4 opacity-50" />
+            <p>Nenhum profissional cadastrado</p>
+          </div>
+
+          <div v-else class="overflow-x-auto">
+            <table class="w-full text-sm">
+              <thead>
+                <tr class="border-b border-border/50 text-muted">
+                  <th class="w-8"></th>
+                  <th class="text-left py-2 font-medium">Profissional</th>
+                  <th class="text-right py-2 font-medium">Faturamento</th>
+                  <th class="text-right py-2 font-medium">Comissão</th>
+                  <th class="text-right py-2 font-medium">Atendimentos</th>
+                  <th class="text-right py-2 font-medium">Ticket Médio</th>
+                </tr>
+              </thead>
+              <tbody>
+                <template v-for="prof in professionalsPerformance" :key="prof.id">
+                  <tr
+                    tabindex="0"
+                    role="button"
+                    :aria-expanded="expandedProfessionalId === prof.id"
+                    :aria-label="`Ver serviços mais realizados por ${prof.name}`"
+                    @click="toggleProfessionalExpand(prof.id)"
+                    @keydown.enter.prevent="toggleProfessionalExpand(prof.id)"
+                    @keydown.space.prevent="toggleProfessionalExpand(prof.id)"
+                    class="border-b border-border/50 hover:bg-white dark:hover:bg-zinc-800 focus-visible:ring-2 focus-visible:ring-teal-600 cursor-pointer transition-colors"
+                  >
+                    <td class="py-3 text-muted">
+                      <PhCaretDown v-if="expandedProfessionalId === prof.id" class="w-4 h-4" />
+                      <PhCaretRight v-else class="w-4 h-4" />
+                    </td>
+                    <td class="py-3 font-medium text-text dark:text-white">{{ prof.name }}</td>
+                    <td class="py-3 text-right font-semibold text-teal-600">{{ formatCurrency(prof.revenue) }}</td>
+                    <td class="py-3 text-right text-danger">{{ formatCurrency(prof.commission) }}</td>
+                    <td class="py-3 text-right text-muted">{{ prof.services_count }}</td>
+                    <td class="py-3 text-right text-muted">{{ formatCurrency(prof.avg_ticket) }}</td>
+                  </tr>
+                  <tr v-if="expandedProfessionalId === prof.id" class="bg-secondary/20">
+                    <td colspan="6" class="p-4">
+                      <p class="text-xs font-medium text-muted mb-3">Serviços mais realizados</p>
+                      <div v-if="prof.top_services.length" class="space-y-2">
+                        <div
+                          v-for="(service, idx) in prof.top_services"
+                          :key="idx"
+                          class="flex items-center justify-between px-4 py-2 bg-white dark:bg-zinc-800 rounded-xl text-sm"
+                        >
+                          <span class="font-medium text-text dark:text-white">{{ service.name }}</span>
+                          <div class="flex items-center gap-4">
+                            <span class="text-muted">{{ service.count }}x</span>
+                            <span class="font-semibold text-teal-600">{{ formatCurrency(service.total) }}</span>
+                          </div>
+                        </div>
+                      </div>
+                      <p v-else class="text-sm text-muted">Nenhum atendimento no período</p>
+                    </td>
+                  </tr>
+                </template>
+              </tbody>
+            </table>
           </div>
         </div>
       </div>
