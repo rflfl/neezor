@@ -20,11 +20,15 @@ class Organization extends Model
         'plan',
         'provider_customer_id',
         'billing_document',
+        'loyalty_enabled',
+        'loyalty_points_per_currency_unit',
     ];
 
     protected $casts = [
         'status' => 'string',
         'plan' => 'string',
+        'loyalty_enabled' => 'boolean',
+        'loyalty_points_per_currency_unit' => 'decimal:2',
     ];
 
     /**
