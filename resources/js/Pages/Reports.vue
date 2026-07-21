@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, reactive, watch, nextTick, shallowRef, onBeforeUnmount } from 'vue';
-import { PhChartLine, PhCalendar, PhCurrencyCircleDollar, PhUsers, PhScissors, PhWallet, PhFunnel, PhReceipt, PhPlus, PhX, PhTrash, PhCreditCard, PhArrowUp, PhArrowDown, PhMinus } from '@phosphor-icons/vue';
+import { PhChartLine, PhCalendar, PhCurrencyCircleDollar, PhUsers, PhScissors, PhWallet, PhFunnel, PhReceipt, PhPlus, PhX, PhTrash, PhCreditCard, PhArrowUp, PhArrowDown, PhMinus, PhFilePdf } from '@phosphor-icons/vue';
 import { router } from '@inertiajs/vue3';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import MultiSelect from '@/Components/MultiSelect.vue';
@@ -15,6 +15,7 @@ const endDate = ref('');
 const report = ref<any>(null);
 const reportLoading = ref(false);
 const expenseLoading = ref(false);
+const pdfExporting = ref(false);
 const activeTab = ref<'resumo' | 'despesas' | 'pagamentos' | 'transacoes'>('resumo');
 const expenses = ref<any[]>([]);
 const showExpenseModal = ref(false);
@@ -153,6 +154,36 @@ async function fetchReport() {
     console.error('Erro ao carregar relatório:', e);
   } finally {
     reportLoading.value = false;
+  }
+}
+
+async function exportPdf() {
+  pdfExporting.value = true;
+  try {
+    const response = await fetch(`/api/reports/pdf?start_date=${startDate.value}&end_date=${endDate.value}`, {
+      headers: {
+        'Accept': 'application/pdf',
+        'X-Requested-With': 'XMLHttpRequest',
+      },
+    });
+
+    if (!response.ok) {
+      throw new Error(`Export failed with status ${response.status}`);
+    }
+
+    const blob = await response.blob();
+    const url = window.URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `relatorio-${startDate.value}_${endDate.value}.pdf`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    window.URL.revokeObjectURL(url);
+  } catch (error) {
+    console.error('Erro ao exportar PDF:', error);
+  } finally {
+    pdfExporting.value = false;
   }
 }
 
@@ -365,6 +396,15 @@ const paymentsAriaLabel = computed(() => {
           </div>
           <button @click="fetchReport(); fetchExpenses(); fetchTransactions();" class="px-6 py-2 bg-teal-600 text-white rounded-xl hover:bg-teal-700 transition-colors">
             Filtrar
+          </button>
+          <button
+            v-if="activeTab === 'resumo'"
+            @click="exportPdf"
+            :disabled="pdfExporting"
+            class="inline-flex items-center gap-2 px-6 py-2 border border-border/50 text-text dark:text-white rounded-xl hover:border-teal-600 hover:text-teal-600 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+          >
+            <PhFilePdf class="w-5 h-5" />
+            {{ pdfExporting ? 'Gerando...' : 'Exportar PDF' }}
           </button>
         </div>
       </div>
