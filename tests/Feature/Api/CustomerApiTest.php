@@ -4,6 +4,7 @@ namespace Tests\Feature\Api;
 
 use App\Models\Customer;
 use App\Models\DailyServiceEntry;
+use App\Models\LoyaltyPointTransaction;
 use App\Models\Organization;
 use App\Models\Professional;
 use App\Models\Service;
@@ -104,7 +105,7 @@ class CustomerApiTest extends TestCase
 
         $response->assertOk();
         $response->assertJsonStructure([
-            'stats' => ['total_spent', 'avg_ticket', 'total_visits', 'favorite_service', 'favorite_professional'],
+            'stats' => ['total_spent', 'avg_ticket', 'total_visits', 'favorite_service', 'favorite_professional', 'loyalty_balance'],
         ]);
 
         $stats = $response->json('stats');
@@ -113,6 +114,70 @@ class CustomerApiTest extends TestCase
         $this->assertEquals(0, $stats['total_visits']);
         $this->assertNull($stats['favorite_service']);
         $this->assertNull($stats['favorite_professional']);
+        $this->assertEquals(0, $stats['loyalty_balance']);
+    }
+
+    // test
+    public function test_stats_reports_loyalty_balance_from_ledger()
+    {
+        $customer = Customer::factory()->create();
+
+        LoyaltyPointTransaction::factory()->create([
+            'customer_id' => $customer->id,
+            'type' => 'earn',
+            'points' => 50,
+        ]);
+        LoyaltyPointTransaction::factory()->create([
+            'customer_id' => $customer->id,
+            'type' => 'redeem',
+            'points' => -20,
+        ]);
+
+        $response = $this->actingAs($this->user)
+            ->getJson("/api/customers/{$customer->id}");
+
+        $response->assertOk();
+        $this->assertEquals(30, $response->json('stats.loyalty_balance'));
+    }
+
+    // --- loyalty history endpoint ---
+
+    // test
+    public function test_loyalty_history_returns_paginated_ledger_rows_newest_first()
+    {
+        $customer = Customer::factory()->create();
+
+        $older = LoyaltyPointTransaction::factory()->create([
+            'customer_id' => $customer->id,
+            'type' => 'earn',
+            'points' => 10,
+            'created_at' => now()->subDay(),
+        ]);
+        $newer = LoyaltyPointTransaction::factory()->create([
+            'customer_id' => $customer->id,
+            'type' => 'earn',
+            'points' => 20,
+            'created_at' => now(),
+        ]);
+
+        $response = $this->actingAs($this->user)
+            ->getJson("/api/customers/{$customer->id}/loyalty-history");
+
+        $response->assertOk();
+        $ids = collect($response->json('data'))->pluck('id');
+        $this->assertEquals([$newer->id, $older->id], $ids->toArray());
+    }
+
+    // test
+    public function test_loyalty_history_returns_empty_paginated_response_when_no_ledger_rows()
+    {
+        $customer = Customer::factory()->create();
+
+        $response = $this->actingAs($this->user)
+            ->getJson("/api/customers/{$customer->id}/loyalty-history");
+
+        $response->assertOk();
+        $this->assertCount(0, $response->json('data'));
     }
 
     // test
