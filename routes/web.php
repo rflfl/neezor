@@ -73,6 +73,10 @@ Route::middleware([
         return Inertia::render('Settings');
     })->name('settings');
 
+    Route::get('/empresa', function () {
+        return Inertia::render('Organization');
+    })->name('organization');
+
     Route::get('/meus-dados', function () {
         return Inertia::render('MyData');
     })->name('my-data');

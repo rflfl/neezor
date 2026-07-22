@@ -14,6 +14,7 @@ import {
   PhReceipt,
   PhCreditCard,
   PhFolders,
+  PhBuildings,
 } from '@phosphor-icons/vue';
 
 export interface NavItem {
@@ -80,6 +81,7 @@ export function useNavigation(): NavigationConfig {
         label: 'Conta',
         defaultOpen: false,
         items: [
+          { name: 'Empresa', href: '/empresa', icon: PhBuildings },
           { name: 'Meus Dados', href: '/meus-dados', icon: PhUser },
           { name: 'Suporte', href: '/suporte', icon: PhQuestion },
           { name: 'Cobrança', href: '/billing', icon: PhCreditCard },

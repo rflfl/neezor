@@ -8,6 +8,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Support\Facades\Storage;
 
 class Organization extends Model
 {
@@ -22,6 +23,21 @@ class Organization extends Model
         'billing_document',
         'loyalty_enabled',
         'loyalty_points_per_currency_unit',
+        'cnpj',
+        'phone',
+        'email',
+        'logo_path',
+        'address_zip_code',
+        'address_street',
+        'address_number',
+        'address_complement',
+        'address_neighborhood',
+        'address_city',
+        'address_state',
+    ];
+
+    protected $appends = [
+        'logo_url',
     ];
 
     protected $casts = [
@@ -30,6 +46,11 @@ class Organization extends Model
         'loyalty_enabled' => 'boolean',
         'loyalty_points_per_currency_unit' => 'decimal:2',
     ];
+
+    public function getLogoUrlAttribute(): ?string
+    {
+        return $this->logo_path ? Storage::disk('public')->url($this->logo_path) : null;
+    }
 
     /**
      * Normalize the slug on assignment so every code path

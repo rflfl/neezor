@@ -11,6 +11,7 @@ use App\Http\Controllers\Api\LoyaltyAdjustmentController;
 use App\Http\Controllers\Api\MonthlyExpenseController;
 use App\Http\Controllers\Api\MyDataController;
 use App\Http\Controllers\Api\NotificationController;
+use App\Http\Controllers\Api\OrganizationController;
 use App\Http\Controllers\Api\OrganizationLoyaltySettingsController;
 use App\Http\Controllers\Api\OrganizationUserController;
 use App\Http\Controllers\Api\ProfessionalController;
@@ -77,6 +78,8 @@ Route::middleware(['auth', TenantMiddleware::class, 'throttle:120,1'])->group(fu
     Route::get('/organization/users', [OrganizationUserController::class, 'index']);
     Route::get('/organization/loyalty-settings', [OrganizationLoyaltySettingsController::class, 'show']);
     Route::put('/organization/loyalty-settings', [OrganizationLoyaltySettingsController::class, 'update']);
+    Route::get('/organization', [OrganizationController::class, 'show']);
+    Route::post('/organization', [OrganizationController::class, 'update']);
 
     // Reports
     Route::get('/reports', ReportsController::class);
