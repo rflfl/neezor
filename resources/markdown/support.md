@@ -8,20 +8,23 @@ Bem-vindo à documentação de suporte do **Neezor**, a plataforma de gestão pa
 
 1. [Primeiros Passos](#primeiros-passos)
 2. [Dashboard](#dashboard)
-3. [Agenda](#agenda)
-4. [Clientes](#clientes)
-5. [Profissionais](#profissionais)
-6. [Serviços](#servicos)
-7. [Categorias de Serviços](#categorias-de-servicos)
-8. [Categorias de Despesas](#categorias-de-despesas)
-9. [Lançamentos Diários](#lancamentos-diarios)
-10. [Caixa](#caixa)
-11. [Transações de Caixa](#transacoes-de-caixa)
-12. [Pacotes de Serviços](#pacotes-de-servicos)
-13. [Comissões](#comissoes)
-14. [Relatórios](#relatorios)
+3. [Notificações](#notificacoes)
+4. [Agenda](#agenda)
+5. [Clientes](#clientes)
+6. [Profissionais](#profissionais)
+7. [Serviços](#servicos)
+8. [Categorias de Serviços](#categorias-de-servicos)
+9. [Categorias de Despesas](#categorias-de-despesas)
+10. [Lançamentos Diários](#lancamentos-diarios)
+11. [Caixa](#caixa)
+12. [Transações de Caixa](#transacoes-de-caixa)
+13. [Pacotes de Serviços](#pacotes-de-servicos)
+14. [Empresa](#empresa)
 15. [Privacidade e LGPD](#privacidade-e-lgpd)
-16. [Dúvidas Frequentes FAQ](#duvidas-frequentes)
+16. [Programa de Fidelidade](#programa-de-fidelidade)
+17. [Comissões](#comissoes)
+18. [Relatórios](#relatorios)
+19. [Dúvidas Frequentes FAQ](#duvidas-frequentes)
 
 ---
 
@@ -98,6 +101,24 @@ O dashboard também exibe alertas como:
 3. Verifique se o caixa está aberto
 4. Acompanhe o faturamento ao longo do dia
 5. Use os números para planejar a agenda do dia seguinte
+
+---
+
+## Notificações
+
+O sino no topo da tela concentra os avisos importantes da sua operação, sem precisar navegar até cada tela para descobrir o que mudou.
+
+### Onde Encontrar
+
+Clique no ícone de sino no cabeçalho, em qualquer página do sistema. Um indicador vermelho aparece sobre o ícone quando há notificações não lidas.
+
+### Como Funciona
+
+1. Clique no sino para abrir a lista de notificações recentes
+2. Clique em uma notificação para marcá-la como lida e ser levado à tela relacionada (ex: um agendamento, um lançamento pendente)
+3. Use "Marcar todas como lidas" para limpar o indicador de uma vez
+
+> A lista é atualizada automaticamente em segundo plano, então novos avisos aparecem sem precisar recarregar a página.
 
 ---
 
@@ -253,7 +274,7 @@ As **Categorias de Serviços** organizam o catálogo de serviços do salão em a
 
 ### Onde Encontrar
 
-Acesse o menu **Cadastros** → **Categorias de Serviços** (ou **Serviços** → "Categorias"). Você também pode gerenciar pela rota `/categorias-servicos`.
+Acesse o menu **Cadastros** → **Categorias** (submenu) → **Categorias de Serviços**. Você também pode gerenciar pela rota `/categorias-servicos`.
 
 ### Cadastrar uma Categoria
 
@@ -290,7 +311,7 @@ As **Categorias de Despesas** organizam os gastos operacionais do salão (Água,
 
 ### Onde Encontrar
 
-Acesse o menu **Cadastros** → **Categorias de Despesas** (ou pela rota `/categorias-despesas`).
+Acesse o menu **Cadastros** → **Categorias** (submenu) → **Categorias de Despesas**. Você também pode gerenciar pela rota `/categorias-despesas`.
 
 ### Categorias Pré-definidas (Padrão do Sistema)
 
@@ -579,6 +600,36 @@ Os valores vendidos como pacote aparecem no **faturamento** (a partir da venda) 
 
 ---
 
+## Empresa
+
+A tela **Empresa** reúne os dados cadastrais do salão — informações usadas em recibos, comunicações e no cadastro fiscal, separadas dos seus dados pessoais de usuário.
+
+### Onde Encontrar
+
+No menu lateral, acesse **Conta** → **Empresa** (rota `/empresa`).
+
+### Campos Disponíveis
+
+- **Logo**: imagem do salão (JPG, PNG ou WEBP, até 2MB), exibida no cabeçalho de recibos e comunicações
+- **Nome do Salão**
+- **CNPJ**
+- **Telefone**
+- **E-mail de Contato**
+- **Endereço completo**: CEP, logradouro, número, complemento, bairro, cidade e UF
+
+### Quem Pode Editar
+
+Apenas usuários com perfil **administrador** podem alterar os dados da empresa. Demais perfis podem visualizar a tela, mas os campos ficam bloqueados para edição.
+
+### Como Atualizar
+
+1. Acesse **Empresa** no menu **Conta**
+2. Edite os campos desejados (CNPJ, telefone e CEP têm máscara automática)
+3. Para trocar a logo, clique em "Selecionar imagem"; para removê-la, clique em "Remover"
+4. Clique em "Salvar"
+
+---
+
 ## Privacidade e LGPD
 
 O Neezor está em conformidade com a **Lei Geral de Proteção de Dados (LGPD — Lei 13.709/2018)**. Esta seção explica quais dados pessoais o sistema armazena, como eles são usados e quais são os seus direitos.
@@ -606,6 +657,8 @@ Para operar a plataforma, o Neezor armazena:
 4. Clique em "Salvar"
 
 Todas as alterações ficam registradas e podem ser revisadas na tela de **Meus Dados**.
+
+> **Atenção**: a tela **Meus Dados** trata apenas dos seus dados pessoais como usuário. Os dados do salão (CNPJ, endereço, telefone comercial, logo) ficam na tela **Empresa** — veja [Empresa](#empresa).
 
 ### Exportação dos Seus Dados (Portabilidade)
 
@@ -666,6 +719,52 @@ Para proteger seus dados, o Neezor implementa:
 - **Política de soft delete** que preserva histórico sem perda de integridade
 
 > Em caso de incidente de segurança, a equipe do Neezor segue o procedimento de comunicação previsto na LGPD, notificando os titulares afetados e a ANPD quando aplicável.
+
+---
+
+## Programa de Fidelidade
+
+O **Programa de Fidelidade** permite que suas clientes acumulem pontos a cada atendimento pago e troquem esses pontos por desconto em atendimentos futuros.
+
+### Ativar o Programa
+
+1. No menu superior, acesse **Configurações**
+2. Na seção **Programa de Fidelização** (visível apenas para administradores), marque **"Ativar programa de fidelidade"**
+3. Informe **quantos pontos a cliente ganha por R$1 gasto** (ex: 1 ponto por real)
+4. Clique em "Salvar"
+
+> A regra de pontuação vale para **todo o salão** — não é possível configurar taxas diferentes por serviço ou por cliente.
+
+### Como as Clientes Ganham Pontos
+
+Sempre que um lançamento é marcado como **Pago**, o sistema credita automaticamente `valor do atendimento × pontos por real` à cliente, arredondando para baixo. Se um atendimento pago for editado (mudança de valor) ou excluído, os pontos são ajustados ou estornados automaticamente. Os pontos **não expiram**.
+
+### Consultar o Saldo de uma Cliente
+
+No cadastro da cliente (menu **Clientes** → selecione a cliente), a seção **Fidelização** mostra:
+- **Saldo atual de pontos**
+- **Histórico de transações**: data, tipo (Ganho, Resgate, Estorno, Reembolso ou Ajuste manual), motivo e quantidade de pontos de cada movimentação
+
+### Resgatar Pontos no Lançamento
+
+Ao registrar ou editar um **Lançamento Diário** para uma cliente com saldo de pontos:
+
+1. Selecione a cliente normalmente
+2. O campo **"Pontos a resgatar"** aparece, mostrando o saldo disponível
+3. Informe quantos pontos deseja resgatar — o sistema calcula e exibe o **desconto estimado** em tempo real
+4. Confirme o lançamento
+
+> O desconto nunca pode ser maior que o valor do atendimento, e a comissão da profissional é calculada sobre o **valor original** (sem o desconto de pontos) — o resgate não reduz a comissão.
+
+### Ajuste Manual de Pontos
+
+Administradores podem adicionar ou remover pontos manualmente de uma cliente (ex: correção de erro, bônus promocional):
+
+1. No cadastro da cliente, clique em **"Ajustar pontos"**
+2. Informe a quantidade (positiva para adicionar, negativa para remover) e o **motivo** (obrigatório)
+3. Confirme
+
+> O sistema não permite um ajuste que deixe o saldo da cliente negativo.
 
 ---
 
@@ -932,6 +1031,39 @@ R: Você verá a tela **"Consentimento necessário"** no próximo acesso, com a 
 
 **P: Posso revogar o consentimento?**
 R: O sistema registra consentimentos de aceite dos Termos de Uso e da Política de Privacidade. Para revogação ou exercício de outros direitos previstos na LGPD (acesso, correção, portabilidade, eliminação), entre em contato pelo **suporte@neezor.com.br** — a equipe orientará sobre o procedimento aplicável.
+
+### Notificações
+
+**P: O que aparece nas notificações?**
+R: Avisos sobre eventos relevantes da sua operação, como agendamentos e lançamentos que precisam de atenção. Clique no sino no topo da tela para ver a lista.
+
+**P: Como sei se tenho notificações novas?**
+R: Um indicador vermelho aparece sobre o ícone de sino quando há notificações não lidas.
+
+### Empresa
+
+**P: Qual a diferença entre "Meus Dados" e "Empresa"?**
+R: **Meus Dados** guarda suas informações pessoais como usuário (nome, e-mail, telefone, documento). **Empresa** guarda os dados do salão em si (CNPJ, endereço, telefone comercial e logo), usados em recibos e comunicações.
+
+**P: Quem pode editar os dados da empresa?**
+R: Apenas usuários com perfil **administrador**. Outros perfis podem visualizar a tela, mas os campos ficam bloqueados.
+
+**P: Qual o tamanho máximo da logo?**
+R: 2MB, nos formatos JPG, PNG ou WEBP.
+
+### Programa de Fidelidade
+
+**P: Preciso configurar algo para as clientes começarem a ganhar pontos?**
+R: Sim. Um administrador precisa ativar o programa e definir quantos pontos valem R$1 em **Configurações**. Enquanto estiver desativado, nenhum ponto é gerado.
+
+**P: Os pontos expiram?**
+R: Não, o saldo de pontos não tem prazo de validade.
+
+**P: O resgate de pontos afeta a comissão da profissional?**
+R: Não. A comissão é sempre calculada sobre o valor original do atendimento, antes do desconto de pontos.
+
+**P: Uma cliente pode ficar com saldo negativo de pontos?**
+R: Não. Tanto o resgate no lançamento quanto o ajuste manual são bloqueados se resultarem em saldo negativo.
 
 ### Segurança
 

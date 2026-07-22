@@ -27,6 +27,13 @@ class FortifyServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
+    }
+
+    /**
+     * Bootstrap any application services.
+     */
+    public function boot(): void
+    {
         $this->app->singleton(LogoutResponseContract::class, function () {
             return new class implements LogoutResponseContract
             {
@@ -41,13 +48,7 @@ class FortifyServiceProvider extends ServiceProvider
 
         $this->app->singleton(LoginResponseContract::class, AppLoginResponse::class);
         $this->app->singleton(RegisterResponseContract::class, AppRegisterResponse::class);
-    }
 
-    /**
-     * Bootstrap any application services.
-     */
-    public function boot(): void
-    {
         Fortify::createUsersUsing(CreateNewUser::class);
         Fortify::updateUserProfileInformationUsing(UpdateUserProfileInformation::class);
         Fortify::updateUserPasswordsUsing(UpdateUserPassword::class);

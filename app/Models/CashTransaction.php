@@ -12,7 +12,6 @@ class CashTransaction extends Model
     use BelongsToOrganization, HasFactory;
 
     protected $fillable = [
-        'cash_register_id',
         'created_by',
         'type',
         'payment_method',
@@ -25,11 +24,6 @@ class CashTransaction extends Model
         'type' => 'string',
         'payment_method' => 'string',
     ];
-
-    public function cashRegister(): BelongsTo
-    {
-        return $this->belongsTo(CashRegister::class);
-    }
 
     public function creator(): BelongsTo
     {

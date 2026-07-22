@@ -21,7 +21,7 @@ final readonly class AsaasPixAuthorization
             id: (string) ($payload['id'] ?? ''),
             customer: (string) ($payload['customer'] ?? ''),
             status: (string) ($payload['status'] ?? 'PENDING'),
-            qrCodePayload: isset($payload['qrCodePayload']) ? (string) $payload['qrCodePayload'] : null,
+            qrCodePayload: isset($payload['qrCode']) ? (string) $payload['qrCode'] : (isset($payload['qrCodePayload']) ? (string) $payload['qrCodePayload'] : null),
             qrCodeImage: isset($payload['qrCodeImage']) ? (string) $payload['qrCodeImage'] : null,
             nextDueDate: isset($payload['nextDueDate']) ? (string) $payload['nextDueDate'] : null,
             expiresAt: isset($payload['expiresAt']) ? (string) $payload['expiresAt'] : null,

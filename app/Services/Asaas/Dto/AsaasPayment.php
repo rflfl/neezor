@@ -15,6 +15,8 @@ final readonly class AsaasPayment
         public ?string $paymentDate,
         public ?string $refusalReason,
         public ?string $externalReference,
+        public ?string $bankSlipUrl = null,
+        public ?string $identificationField = null,
     ) {}
 
     public static function fromArray(array $payload): self
@@ -30,6 +32,8 @@ final readonly class AsaasPayment
             paymentDate: isset($payload['paymentDate']) ? (string) $payload['paymentDate'] : null,
             refusalReason: isset($payload['refusalReason']) ? (string) $payload['refusalReason'] : null,
             externalReference: isset($payload['externalReference']) ? (string) $payload['externalReference'] : null,
+            bankSlipUrl: isset($payload['bankSlipUrl']) ? (string) $payload['bankSlipUrl'] : null,
+            identificationField: isset($payload['identificationField']) ? (string) $payload['identificationField'] : null,
         );
     }
 }

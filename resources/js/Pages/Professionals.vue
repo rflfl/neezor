@@ -15,6 +15,7 @@ const professionals = ref([]);
 const search = ref('');
 const showModal = ref(false);
 const editingProfessional = ref(null);
+const organizationUsers = ref<{id: number; name: string; email: string; role: string}[]>([]);
 
 const initialState = {
   name: '',
@@ -22,6 +23,7 @@ const initialState = {
   email: '',
   default_commission_percentage: 40,
   active: true,
+  user_id: null as number | null,
 };
 const form = reactive({ ...initialState });
 const errors = ref<Record<string, string[]>>({});
@@ -36,6 +38,7 @@ const statusFilter = ref('all');
 
 onMounted(() => {
   fetchProfessionals();
+  fetchOrganizationUsers();
 });
 
 async function fetchProfessionals() {
@@ -47,6 +50,14 @@ async function fetchProfessionals() {
   }
 }
 
+async function fetchOrganizationUsers() {
+  try {
+    organizationUsers.value = await api.get('/organization/users');
+  } catch (e) {
+    console.error('Erro ao buscar usuários da organização:', e);
+  }
+}
+
 function openModal(professional = null) {
   if (professional) {
     editingProfessional.value = professional;
@@ -55,6 +66,7 @@ function openModal(professional = null) {
     form.email = professional.email || '';
     form.default_commission_percentage = professional.default_commission_percentage || 40;
     form.active = professional.active;
+    form.user_id = professional.user_id ?? null;
   } else {
     editingProfessional.value = null;
     Object.assign(form, initialState);
@@ -239,6 +251,16 @@ async function deleteProfessional(professional: any) {
             <div>
               <label class="block text-sm font-medium text-text dark:text-white mb-2">Comissão Padrão (%)</label>
               <input v-model="form.default_commission_percentage" type="number" min="0" max="100" step="0.01" class="w-full px-4 py-2 bg-secondary/30 dark:bg-zinc-800 border border-border/50 rounded-xl focus:border-teal-600 focus:ring-2 focus:ring-teal-600/20 outline-none" />
+            </div>
+            <div>
+              <label class="block text-sm font-medium text-text dark:text-white mb-2">Usuário vinculado</label>
+              <select v-model="form.user_id" class="w-full px-4 py-2 bg-secondary/30 dark:bg-zinc-800 border border-border/50 rounded-xl focus:border-teal-600 focus:ring-2 focus:ring-teal-600/20 outline-none">
+                <option :value="null">Nenhum</option>
+                <option v-for="orgUser in organizationUsers" :key="orgUser.id" :value="orgUser.id">
+                  {{ orgUser.name }} ({{ orgUser.role === 'admin' ? 'Admin' : 'Atendente' }})
+                </option>
+              </select>
+              <p class="text-xs text-muted mt-1">Permite que o usuário veja só os próprios dados no Dashboard de Desempenho</p>
             </div>
             <label class="flex items-center gap-2 cursor-pointer">
               <input type="checkbox" v-model="form.active" class="w-4 h-4 rounded border-border text-teal-600" />

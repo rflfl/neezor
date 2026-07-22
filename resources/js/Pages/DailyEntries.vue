@@ -1,15 +1,13 @@
 <script setup lang="ts">
-import { ref, reactive, onMounted, computed } from 'vue';
+import { ref, reactive, onMounted, computed, watch } from 'vue';
 import { PhClipboardText, PhPlus, PhX, PhPencil, PhTrash, PhCurrencyCircleDollar, PhUser, PhScissors, PhWarningCircle } from '@phosphor-icons/vue';
 import { usePage, router } from '@inertiajs/vue3';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import { useApi, localDateStr } from '@/composables/useApi';
-import { useCashRegisterStatus, refresh, recordFailure } from '@/composables/useCashRegisterStatus';
 import { PAYMENT_METHODS, PAYMENT_METHOD_LABELS } from '@/lib/paymentMethod';
 
 const page = usePage();
 const api = useApi();
-const { state } = useCashRegisterStatus();
 
 const entries = ref([]);
 const customers = ref([]);
@@ -32,11 +30,33 @@ const initialState = {
   professional_percentage: 40,
   payment_status: 'pending',
   payment_method: 'cash',
+  loyalty_points_redeemed: null as number | null,
   notes: '',
 };
 const form = reactive({ ...initialState });
 const errors = ref<Record<string, string[]>>({});
 const loading = ref(false);
+
+const loyaltyEnabled = ref(false);
+const loyaltyRatio = ref(1);
+const selectedCustomerBalance = ref(0);
+
+const loyaltyDiscountPreview = computed(() => {
+  if (!form.loyalty_points_redeemed || loyaltyRatio.value <= 0) return 0;
+  return form.loyalty_points_redeemed / loyaltyRatio.value;
+});
+
+watch(() => form.customer_id, async (customerId) => {
+  selectedCustomerBalance.value = 0;
+  form.loyalty_points_redeemed = null;
+  if (!customerId || !loyaltyEnabled.value) return;
+  try {
+    const data = await api.get(`/customers/${customerId}`);
+    selectedCustomerBalance.value = data?.stats?.loyalty_balance || 0;
+  } catch {
+    selectedCustomerBalance.value = 0;
+  }
+});
 
 const paymentStatusLabels: Record<string, string> = {
   pending: 'Pendente',
@@ -53,14 +73,24 @@ function humanMessage(e: any): string {
 }
 
 onMounted(() => {
-  const url = new URL(page.value.url, window.location.origin);
+  const url = new URL(page.url, window.location.origin);
   urlFilterPaymentMethod.value = url.searchParams.get('payment_method');
   urlFilterStartDate.value = url.searchParams.get('start_date');
   urlFilterEndDate.value = url.searchParams.get('end_date');
   fetchEntries();
   fetchRelatedData();
-  refresh().catch(e => console.error('Erro ao buscar caixa:', e));
+  fetchLoyaltySettings();
 });
+
+async function fetchLoyaltySettings() {
+  try {
+    const settings = await api.get<{ enabled: boolean; points_per_currency_unit: number }>('/organization/loyalty-settings');
+    loyaltyEnabled.value = settings.enabled;
+    loyaltyRatio.value = settings.points_per_currency_unit;
+  } catch {
+    loyaltyEnabled.value = false;
+  }
+}
 
 async function fetchEntries() {
   loadError.value = null;
@@ -132,20 +162,20 @@ async function saveEntry() {
   loading.value = true;
   errors.value = {};
   try {
+    const payload: Record<string, unknown> = { ...form };
+    if (!payload.loyalty_points_redeemed) {
+      delete payload.loyalty_points_redeemed;
+    }
     if (editingEntry.value) {
-      await api.put(`/daily-service-entries/${editingEntry.value.id}`, { ...form });
+      await api.put(`/daily-service-entries/${editingEntry.value.id}`, payload);
     } else {
-      await api.post('/daily-service-entries', { ...form });
+      await api.post('/daily-service-entries', payload);
     }
     closeModal();
     fetchEntries();
-    try { await refresh(); } catch (_) { console.error('Erro ao buscar caixa:', _); }
   } catch (e: any) {
     if (e.response?.data?.errors) {
       errors.value = e.response.data.errors;
-    }
-    if (e.response?.data?.cash_register_state) {
-      recordFailure(e.response.data.cash_register_state);
     }
     console.error('Erro ao salvar lancamento:', e);
   } finally {
@@ -159,11 +189,7 @@ async function deleteEntry(entry: any) {
     try {
       await api.delete(`/daily-service-entries/${entry.id}`);
       fetchEntries();
-      try { await refresh(); } catch (_) { console.error('Erro ao buscar caixa:', _); }
     } catch (e: any) {
-      if (e.response?.data?.cash_register_state) {
-        recordFailure(e.response.data.cash_register_state);
-      }
       console.error('Erro ao excluir lancamento:', e);
     } finally {
       loading.value = false;
@@ -233,18 +259,7 @@ const dayTotals = computed(() => {
           <h2 class="text-2xl font-bold text-text dark:text-white">Lançamentos do Dia</h2>
           <p class="text-muted">Registre os atendimentos realizados</p>
         </div>
-        <span v-if="state.state !== 'open'" class="cursor-help" :title="'Caixa fechado. Abra o caixa para registrar lançamentos.'">
-          <button
-            @click="openModal()"
-            disabled
-            class="inline-flex items-center gap-2 px-4 py-2 bg-teal-600 text-white rounded-xl opacity-50 cursor-not-allowed"
-          >
-            <PhPlus class="w-5 h-5" />
-            Novo Lançamento
-          </button>
-        </span>
         <button
-          v-else
           @click="openModal()"
           class="inline-flex items-center gap-2 px-4 py-2 bg-teal-600 text-white rounded-xl hover:bg-teal-700 transition-colors"
         >
@@ -386,9 +401,6 @@ const dayTotals = computed(() => {
           <PhClipboardText class="w-12 h-12 mx-auto mb-4 opacity-50" />
            <p v-if="urlFilterStartDate">Nenhum atendimento encontrado no período {{ formatDateBR(urlFilterStartDate) }} → {{ formatDateBR(urlFilterEndDate) }}.</p>
            <p v-else>Você ainda não registrou nenhum atendimento em {{ formatDateBR(selectedDate) }}.</p>
-          <p v-if="state.state === 'closed'" class="text-sm mt-2 opacity-75">
-            Abra o caixa para registrar um novo atendimento.
-          </p>
         </div>
       </div>
 
@@ -440,6 +452,22 @@ const dayTotals = computed(() => {
             <div>
               <label class="block text-sm font-medium text-text dark:text-white mb-2">% Comissão Profissional *</label>
               <input v-model="form.professional_percentage" type="number" step="0.01" min="0" max="100" required class="w-full px-4 py-2 bg-secondary/30 dark:bg-zinc-800 border border-border/50 rounded-xl focus:border-teal-600 focus:ring-2 focus:ring-teal-600/20 outline-none" />
+            </div>
+            <div v-if="loyaltyEnabled && selectedCustomerBalance > 0">
+              <label class="block text-sm font-medium text-text dark:text-white mb-2">
+                Pontos a resgatar (saldo: {{ selectedCustomerBalance }})
+              </label>
+              <input
+                v-model.number="form.loyalty_points_redeemed"
+                type="number"
+                step="1"
+                min="0"
+                :max="selectedCustomerBalance"
+                class="w-full px-4 py-2 bg-secondary/30 dark:bg-zinc-800 border border-border/50 rounded-xl focus:border-teal-600 focus:ring-2 focus:ring-teal-600/20 outline-none"
+              />
+              <p v-if="loyaltyDiscountPreview > 0" class="mt-1 text-sm text-teal-600">
+                Desconto estimado: {{ formatCurrency(loyaltyDiscountPreview) }}
+              </p>
             </div>
             <div class="grid grid-cols-2 gap-4">
               <div>

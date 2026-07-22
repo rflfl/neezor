@@ -2,6 +2,7 @@
 
 namespace App\Services\Billing;
 
+use App\Enums\Billing\PaymentMethod;
 use App\Enums\Billing\SubscriptionStatus;
 use App\Exceptions\Billing\AsaasValidationException;
 use App\Exceptions\Billing\NoActiveSubscriptionException;
@@ -91,17 +92,28 @@ class ManualBillingProvider implements BillingProvider
         }
 
         return DB::transaction(function () use ($subscription, $plan, $actor, $organization) {
-            $subscription->update([
-                'plan_id' => $plan->id,
-            ]);
+            if ($subscription->status === 'trialing') {
+                $subscription->update([
+                    'plan_id' => $plan->id,
+                    'scheduled_plan_id' => null,
+                    'scheduled_plan_starts_at' => null,
+                ]);
+
+                $organization->update([
+                    'plan' => $plan->slug,
+                ]);
+            } else {
+                $scheduledStartsAt = $subscription->current_period_end ?? now();
+
+                $subscription->update([
+                    'scheduled_plan_id' => $plan->id,
+                    'scheduled_plan_starts_at' => $scheduledStartsAt,
+                ]);
+            }
 
             if ($actor !== null) {
                 $subscription->forceFill(['plan_changed_by_user_id' => $actor->id])->save();
             }
-
-            $organization->update([
-                'plan' => $plan->slug,
-            ]);
 
             return $subscription->fresh();
         });
@@ -205,8 +217,15 @@ class ManualBillingProvider implements BillingProvider
         // No-op for MVP. The audit log consumer (task_06) will handle this.
     }
 
-    public function subscribe(Organization $organization, string $document, string $email, ?User $actor = null): array
-    {
+    public function subscribe(
+        Organization $organization,
+        string $document,
+        string $email,
+        ?User $actor = null,
+        ?PaymentMethod $method = null,            // ignored by Manual
+        ?array $creditCard = null,                // ignored by Manual
+        ?array $creditCardHolderInfo = null,      // ignored by Manual
+    ): array {
         throw new AsaasValidationException(
             'The subscribe flow is only available for Asaas tenants. Pre-release tenants continue to pay the founder manually.',
         );

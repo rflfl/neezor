@@ -1,11 +1,11 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, reactive, watch, nextTick, shallowRef, onBeforeUnmount } from 'vue';
-import { PhChartLine, PhCalendar, PhCurrencyCircleDollar, PhUsers, PhScissors, PhWallet, PhFunnel, PhReceipt, PhPlus, PhX, PhTrash, PhCreditCard } from '@phosphor-icons/vue';
+import { PhChartLine, PhCalendar, PhCurrencyCircleDollar, PhUsers, PhScissors, PhWallet, PhFunnel, PhReceipt, PhPlus, PhX, PhTrash, PhCreditCard, PhArrowUp, PhArrowDown, PhMinus, PhFilePdf, PhTrophy, PhCaretDown, PhCaretRight } from '@phosphor-icons/vue';
 import { router } from '@inertiajs/vue3';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import MultiSelect from '@/Components/MultiSelect.vue';
 import { firstError } from '@/lib/utils';
-import { PAYMENT_METHOD_LABELS } from '@/lib/paymentMethod';
+import { PAYMENT_METHODS, PAYMENT_METHOD_LABELS } from '@/lib/paymentMethod';
 import { useApi, localDateStr } from '@/composables/useApi';
 
 const api = useApi();
@@ -15,10 +15,36 @@ const endDate = ref('');
 const report = ref<any>(null);
 const reportLoading = ref(false);
 const expenseLoading = ref(false);
-const activeTab = ref<'resumo' | 'despesas' | 'pagamentos'>('resumo');
+const pdfExporting = ref(false);
+const activeTab = ref<'resumo' | 'despesas' | 'pagamentos' | 'transacoes' | 'desempenho'>('resumo');
+const professionalsPerformance = ref<any[]>([]);
+const professionalsPerformanceLoading = ref(false);
+const expandedProfessionalId = ref<number | null>(null);
 const expenses = ref<any[]>([]);
 const showExpenseModal = ref(false);
 const editingExpense = ref<any>(null);
+
+const transactions = ref<any[]>([]);
+const transactionLoading = ref(false);
+const showTransactionModal = ref(false);
+const transactionErrors = ref<Record<string, string[]>>({});
+
+type TransactionType = 'income' | 'expense' | 'withdrawal' | 'supply';
+
+const transactionTypeConfig: Record<TransactionType, { label: string; singular: string; color: string; icon: any }> = {
+  income: { label: 'Entradas', singular: 'Entrada', color: 'text-green-600', icon: PhArrowUp },
+  expense: { label: 'Saídas', singular: 'Saída', color: 'text-red-600', icon: PhArrowDown },
+  withdrawal: { label: 'Sangrias', singular: 'Sangria', color: 'text-orange-600', icon: PhMinus },
+  supply: { label: 'Suprimentos', singular: 'Suprimento', color: 'text-blue-600', icon: PhPlus },
+};
+
+const transactionInitialState = {
+  type: 'income' as TransactionType,
+  payment_method: 'cash',
+  amount: 0,
+  description: '',
+};
+const transactionForm = reactive({ ...transactionInitialState });
 
 const expenseInitialState = {
   expense_date: localDateStr(),
@@ -119,6 +145,8 @@ onMounted(() => {
   fetchReport();
   fetchExpenses();
   fetchExpenseCategoryOptions();
+  fetchTransactions();
+  fetchProfessionalsPerformance();
 });
 
 async function fetchReport() {
@@ -131,6 +159,52 @@ async function fetchReport() {
   } finally {
     reportLoading.value = false;
   }
+}
+
+async function exportPdf() {
+  pdfExporting.value = true;
+  try {
+    const response = await fetch(`/api/reports/pdf?start_date=${startDate.value}&end_date=${endDate.value}`, {
+      headers: {
+        'Accept': 'application/pdf',
+        'X-Requested-With': 'XMLHttpRequest',
+      },
+    });
+
+    if (!response.ok) {
+      throw new Error(`Export failed with status ${response.status}`);
+    }
+
+    const blob = await response.blob();
+    const url = window.URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `relatorio-${startDate.value}_${endDate.value}.pdf`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    window.URL.revokeObjectURL(url);
+  } catch (error) {
+    console.error('Erro ao exportar PDF:', error);
+  } finally {
+    pdfExporting.value = false;
+  }
+}
+
+async function fetchProfessionalsPerformance() {
+  professionalsPerformanceLoading.value = true;
+  try {
+    const data = await api.get(`/reports/professionals-performance?start_date=${startDate.value}&end_date=${endDate.value}`);
+    professionalsPerformance.value = data || [];
+  } catch (e) {
+    console.error('Erro ao carregar desempenho de profissionais:', e);
+  } finally {
+    professionalsPerformanceLoading.value = false;
+  }
+}
+
+function toggleProfessionalExpand(id: number) {
+  expandedProfessionalId.value = expandedProfessionalId.value === id ? null : id;
 }
 
 async function fetchExpenses() {
@@ -158,6 +232,66 @@ async function fetchExpenseCategoryOptions() {
 
 function formatCurrency(value: number) {
   return new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(value || 0);
+}
+
+async function fetchTransactions() {
+  try {
+    const params = new URLSearchParams();
+    params.set('start_date', startDate.value);
+    params.set('end_date', endDate.value);
+    const data = await api.get(`/cash-transactions?${params.toString()}`);
+    transactions.value = data.data || [];
+  } catch (e) {
+    console.error('Erro ao buscar transações:', e);
+  }
+}
+
+function openTransactionModal(type: TransactionType) {
+  Object.assign(transactionForm, transactionInitialState);
+  transactionForm.type = type;
+  transactionErrors.value = {};
+  showTransactionModal.value = true;
+}
+
+function closeTransactionModal() {
+  showTransactionModal.value = false;
+  Object.assign(transactionForm, transactionInitialState);
+  transactionErrors.value = {};
+}
+
+async function saveTransaction() {
+  transactionLoading.value = true;
+  transactionErrors.value = {};
+  try {
+    await api.post('/cash-transactions', { ...transactionForm });
+    closeTransactionModal();
+    fetchTransactions();
+    fetchReport();
+  } catch (e: any) {
+    transactionErrors.value = e.response?.data?.errors || {};
+    console.error('Erro ao salvar transação:', e);
+  } finally {
+    transactionLoading.value = false;
+  }
+}
+
+async function deleteTransaction(transaction: any) {
+  if (confirm(`Tem certeza que deseja excluir a transação de ${formatCurrency(transaction.amount)}?`)) {
+    transactionLoading.value = true;
+    try {
+      await api.delete(`/cash-transactions/${transaction.id}`);
+      fetchTransactions();
+      fetchReport();
+    } catch (e: any) {
+      console.error('Erro ao excluir transação:', e);
+    } finally {
+      transactionLoading.value = false;
+    }
+  }
+}
+
+function formatDateTime(dateStr: string) {
+  return new Date(dateStr).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 }
 
 function openExpenseModal(expense = null) {
@@ -280,8 +414,17 @@ const paymentsAriaLabel = computed(() => {
             <label class="block text-sm text-muted mb-1">Data Final</label>
             <input v-model="endDate" type="date" class="w-full px-4 py-2 bg-secondary/30 dark:bg-zinc-800 border border-border/50 rounded-xl focus:border-teal-600 outline-none" />
           </div>
-          <button @click="fetchReport(); fetchExpenses();" class="px-6 py-2 bg-teal-600 text-white rounded-xl hover:bg-teal-700 transition-colors">
+          <button @click="fetchReport(); fetchExpenses(); fetchTransactions(); fetchProfessionalsPerformance();" class="px-6 py-2 bg-teal-600 text-white rounded-xl hover:bg-teal-700 transition-colors">
             Filtrar
+          </button>
+          <button
+            v-if="activeTab === 'resumo'"
+            @click="exportPdf"
+            :disabled="pdfExporting"
+            class="inline-flex items-center gap-2 px-6 py-2 border border-border/50 text-text dark:text-white rounded-xl hover:border-teal-600 hover:text-teal-600 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+          >
+            <PhFilePdf class="w-5 h-5" />
+            {{ pdfExporting ? 'Gerando...' : 'Exportar PDF' }}
           </button>
         </div>
       </div>
@@ -317,6 +460,26 @@ const paymentsAriaLabel = computed(() => {
             <div class="flex items-center justify-center gap-2">
               <PhCreditCard class="w-4 h-4" />
               Pagamentos
+            </div>
+          </button>
+          <button
+            @click="activeTab = 'transacoes'"
+            class="flex-1 px-4 py-3 text-sm font-medium transition-colors"
+            :class="activeTab === 'transacoes' ? 'text-teal-600 border-b-2 border-teal-600 bg-teal-50 dark:bg-teal-900/10' : 'text-muted hover:text-text'"
+          >
+            <div class="flex items-center justify-center gap-2">
+              <PhWallet class="w-4 h-4" />
+              Transações
+            </div>
+          </button>
+          <button
+            @click="activeTab = 'desempenho'"
+            class="flex-1 px-4 py-3 text-sm font-medium transition-colors"
+            :class="activeTab === 'desempenho' ? 'text-teal-600 border-b-2 border-teal-600 bg-teal-50 dark:bg-teal-900/10' : 'text-muted hover:text-text'"
+          >
+            <div class="flex items-center justify-center gap-2">
+              <PhTrophy class="w-4 h-4" />
+              Desempenho
             </div>
           </button>
         </div>
@@ -563,6 +726,146 @@ const paymentsAriaLabel = computed(() => {
             <p>Nenhum lançamento pago no período</p>
           </div>
         </div>
+
+        <!-- Transações Tab -->
+        <div v-else-if="activeTab === 'transacoes'" class="p-6 space-y-6">
+          <div>
+            <h3 class="text-lg font-semibold text-text dark:text-white">Transações do Período</h3>
+            <p class="text-sm text-muted">{{ periodLabel }}</p>
+          </div>
+
+          <!-- Type totals + quick launch -->
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <button
+              v-for="(config, type) in transactionTypeConfig"
+              :key="type"
+              type="button"
+              @click="openTransactionModal(type as TransactionType)"
+              class="bg-secondary/30 rounded-2xl p-4 text-left hover:bg-secondary/50 transition-colors"
+            >
+              <div class="flex items-center gap-2 mb-2">
+                <component :is="config.icon" class="w-5 h-5" :class="config.color" />
+                <span class="text-sm text-muted">{{ config.label }}</span>
+              </div>
+              <p class="text-xl font-bold" :class="config.color">{{ formatCurrency(report?.cash_transactions?.[type] || 0) }}</p>
+              <p class="text-xs text-muted mt-1 flex items-center gap-1">
+                <PhPlus class="w-3 h-3" />
+                Lançar {{ config.singular.toLowerCase() }}
+              </p>
+            </button>
+          </div>
+
+          <!-- Transactions List -->
+          <div class="space-y-3">
+            <div
+              v-for="transaction in transactions"
+              :key="transaction.id"
+              class="bg-secondary/30 rounded-2xl p-4 flex items-center justify-between"
+            >
+              <div class="flex items-start gap-3">
+                <div class="w-10 h-10 rounded-lg bg-primary/10 flex items-center justify-center">
+                  <component :is="transactionTypeConfig[transaction.type as TransactionType]?.icon" class="w-5 h-5" :class="transactionTypeConfig[transaction.type as TransactionType]?.color" />
+                </div>
+                <div>
+                  <p class="font-medium text-text dark:text-white">{{ transaction.description }}</p>
+                  <div class="flex items-center gap-2 text-sm text-muted flex-wrap">
+                    <span class="px-2 py-0.5 bg-secondary/50 rounded-full text-xs">{{ transactionTypeConfig[transaction.type as TransactionType]?.singular }}</span>
+                    <span v-if="transaction.payment_method" class="px-2 py-0.5 bg-secondary/50 rounded-full text-xs">
+                      {{ PAYMENT_METHOD_LABELS[transaction.payment_method] }}
+                    </span>
+                    <span>{{ formatDateTime(transaction.created_at) }}</span>
+                  </div>
+                </div>
+              </div>
+              <div class="flex items-center gap-2">
+                <span class="font-semibold" :class="transactionTypeConfig[transaction.type as TransactionType]?.color">{{ formatCurrency(transaction.amount) }}</span>
+                <button @click="deleteTransaction(transaction)" :disabled="transactionLoading" class="p-2 text-muted hover:text-red-600 transition-colors disabled:opacity-50 disabled:cursor-not-allowed">
+                  <PhTrash class="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+
+            <div v-if="transactions.length === 0" class="text-center py-12 text-muted">
+              <PhWallet class="w-12 h-12 mx-auto mb-4 opacity-50" />
+              <p>Nenhuma transação neste período</p>
+            </div>
+          </div>
+        </div>
+
+        <!-- Desempenho Tab -->
+        <div v-else-if="activeTab === 'desempenho'" class="p-6 space-y-6">
+          <div>
+            <h3 class="text-lg font-semibold text-text dark:text-white">Desempenho por Profissional</h3>
+            <p class="text-sm text-muted">{{ periodLabel }}</p>
+          </div>
+
+          <div v-if="professionalsPerformanceLoading" class="flex items-center justify-center py-20">
+            <div class="w-8 h-8 border-4 border-teal-600 border-t-transparent rounded-full animate-spin"></div>
+          </div>
+
+          <div v-else-if="professionalsPerformance.length === 0" class="text-center py-12 text-muted">
+            <PhTrophy class="w-12 h-12 mx-auto mb-4 opacity-50" />
+            <p>Nenhum profissional cadastrado</p>
+          </div>
+
+          <div v-else class="overflow-x-auto">
+            <table class="w-full text-sm">
+              <thead>
+                <tr class="border-b border-border/50 text-muted">
+                  <th class="w-8"></th>
+                  <th class="text-left py-2 font-medium">Profissional</th>
+                  <th class="text-right py-2 font-medium">Faturamento</th>
+                  <th class="text-right py-2 font-medium">Comissão</th>
+                  <th class="text-right py-2 font-medium">Atendimentos</th>
+                  <th class="text-right py-2 font-medium">Ticket Médio</th>
+                </tr>
+              </thead>
+              <tbody>
+                <template v-for="prof in professionalsPerformance" :key="prof.id">
+                  <tr
+                    tabindex="0"
+                    role="button"
+                    :aria-expanded="expandedProfessionalId === prof.id"
+                    :aria-label="`Ver serviços mais realizados por ${prof.name}`"
+                    @click="toggleProfessionalExpand(prof.id)"
+                    @keydown.enter.prevent="toggleProfessionalExpand(prof.id)"
+                    @keydown.space.prevent="toggleProfessionalExpand(prof.id)"
+                    class="border-b border-border/50 hover:bg-white dark:hover:bg-zinc-800 focus-visible:ring-2 focus-visible:ring-teal-600 cursor-pointer transition-colors"
+                  >
+                    <td class="py-3 text-muted">
+                      <PhCaretDown v-if="expandedProfessionalId === prof.id" class="w-4 h-4" />
+                      <PhCaretRight v-else class="w-4 h-4" />
+                    </td>
+                    <td class="py-3 font-medium text-text dark:text-white">{{ prof.name }}</td>
+                    <td class="py-3 text-right font-semibold text-teal-600">{{ formatCurrency(prof.revenue) }}</td>
+                    <td class="py-3 text-right text-danger">{{ formatCurrency(prof.commission) }}</td>
+                    <td class="py-3 text-right text-muted">{{ prof.services_count }}</td>
+                    <td class="py-3 text-right text-muted">{{ formatCurrency(prof.avg_ticket) }}</td>
+                  </tr>
+                  <tr v-if="expandedProfessionalId === prof.id" class="bg-secondary/20">
+                    <td colspan="6" class="p-4">
+                      <p class="text-xs font-medium text-muted mb-3">Serviços mais realizados</p>
+                      <div v-if="prof.top_services.length" class="space-y-2">
+                        <div
+                          v-for="(service, idx) in prof.top_services"
+                          :key="idx"
+                          class="flex items-center justify-between px-4 py-2 bg-white dark:bg-zinc-800 rounded-xl text-sm"
+                        >
+                          <span class="font-medium text-text dark:text-white">{{ service.name }}</span>
+                          <div class="flex items-center gap-4">
+                            <span class="text-muted">{{ service.count }}x</span>
+                            <span class="font-semibold text-teal-600">{{ formatCurrency(service.total) }}</span>
+                          </div>
+                        </div>
+                      </div>
+                      <p v-else class="text-sm text-muted">Nenhum atendimento no período</p>
+                    </td>
+                  </tr>
+                </template>
+              </tbody>
+            </table>
+          </div>
+        </div>
       </div>
 
       <!-- Expense Modal -->
@@ -605,6 +908,52 @@ const paymentsAriaLabel = computed(() => {
               </button>
               <button type="submit" :disabled="expenseLoading" class="px-4 py-2 bg-teal-600 text-white rounded-xl hover:bg-teal-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed">
                 {{ editingExpense ? 'Salvar' : 'Criar' }}
+              </button>
+            </div>
+          </form>
+        </div>
+      </div>
+
+      <!-- Transaction Modal -->
+      <div v-if="showTransactionModal" class="fixed inset-0 z-50 flex items-center justify-center p-4">
+        <div class="absolute inset-0 bg-black/50" @click="closeTransactionModal"></div>
+        <div class="relative w-full max-w-md bg-white dark:bg-zinc-900 rounded-2xl p-6 shadow-xl animate-scale-in max-h-[90vh] overflow-y-auto">
+          <div class="flex items-center justify-between mb-6">
+            <h3 class="text-xl font-semibold text-text dark:text-white">
+              Nova {{ transactionTypeConfig[transactionForm.type].singular }}
+            </h3>
+            <button @click="closeTransactionModal" class="p-2 text-muted hover:text-text">
+              <PhX class="w-5 h-5" />
+            </button>
+          </div>
+
+          <form @submit.prevent="saveTransaction" class="space-y-4">
+            <div>
+              <label class="block text-sm font-medium text-text dark:text-white mb-2">Descrição *</label>
+              <input v-model="transactionForm.description" type="text" required class="w-full px-4 py-2 bg-secondary/30 dark:bg-zinc-800 border border-border/50 rounded-xl focus:border-teal-600 focus:ring-2 focus:ring-teal-600/20 outline-none" />
+            </div>
+            <div class="grid grid-cols-2 gap-4">
+              <div>
+                <label class="block text-sm font-medium text-text dark:text-white mb-2">Valor (R$) *</label>
+                <input v-model="transactionForm.amount" type="number" step="0.01" min="0.01" required class="w-full px-4 py-2 bg-secondary/30 dark:bg-zinc-800 border border-border/50 rounded-xl focus:border-teal-600 focus:ring-2 focus:ring-teal-600/20 outline-none" />
+              </div>
+              <div>
+                <label class="block text-sm font-medium text-text dark:text-white mb-2">Forma de Pagamento</label>
+                <select v-model="transactionForm.payment_method" class="w-full px-4 py-2 bg-secondary/30 dark:bg-zinc-800 border border-border/50 rounded-xl focus:border-teal-600 focus:ring-2 focus:ring-teal-600/20 outline-none">
+                  <option v-for="m in PAYMENT_METHODS" :key="m" :value="m">{{ PAYMENT_METHOD_LABELS[m] }}</option>
+                </select>
+              </div>
+            </div>
+            <div v-if="Object.keys(transactionErrors).length" class="text-sm text-red-600 space-y-1">
+              <p v-for="(error, key) in transactionErrors" :key="key">{{ Array.isArray(error) ? error[0] : error }}</p>
+            </div>
+
+            <div class="flex justify-end gap-3 pt-4">
+              <button type="button" @click="closeTransactionModal" class="px-4 py-2 text-muted hover:text-text transition-colors">
+                Cancelar
+              </button>
+              <button type="submit" :disabled="transactionLoading" class="px-4 py-2 bg-teal-600 text-white rounded-xl hover:bg-teal-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed">
+                Criar
               </button>
             </div>
           </form>

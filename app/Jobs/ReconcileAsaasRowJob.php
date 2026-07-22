@@ -125,6 +125,7 @@ final class ReconcileAsaasRowJob implements ShouldQueue
             $organization = $subscription->organization;
             if ($organization) {
                 $this->applyStatusDrift($subscription, $remote, $organization, $auditLogger);
+                $this->applyPriceDrift($subscription, $remote, $organization, $auditLogger);
             }
 
             Log::info('[subscriptions:reconcile-asaas] Reconciled', [
@@ -201,6 +202,67 @@ final class ReconcileAsaasRowJob implements ShouldQueue
             'subscription_id' => $local->id,
             'local_next' => $localNext?->toIso8601String(),
             'remote_next' => $remoteNext->toIso8601String(),
+        ]);
+    }
+
+    /**
+     * Detect price drift left behind by a `changePlan()` call whose
+     * `updateSubscriptionValue` remote call failed (see
+     * `AsaasBillingProvider::changePlan`, which already audit-logs
+     * `subscription.asaas_price_drift` at failure time). This is a
+     * flag-only check — the job does NOT call `updateSubscriptionValue`
+     * to "fix" the remote automatically, to avoid retrying against a
+     * plan Asaas may be permanently rejecting; an operator resolves it
+     * from the audit trail.
+     *
+     * The target price is the scheduled plan's price when a plan change
+     * is pending (`scheduled_plan_id` set), since `changePlan()` pushes
+     * the new value to Asaas immediately even though the local `plan_id`
+     * only cuts over at `scheduled_plan_starts_at` — comparing against
+     * the current `plan_id` during that window would be a false positive.
+     *
+     * Known precision limit: `AsaasSubscription::$value` is cast to
+     * `int` (whole reais) in the DTO, so this comparison is only exact
+     * for plans priced in whole reais (all current plans are).
+     */
+    private function applyPriceDrift(
+        Subscription $local,
+        AsaasSubscription $remote,
+        Organization $org,
+        AuditLogger $auditLogger,
+    ): void {
+        $targetPlan = $local->scheduled_plan_id !== null ? $local->scheduledPlan : $local->plan;
+
+        if ($targetPlan === null) {
+            return;
+        }
+
+        $expectedCents = $targetPlan->price_cents;
+        $remoteCents = $remote->value * 100;
+
+        if ($expectedCents === $remoteCents) {
+            return;
+        }
+
+        $auditLogger->log(
+            actor: null,
+            action: 'subscription.asaas_price_drift',
+            target: $org,
+            metadata: [
+                'system' => true,
+                'source' => 'reconcile_asaas',
+                'subscription_id' => $local->id,
+                'expected_price_cents' => $expectedCents,
+                'remote_price_cents' => $remoteCents,
+                'target_plan_id' => $targetPlan->id,
+            ],
+        );
+
+        Log::warning('[subscriptions:reconcile-asaas] Price drift detected', [
+            'subscription_id' => $local->id,
+            'organization_id' => $local->organization_id,
+            'expected_price_cents' => $expectedCents,
+            'remote_price_cents' => $remoteCents,
         ]);
     }
 

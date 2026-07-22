@@ -2,82 +2,27 @@
 
 namespace App\Http\Responses;
 
-use App\Models\Organization;
-use App\Multitenancy\SubdomainUrlBuilder;
-use App\Services\TenantManager;
 use Illuminate\Http\Request;
 use Laravel\Fortify\Contracts\LoginResponse as LoginResponseContract;
 use Symfony\Component\HttpFoundation\RedirectResponse;
 
 class LoginResponse implements LoginResponseContract
 {
-    public function __construct(
-        protected SubdomainUrlBuilder $urlBuilder,
-    ) {}
-
     /**
-     * Build the post-login redirect. In multi-tenant subdomain mode
-     * (APP_PARENT_DOMAIN set), send the user to "https://{slug}.{parent}"
-     * so the browser switches to the tenant's own host. Otherwise
-     * behave like the default Fortify response and use the intended
-     * URL or config('fortify.home').
-     *
-     * Tenant resolution: the login route is not behind TenantMiddleware
-     * (no subdomain context to read from yet), so we cannot rely on
-     * TenantManager::getCurrentTenant() here. Instead we use the freshly
-     * authenticated user — first the tenant from TenantManager (if a
-     * subdomain already resolved it), then the user's
-     * current_organization_id, then their first active organization.
-     *
-     * Response shape: explicitly return a 409 with X-Inertia-Location
-     * for Inertia requests so the client performs a full window.location
-     * navigation. This avoids any ambiguity with 302/303 status codes and
-     * the asset-version handshake that would otherwise cause axios to
-     * follow the 302 and land on a 200 from the login page when the
-     * session cookie is not yet valid for the target subdomain.
+     * Build the post-login redirect. Super admins go to the admin
+     * console; everyone else goes to their intended URL or
+     * config('fortify.home'). There is a single application host now,
+     * so a plain redirect is enough — no cross-host navigation dance.
      */
     public function toResponse($request)
     {
-        $url = $this->urlBuilder->buildFor(
-            $this->resolveTenant($request),
-            $request,
-            $this->intendedPath($request)
-        ) ?: $this->intendedPath($request);
-
-        if ($request->header('X-Inertia')) {
-            return response('', 409, ['X-Inertia-Location' => $url]);
-        }
-
-        return new RedirectResponse($url);
-    }
-
-    protected function resolveTenant(Request $request): ?Organization
-    {
-        $tenant = TenantManager::getCurrentTenant();
-
-        if ($tenant) {
-            return $tenant;
-        }
-
         $user = $request->user();
 
-        if (! $user) {
-            return null;
+        if ($user && $user->isSuperAdmin()) {
+            return new RedirectResponse('/admin');
         }
 
-        if ($user->current_organization_id) {
-            $current = Organization::where('id', $user->current_organization_id)
-                ->where('status', 'active')
-                ->first();
-
-            if ($current) {
-                return $current;
-            }
-        }
-
-        return $user->organizations()
-            ->where('organizations.status', 'active')
-            ->first();
+        return new RedirectResponse($this->intendedPath($request));
     }
 
     protected function intendedPath(Request $request): string

@@ -9,14 +9,11 @@ use InvalidArgumentException;
 class OrganizationSlugService
 {
     /**
-     * Reserved subdomains that cannot be used as organization slugs.
-     * They are reserved by infrastructure (apex marketing site, api
-     * server, admin tools, mail services, etc.) and would shadow real
-     * tenants if assigned to an organization.
-     *
-     * Kept in sync with the reserved-subdomain check inside
-     * SubdomainTenantFinder and the matching entry in
-     * config/multitenancy.php.
+     * Reserved words that cannot be used as an organization slug (apex
+     * marketing site, api server, admin tools, mail services, etc.) —
+     * historically also doubled as reserved subdomains before subdomain-based
+     * tenancy was removed; kept here since `slug` is still used as a
+     * human-readable identifier in the super-admin console.
      */
     public const RESERVED_SLUGS = [
         'www',

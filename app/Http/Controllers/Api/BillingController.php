@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Enums\Billing\PaymentMethod;
 use App\Exceptions\Billing\AsaasValidationException;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\ChangePlanRequest;
@@ -11,6 +12,7 @@ use App\Models\Organization;
 use App\Models\Plan;
 use App\Models\Subscription;
 use App\Services\Admin\AuditLogger;
+use App\Services\Billing\AsaasBillingProvider;
 use App\Services\Billing\BillingProvider;
 use App\Services\Billing\PlanEntitlement;
 use App\Services\TenantManager;
@@ -88,6 +90,7 @@ final class BillingController extends Controller
             'can_change' => $canChange,
             'payment_method' => $paymentMethod,
             'history' => $history,
+            'plans' => Plan::active()->orderBy('price_cents')->get()->toArray(),
         ]);
     }
 
@@ -227,8 +230,23 @@ final class BillingController extends Controller
         $document = (string) $request->input('document');
         $email = (string) ($request->input('email') ?? ($user?->email ?? ''));
 
+        // v0.5.1 — Asaas payment methods (Pix | Cartão | Boleto).
+        // Pix Automático é o default para preservar chamadas legadas (request
+        // sem `payment_method` continua funcionando como antes).
+        $method = $request->paymentMethod();
+        $creditCard = $method === PaymentMethod::Cartao ? $request->input('credit_card') : null;
+        $creditCardHolderInfo = $method === PaymentMethod::Cartao ? $request->input('credit_card_holder_info') : null;
+
         try {
-            $payload = $this->billing->subscribe($organization, $document, $email, $user);
+            $payload = $this->resolveAsaasProvider()->subscribe(
+                organization: $organization,
+                document: $document,
+                email: $email,
+                actor: $user,
+                method: $method,
+                creditCard: is_array($creditCard) ? $creditCard : null,
+                creditCardHolderInfo: is_array($creditCardHolderInfo) ? $creditCardHolderInfo : null,
+            );
         } catch (AsaasValidationException $e) {
             return response()->json([
                 'message' => $e->getMessage(),
@@ -236,6 +254,10 @@ final class BillingController extends Controller
             ], 422);
         }
 
+        // The provider's payload already carries a `method` discriminant
+        // (pix_automatico|cartao|boleto) injected by subscribePix / subscribeCartao /
+        // subscribeBoleto. The front-end switches on this key to render the right
+        // modal step (QR | card | boleto).
         return response()->json([
             'authorization' => $payload,
         ]);
@@ -247,7 +269,7 @@ final class BillingController extends Controller
 
         $this->authorize('view', $organization);
 
-        $status = $this->billing->getAuthorizationStatus($organization);
+        $status = $this->resolveAsaasProvider()->getAuthorizationStatus($organization);
 
         return response()->json([
             'status' => $status,
@@ -267,6 +289,16 @@ final class BillingController extends Controller
     }
 
     /**
+     * Resolve the Asaas billing provider directly. Used by the subscribe
+     * flow which must always go through Asaas regardless of the tenant's
+     * current provider (manual tenants are switching TO Asaas).
+     */
+    private function resolveAsaasProvider(): AsaasBillingProvider
+    {
+        return app(AsaasBillingProvider::class);
+    }
+
+    /**
      * Project a subscription to the snapshot response shape.
      *
      * @return array<string, mixed>
@@ -274,6 +306,7 @@ final class BillingController extends Controller
     private function serializeSubscription(Subscription $subscription): array
     {
         $plan = $subscription->plan;
+        $scheduledPlan = $subscription->scheduledPlan;
 
         return [
             'id' => $subscription->id,
@@ -291,6 +324,14 @@ final class BillingController extends Controller
             'cancel_at_period_end' => (bool) $subscription->cancel_at_period_end,
             'cancel_scheduled_at' => optional($subscription->cancel_scheduled_at)->toIso8601String(),
             'plan_changed_by_user_id' => $subscription->plan_changed_by_user_id,
+            'scheduled_plan' => $scheduledPlan ? [
+                'id' => $scheduledPlan->id,
+                'slug' => $scheduledPlan->slug,
+                'name' => $scheduledPlan->name,
+                'price_cents' => $scheduledPlan->price_cents,
+                'currency' => $scheduledPlan->currency,
+            ] : null,
+            'scheduled_plan_starts_at' => optional($subscription->scheduled_plan_starts_at)->toIso8601String(),
         ];
     }
 

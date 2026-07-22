@@ -56,28 +56,6 @@ return [
 
     /*
     |--------------------------------------------------------------------------
-    | Parent Domain (multi-tenant subdomains)
-    |--------------------------------------------------------------------------
-    |
-    | The apex domain that hosts tenant subdomains. When set, the app will
-    | redirect users to "https://{tenant-slug}.{parent_domain}" after
-    | registration and login, and the CORS layer will allow any subdomain
-    | of this domain as an origin.
-    |
-    | Examples:
-    |   "neezor.app.br"     → tenants at "salao.neezor.app.br"
-    |   "neezor.com"        → tenants at "salao.neezor.com"
-    |
-    | Leave empty in local development — the app will stay on the apex
-    | host (e.g. "http://localhost:8000") and use the user-fallback
-    | tenant resolution instead of subdomain resolution.
-    |
-    */
-
-    'parent_domain' => env('APP_PARENT_DOMAIN'),
-
-    /*
-    |--------------------------------------------------------------------------
     | Application Timezone
     |--------------------------------------------------------------------------
     |

@@ -2,14 +2,18 @@
 
 use App\Http\Controllers\Api\AppointmentController;
 use App\Http\Controllers\Api\BillingController;
-use App\Http\Controllers\Api\CashRegisterController;
 use App\Http\Controllers\Api\CashTransactionController;
 use App\Http\Controllers\Api\CustomerController;
 use App\Http\Controllers\Api\DailyServiceEntryController;
 use App\Http\Controllers\Api\DashboardController;
 use App\Http\Controllers\Api\ExpenseCategoryController;
+use App\Http\Controllers\Api\LoyaltyAdjustmentController;
 use App\Http\Controllers\Api\MonthlyExpenseController;
 use App\Http\Controllers\Api\MyDataController;
+use App\Http\Controllers\Api\NotificationController;
+use App\Http\Controllers\Api\OrganizationController;
+use App\Http\Controllers\Api\OrganizationLoyaltySettingsController;
+use App\Http\Controllers\Api\OrganizationUserController;
 use App\Http\Controllers\Api\ProfessionalController;
 use App\Http\Controllers\Api\ReconsentController;
 use App\Http\Controllers\Api\ReportsController;
@@ -36,10 +40,10 @@ Route::middleware(['auth', TenantMiddleware::class, 'throttle:120,1'])->group(fu
 
     // Rotas específicas DEVEM vir antes dos apiResource para evitar conflito
     Route::get('/services/categories', [ServiceController::class, 'categories']);
-    Route::get('/cash-registers/open', [CashRegisterController::class, 'open']);
-    Route::get('/cash-registers/stale', [CashRegisterController::class, 'stale'])->name('cash-registers.stale');
     Route::get('/today-entries', [DailyServiceEntryController::class, 'index'])
         ->defaults('today', true);
+    Route::get('/customers/{customer}/loyalty-history', [CustomerController::class, 'loyaltyHistory']);
+    Route::post('/customers/{customer}/loyalty-adjustments', [LoyaltyAdjustmentController::class, 'store']);
 
     Route::apiResource('customers', CustomerController::class);
 
@@ -50,7 +54,6 @@ Route::middleware(['auth', TenantMiddleware::class, 'throttle:120,1'])->group(fu
     Route::apiResource('services', ServiceController::class);
     Route::apiResource('professionals', ProfessionalController::class);
     Route::apiResource('appointments', AppointmentController::class);
-    Route::apiResource('cash-registers', CashRegisterController::class);
     Route::apiResource('daily-service-entries', DailyServiceEntryController::class);
 
     // Cash Transactions
@@ -66,8 +69,22 @@ Route::middleware(['auth', TenantMiddleware::class, 'throttle:120,1'])->group(fu
     Route::get('/monthly-expenses/summary/totals', [MonthlyExpenseController::class, 'summary']);
     Route::apiResource('monthly-expenses', MonthlyExpenseController::class);
 
+    // Organization
+    Route::get('/notifications', [NotificationController::class, 'index']);
+    Route::get('/notifications/unread-count', [NotificationController::class, 'unreadCount']);
+    Route::post('/notifications/{notification}/read', [NotificationController::class, 'markAsRead']);
+    Route::post('/notifications/read-all', [NotificationController::class, 'markAllAsRead']);
+
+    Route::get('/organization/users', [OrganizationUserController::class, 'index']);
+    Route::get('/organization/loyalty-settings', [OrganizationLoyaltySettingsController::class, 'show']);
+    Route::put('/organization/loyalty-settings', [OrganizationLoyaltySettingsController::class, 'update']);
+    Route::get('/organization', [OrganizationController::class, 'show']);
+    Route::post('/organization', [OrganizationController::class, 'update']);
+
     // Reports
     Route::get('/reports', ReportsController::class);
+    Route::get('/reports/pdf', [ReportsController::class, 'pdf']);
+    Route::get('/reports/professionals-performance', [ReportsController::class, 'professionalsPerformance']);
 
     // Consent
     Route::post('/consent/reconsent', [ReconsentController::class, 'store'])->name('consent.reconsent');

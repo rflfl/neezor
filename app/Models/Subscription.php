@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\Billing\PaymentMethod;
 use App\Models\Concerns\BelongsToOrganization;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -25,10 +26,13 @@ class Subscription extends Model
         'next_charge_at',
         'provider',
         'provider_subscription_id',
+        'payment_method',
         'asaas_pix_authorization_id',
         'cancel_at_period_end',
         'cancel_scheduled_at',
         'plan_changed_by_user_id',
+        'scheduled_plan_id',
+        'scheduled_plan_starts_at',
     ];
 
     protected $casts = [
@@ -42,6 +46,8 @@ class Subscription extends Model
         'last_payment_status' => 'string',
         'cancel_at_period_end' => 'boolean',
         'cancel_scheduled_at' => 'datetime',
+        'scheduled_plan_starts_at' => 'datetime',
+        'payment_method' => 'string',
     ];
 
     public function plan(): BelongsTo
@@ -54,8 +60,29 @@ class Subscription extends Model
         return $this->belongsTo(User::class, 'plan_changed_by_user_id');
     }
 
+    public function scheduledPlan(): BelongsTo
+    {
+        return $this->belongsTo(Plan::class, 'scheduled_plan_id');
+    }
+
     public function scopeExpiredTrial(Builder $query): void
     {
         $query->where('status', 'trialing')->where('trial_ends_at', '<', now());
+    }
+
+    /**
+     * Resolve the current PaymentMethod for this subscription.
+     * Nullable legacy rows (v0.5.0 Pix Automático) default to PixAutomatico
+     * to keep the public API consistent: null === pix_automatico for display.
+     */
+    public function subscriptionMethod(): PaymentMethod
+    {
+        $value = $this->payment_method;
+
+        if ($value === null || $value === '') {
+            return PaymentMethod::PixAutomatico;
+        }
+
+        return PaymentMethod::from($value);
     }
 }

@@ -247,13 +247,13 @@ function renderCharts() {
                 <p class="text-sm text-muted">Cadastrar cliente</p>
               </div>
             </Link>
-            <Link href="/caixa" class="flex items-center gap-3 p-4 rounded-xl border border-border/50 hover:border-primary hover:bg-primary/5 transition-all group">
+            <Link href="/relatorios" class="flex items-center gap-3 p-4 rounded-xl border border-border/50 hover:border-primary hover:bg-primary/5 transition-all group">
               <div class="w-10 h-10 rounded-lg bg-success/10 flex items-center justify-center group-hover:bg-success group-hover:scale-110 transition-all">
                 <PhWallet class="w-5 h-5 text-success" />
               </div>
               <div class="flex-1">
-                <p class="font-medium text-text dark:text-white">Caixa</p>
-                <p class="text-sm text-muted">Abrir/fechar caixa</p>
+                <p class="font-medium text-text dark:text-white">Financeiro</p>
+                <p class="text-sm text-muted">Ver relatório e lançar transações</p>
               </div>
             </Link>
             <Link href="/servicos" class="flex items-center gap-3 p-4 rounded-xl border border-border/50 hover:border-primary hover:bg-primary/5 transition-all group">

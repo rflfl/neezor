@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { ref, computed, watch } from 'vue';
+import { ref, computed, watch, onMounted } from 'vue';
 import { Head, useForm, router, usePage } from '@inertiajs/vue3';
-import { PhUser, PhLock, PhDeviceMobile, PhTrash, PhCheck, PhWarning, PhSignOut } from '@phosphor-icons/vue';
+import { PhUser, PhLock, PhDeviceMobile, PhTrash, PhCheck, PhWarning, PhSignOut, PhGift } from '@phosphor-icons/vue';
 import AppLayout from '@/Layouts/AppLayout.vue';
+import { useApi } from '@/composables/useApi';
 
 const props = defineProps<{
   auth: {
@@ -11,6 +12,7 @@ const props = defineProps<{
       name: string;
       email: string;
       phone?: string;
+      role?: 'admin' | 'attendant';
     };
   };
 }>();
@@ -80,6 +82,40 @@ const logoutOtherSessions = () => {
   }, {
     preserveScroll: true,
   });
+};
+
+// Loyalty program settings (admin only)
+const isAdmin = computed(() => props.auth.user.role === 'admin');
+const { get: apiGet, put: apiPut } = useApi();
+const loyaltyEnabled = ref(false);
+const loyaltyRatio = ref(1);
+const savingLoyalty = ref(false);
+const loyaltySaved = ref(false);
+
+onMounted(async () => {
+  if (!isAdmin.value) return;
+  try {
+    const settings = await apiGet<{ enabled: boolean; points_per_currency_unit: number }>('/organization/loyalty-settings');
+    loyaltyEnabled.value = settings.enabled;
+    loyaltyRatio.value = settings.points_per_currency_unit;
+  } catch {
+    // silently ignore — form just keeps its defaults
+  }
+});
+
+const saveLoyaltySettings = async () => {
+  savingLoyalty.value = true;
+  loyaltySaved.value = false;
+  try {
+    await apiPut('/organization/loyalty-settings', {
+      enabled: loyaltyEnabled.value,
+      points_per_currency_unit: loyaltyRatio.value,
+    });
+    loyaltySaved.value = true;
+    setTimeout(() => (loyaltySaved.value = false), 3000);
+  } finally {
+    savingLoyalty.value = false;
+  }
 };
 
 // Delete account
@@ -213,6 +249,46 @@ const deleteAccount = () => {
               <PhLock v-if="!updatingPassword" class="w-4 h-4" />
               <span v-if="updatingPassword">Atualizando...</span>
               <span v-else>Alterar Senha</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Loyalty Program (admin only) -->
+      <div v-if="isAdmin" class="bg-white dark:bg-zinc-900 rounded-2xl border border-border/50 shadow-sm">
+        <div class="p-6 border-b border-border/50">
+          <div class="flex items-center gap-2">
+            <PhGift class="w-5 h-5 text-primary" />
+            <h2 class="text-lg font-semibold text-text dark:text-white">Programa de Fidelização</h2>
+          </div>
+          <p class="text-sm text-muted">Clientes acumulam pontos a cada atendimento pago e podem trocá-los por desconto</p>
+        </div>
+        <div class="p-6 space-y-4">
+          <label class="flex items-center gap-3">
+            <input v-model="loyaltyEnabled" type="checkbox" class="w-4 h-4 rounded border-border/50 text-primary focus:ring-primary" />
+            <span class="text-sm font-medium text-text dark:text-white">Ativar programa de fidelidade</span>
+          </label>
+          <div v-if="loyaltyEnabled">
+            <label class="block text-sm font-medium text-text dark:text-white mb-1">Pontos por R$1 gasto</label>
+            <input
+              v-model.number="loyaltyRatio"
+              type="number"
+              min="0.01"
+              max="100"
+              step="0.01"
+              class="w-full max-w-xs px-4 py-2 rounded-lg border border-border/50 bg-surface dark:bg-zinc-800 text-text dark:text-white focus:ring-2 focus:ring-primary focus:border-transparent outline-none"
+            />
+          </div>
+          <div class="flex items-center justify-end gap-3 pt-2">
+            <span v-if="loyaltySaved" class="text-sm text-success">Salvo!</span>
+            <button
+              @click="saveLoyaltySettings"
+              :disabled="savingLoyalty"
+              class="inline-flex items-center gap-2 px-4 py-2 bg-primary text-white rounded-lg hover:bg-primary/90 transition-colors disabled:opacity-50"
+            >
+              <PhCheck v-if="!savingLoyalty" class="w-4 h-4" />
+              <span v-if="savingLoyalty">Salvando...</span>
+              <span v-else>Salvar</span>
             </button>
           </div>
         </div>

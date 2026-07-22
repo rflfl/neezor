@@ -3,7 +3,11 @@
 namespace Tests\Feature\Api;
 
 use App\Models\Customer;
+use App\Models\DailyServiceEntry;
+use App\Models\LoyaltyPointTransaction;
 use App\Models\Organization;
+use App\Models\Professional;
+use App\Models\Service;
 use App\Models\User;
 use App\Services\TenantManager;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -87,6 +91,148 @@ class CustomerApiTest extends TestCase
 
         $response->assertOk()
             ->assertJsonFragment(['name' => $customer->name]);
+    }
+
+    // --- consolidated history stats (customer-consolidated-history) ---
+
+    // test
+    public function test_shows_stats_with_zero_state_when_no_entries()
+    {
+        $customer = Customer::factory()->create();
+
+        $response = $this->actingAs($this->user)
+            ->getJson("/api/customers/{$customer->id}");
+
+        $response->assertOk();
+        $response->assertJsonStructure([
+            'stats' => ['total_spent', 'avg_ticket', 'total_visits', 'favorite_service', 'favorite_professional', 'loyalty_balance'],
+        ]);
+
+        $stats = $response->json('stats');
+        $this->assertEquals(0.0, $stats['total_spent']);
+        $this->assertEquals(0.0, $stats['avg_ticket']);
+        $this->assertEquals(0, $stats['total_visits']);
+        $this->assertNull($stats['favorite_service']);
+        $this->assertNull($stats['favorite_professional']);
+        $this->assertEquals(0, $stats['loyalty_balance']);
+    }
+
+    // test
+    public function test_stats_reports_loyalty_balance_from_ledger()
+    {
+        $customer = Customer::factory()->create();
+
+        LoyaltyPointTransaction::factory()->create([
+            'customer_id' => $customer->id,
+            'type' => 'earn',
+            'points' => 50,
+        ]);
+        LoyaltyPointTransaction::factory()->create([
+            'customer_id' => $customer->id,
+            'type' => 'redeem',
+            'points' => -20,
+        ]);
+
+        $response = $this->actingAs($this->user)
+            ->getJson("/api/customers/{$customer->id}");
+
+        $response->assertOk();
+        $this->assertEquals(30, $response->json('stats.loyalty_balance'));
+    }
+
+    // --- loyalty history endpoint ---
+
+    // test
+    public function test_loyalty_history_returns_paginated_ledger_rows_newest_first()
+    {
+        $customer = Customer::factory()->create();
+
+        $older = LoyaltyPointTransaction::factory()->create([
+            'customer_id' => $customer->id,
+            'type' => 'earn',
+            'points' => 10,
+            'created_at' => now()->subDay(),
+        ]);
+        $newer = LoyaltyPointTransaction::factory()->create([
+            'customer_id' => $customer->id,
+            'type' => 'earn',
+            'points' => 20,
+            'created_at' => now(),
+        ]);
+
+        $response = $this->actingAs($this->user)
+            ->getJson("/api/customers/{$customer->id}/loyalty-history");
+
+        $response->assertOk();
+        $ids = collect($response->json('data'))->pluck('id');
+        $this->assertEquals([$newer->id, $older->id], $ids->toArray());
+    }
+
+    // test
+    public function test_loyalty_history_returns_empty_paginated_response_when_no_ledger_rows()
+    {
+        $customer = Customer::factory()->create();
+
+        $response = $this->actingAs($this->user)
+            ->getJson("/api/customers/{$customer->id}/loyalty-history");
+
+        $response->assertOk();
+        $this->assertCount(0, $response->json('data'));
+    }
+
+    // test
+    public function test_stats_computes_total_spent_and_avg_ticket_from_paid_entries_only()
+    {
+        $customer = Customer::factory()->create();
+
+        DailyServiceEntry::factory()->paid()->count(2)->create([
+            'customer_id' => $customer->id,
+            'gross_amount' => 100.00,
+        ]);
+        DailyServiceEntry::factory()->pending()->create([
+            'customer_id' => $customer->id,
+            'gross_amount' => 500.00,
+        ]);
+
+        $response = $this->actingAs($this->user)
+            ->getJson("/api/customers/{$customer->id}");
+
+        $response->assertOk();
+        $stats = $response->json('stats');
+        $this->assertEquals(200.0, $stats['total_spent']);
+        $this->assertEquals(100.0, $stats['avg_ticket']);
+        $this->assertEquals(2, $stats['total_visits']);
+    }
+
+    // test
+    public function test_stats_favorite_service_and_professional_by_count(): void
+    {
+        $customer = Customer::factory()->create();
+        $popularService = Service::factory()->create(['name' => 'Corte']);
+        $rareService = Service::factory()->create(['name' => 'Escova']);
+        $mainProfessional = Professional::factory()->create(['name' => 'Ana']);
+        $otherProfessional = Professional::factory()->create(['name' => 'Bia']);
+
+        DailyServiceEntry::factory()->paid()->count(3)->create([
+            'customer_id' => $customer->id,
+            'service_id' => $popularService->id,
+            'professional_id' => $mainProfessional->id,
+        ]);
+        DailyServiceEntry::factory()->paid()->count(1)->create([
+            'customer_id' => $customer->id,
+            'service_id' => $rareService->id,
+            'professional_id' => $otherProfessional->id,
+        ]);
+
+        $response = $this->actingAs($this->user)
+            ->getJson("/api/customers/{$customer->id}");
+
+        $response->assertOk();
+        $stats = $response->json('stats');
+        $this->assertEquals('Corte', $stats['favorite_service']['name']);
+        $this->assertEquals(3, $stats['favorite_service']['count']);
+        $this->assertEquals('Ana', $stats['favorite_professional']['name']);
+        $this->assertEquals(3, $stats['favorite_professional']['count']);
     }
 
     // test

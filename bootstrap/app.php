@@ -1,5 +1,6 @@
 <?php
 
+use App\Exceptions\Billing\CardResumeNotSupportedException;
 use App\Exceptions\Billing\NoActiveSubscriptionException;
 use App\Exceptions\Billing\OrganizationSuspendedException;
 use App\Exceptions\Billing\PlanArchivedException;
@@ -20,9 +21,9 @@ use Illuminate\Http\Middleware\AddLinkHeadersForPreloadedAssets;
 use Illuminate\Http\Request;
 use Illuminate\Session\Middleware\StartSession;
 use Illuminate\Support\Facades\Route;
-use Illuminate\Validation\ValidationException;
 
 return Application::configure(basePath: dirname(__DIR__))
+    ->withEvents(discover: false)
     ->withRouting(
         web: __DIR__.'/../routes/web.php',
         api: __DIR__.'/../routes/api.php',
@@ -80,6 +81,7 @@ return Application::configure(basePath: dirname(__DIR__))
             OrganizationSuspendedException::class,
             PlanArchivedException::class,
             PlanLimitExceededException::class,
+            CardResumeNotSupportedException::class,
         ]);
 
         $exceptions->render(function (NoActiveSubscriptionException $e) {
@@ -94,6 +96,10 @@ return Application::configure(basePath: dirname(__DIR__))
             return response()->json(['message' => $e->getMessage()], 422);
         });
 
+        $exceptions->render(function (CardResumeNotSupportedException $e) {
+            return response()->json(['message' => $e->getMessage()], 422);
+        });
+
         $exceptions->render(function (PlanLimitExceededException $e) {
             return response()->json([
                 'message' => $e->getMessage(),
@@ -102,14 +108,5 @@ return Application::configure(basePath: dirname(__DIR__))
                 'limit' => $e->limit,
                 'used' => $e->used,
             ], 422);
-        });
-
-        $exceptions->render(function (ValidationException $e, Request $request) {
-            if ($request->header('X-Inertia')) {
-                return response()->json([
-                    'message' => $e->getMessage(),
-                    'errors' => $e->errors(),
-                ], 422);
-            }
         });
     })->create();

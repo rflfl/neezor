@@ -2,7 +2,6 @@
 
 namespace Database\Factories;
 
-use App\Models\CashRegister;
 use App\Models\Customer;
 use App\Models\DailyServiceEntry;
 use App\Models\Professional;
@@ -26,7 +25,6 @@ class DailyServiceEntryFactory extends Factory
             'customer_id' => Customer::factory(),
             'professional_id' => Professional::factory(),
             'service_id' => Service::factory(),
-            'cash_register_id' => $paymentStatus === 'paid' ? CashRegister::factory() : null,
             'appointment_id' => null,
             'service_date' => fake()->dateTimeBetween('-30 days', 'now')->format('Y-m-d'),
             'gross_amount' => $grossAmount,
@@ -45,7 +43,6 @@ class DailyServiceEntryFactory extends Factory
         return $this->state(fn () => [
             'payment_status' => 'paid',
             'payment_method' => 'pix',
-            'cash_register_id' => CashRegister::factory(),
         ]);
     }
 
@@ -54,15 +51,6 @@ class DailyServiceEntryFactory extends Factory
         return $this->state(fn () => [
             'payment_status' => 'pending',
             'payment_method' => null,
-            'cash_register_id' => null,
-        ]);
-    }
-
-    public function forCashRegister(CashRegister $cashRegister): static
-    {
-        return $this->state(fn () => [
-            'cash_register_id' => $cashRegister->id,
-            'payment_status' => 'paid',
         ]);
     }
 }

@@ -1,13 +1,11 @@
 <script setup lang="ts">
-import { ref, watch, onMounted } from 'vue';
+import { ref, watch, onMounted, onUnmounted } from 'vue';
 import { Head, Link, router, usePage } from '@inertiajs/vue3';
-import { PhSignOut, PhList, PhX, PhBell, PhCaretDown, PhShield, PhCopy, PhCheck, PhGlobe } from '@phosphor-icons/vue';
+import { PhSignOut, PhList, PhX, PhBell, PhCaretDown, PhShield } from '@phosphor-icons/vue';
 import AppReconsentBanner from '@/Components/AppReconsentBanner.vue';
-import CashRegisterStatusBanner from '@/Components/CashRegisterStatusBanner.vue';
-import CashRegisterStaleCleanupBanner from '@/Components/CashRegisterStaleCleanupBanner.vue';
 import ImpersonationBanner from '@/Components/Admin/ImpersonationBanner.vue';
 import { useNavigation, type NavGroup, type NavItem } from '@/composables/useNavigation';
-import { refresh } from '@/composables/useCashRegisterStatus';
+import { useNotifications, type AppNotification } from '@/composables/useNotifications';
 
 defineProps({
   title: String,
@@ -16,8 +14,6 @@ defineProps({
 type OrganizationShared = {
   id: number;
   name: string;
-  slug: string;
-  subdomain_url: string | null;
 } | null;
 
 const page = usePage<{
@@ -48,34 +44,9 @@ const page = usePage<{
 }>();
 
 const showingSidebar = ref(false);
-const copied = ref(false);
 const { groups } = useNavigation();
 
 const organization = page.props.auth.organization;
-const subdomainUrl = organization?.subdomain_url ?? null;
-
-const copySubdomain = async () => {
-  if (!subdomainUrl) return;
-
-  try {
-    await navigator.clipboard.writeText(subdomainUrl);
-    copied.value = true;
-    setTimeout(() => {
-      copied.value = false;
-    }, 2000);
-  } catch {
-    const input = document.createElement('input');
-    input.value = subdomainUrl;
-    document.body.appendChild(input);
-    input.select();
-    document.execCommand('copy');
-    document.body.removeChild(input);
-    copied.value = true;
-    setTimeout(() => {
-      copied.value = false;
-    }, 2000);
-  }
-};
 
 const groupKey = (label: string | null) => label ?? '__root__';
 
@@ -137,13 +108,49 @@ syncActiveExpansion();
 
 watch(() => page.url, syncActiveExpansion);
 
-onMounted(() => {
-  refresh();
-});
-
 const logout = () => {
   router.post(route('logout'));
 };
+
+const { notifications, unreadCount, fetchNotifications, refreshUnreadCount, markAsRead, markAllAsRead } = useNotifications();
+
+const showingNotifications = ref(false);
+let pollTimer: ReturnType<typeof setInterval> | undefined;
+
+const toggleNotifications = () => {
+  showingNotifications.value = !showingNotifications.value;
+  if (showingNotifications.value) {
+    fetchNotifications();
+  }
+};
+
+const handleNotificationClick = async (notification: AppNotification) => {
+  await markAsRead(notification);
+  showingNotifications.value = false;
+  if (notification.data.url) {
+    router.visit(notification.data.url);
+  }
+};
+
+const timeAgo = (dateStr: string): string => {
+  const diffMs = Date.now() - new Date(dateStr).getTime();
+  const minutes = Math.floor(diffMs / 60000);
+  if (minutes < 1) return 'agora';
+  if (minutes < 60) return `há ${minutes} min`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `há ${hours}h`;
+  const days = Math.floor(hours / 24);
+  return `há ${days}d`;
+};
+
+onMounted(() => {
+  refreshUnreadCount();
+  pollTimer = setInterval(refreshUnreadCount, 30000);
+});
+
+onUnmounted(() => {
+  if (pollTimer) clearInterval(pollTimer);
+});
 </script>
 
 <template>
@@ -230,7 +237,7 @@ const logout = () => {
                       :key="child.name"
                       :href="child.href"
                       class="flex items-center gap-3 px-4 py-2 rounded-xl text-muted hover:text-primary hover:bg-primary/5 transition-all text-sm"
-                      active-class="bg-primary/10 text-primary"
+                      :class="{ 'bg-primary/10 text-primary font-medium': $page.url.startsWith(child.href) }"
                     >
                       <component :is="child.icon" class="w-4 h-4" />
                       <span>{{ child.name }}</span>
@@ -242,7 +249,7 @@ const logout = () => {
                 <Link
                   :href="item.href"
                   class="lg:hidden flex items-center gap-3 px-4 py-3 rounded-xl text-muted hover:text-primary hover:bg-primary/5 transition-all group"
-                  active-class="bg-primary/10 text-primary"
+                  :class="{ 'bg-primary/10 text-primary': $page.url.startsWith(item.href) }"
                 >
                   <component :is="item.icon" class="w-5 h-5 group-hover:scale-110 transition-transform" />
                   <span class="font-medium">{{ item.name }}</span>
@@ -254,7 +261,7 @@ const logout = () => {
                 v-else
                 :href="item.href"
                 class="flex items-center gap-3 px-4 py-3 rounded-xl text-muted hover:text-primary hover:bg-primary/5 transition-all group"
-                active-class="bg-primary/10 text-primary"
+                :class="{ 'bg-primary/10 text-primary': $page.url.startsWith(item.href) }"
               >
                 <component :is="item.icon" class="w-5 h-5 group-hover:scale-110 transition-transform" />
                 <span class="font-medium">{{ item.name }}</span>
@@ -263,48 +270,10 @@ const logout = () => {
           </div>
         </div>
       </nav>
-
-      <!-- Tenant subdomain footer (multi-tenant mode only) -->
-      <div
-        v-if="subdomainUrl"
-        class="shrink-0 border-t border-border/50 p-4 bg-surface dark:bg-zinc-900/50"
-      >
-        <div class="flex items-center gap-2 mb-1.5">
-          <PhGlobe class="w-3.5 h-3.5 text-muted" />
-          <span class="text-xs font-semibold uppercase tracking-wider text-muted">
-            Seu endereço
-          </span>
-        </div>
-        <div class="flex items-center gap-1.5 bg-white dark:bg-zinc-800 border border-border/50 rounded-lg px-2.5 py-1.5">
-          <a
-            :href="subdomainUrl"
-            target="_blank"
-            rel="noopener"
-            class="flex-1 text-xs text-text dark:text-white font-mono truncate hover:text-primary transition-colors"
-            :title="subdomainUrl"
-          >
-            {{ subdomainUrl.replace(/^https?:\/\//, '') }}
-          </a>
-          <button
-            type="button"
-            @click="copySubdomain"
-            class="shrink-0 p-1 text-muted hover:text-primary transition-colors"
-            :title="copied ? 'Copiado!' : 'Copiar URL'"
-            :aria-label="copied ? 'Copiado!' : 'Copiar URL'"
-          >
-            <PhCheck v-if="copied" class="w-3.5 h-3.5 text-success" />
-            <PhCopy v-else class="w-3.5 h-3.5" />
-          </button>
-        </div>
-      </div>
     </aside>
 
     <!-- Main content -->
     <div class="lg:pl-64">
-      <CashRegisterStatusBanner v-if="page.props.auth.user" />
-
-      <CashRegisterStaleCleanupBanner v-if="page.props.auth.user?.role === 'admin'" />
-
       <!-- Top bar -->
       <header class="h-16 bg-white dark:bg-zinc-900 border-b border-border/50 flex items-center justify-between px-4 sticky top-0 z-30">
         <div class="flex items-center gap-4">
@@ -329,10 +298,61 @@ const logout = () => {
           </Link>
 
           <!-- Notifications -->
-          <button class="p-2 text-muted hover:text-primary transition-colors relative">
-            <PhBell class="w-5 h-5" />
-            <span class="absolute top-1 right-1 w-2 h-2 bg-danger rounded-full"></span>
-          </button>
+          <div class="relative">
+            <button
+              @click="toggleNotifications"
+              class="p-2 text-muted hover:text-primary transition-colors relative"
+            >
+              <PhBell class="w-5 h-5" />
+              <span
+                v-if="unreadCount > 0"
+                class="absolute top-1 right-1 w-2 h-2 bg-danger rounded-full"
+              ></span>
+            </button>
+
+            <div v-if="showingNotifications" class="fixed inset-0 z-40" @click="showingNotifications = false"></div>
+
+            <div
+              v-if="showingNotifications"
+              class="absolute right-0 mt-2 w-80 max-h-96 overflow-y-auto bg-white dark:bg-zinc-900 border border-border/50 rounded-xl shadow-lg z-50"
+            >
+              <div class="flex items-center justify-between px-4 py-3 border-b border-border/50">
+                <span class="font-semibold text-sm text-text dark:text-white">Notificações</span>
+                <button
+                  v-if="unreadCount > 0"
+                  @click="markAllAsRead"
+                  class="text-xs text-primary hover:underline"
+                >
+                  Marcar todas como lidas
+                </button>
+              </div>
+
+              <div v-if="notifications.length === 0" class="px-4 py-8 text-center text-sm text-muted">
+                Nenhuma notificação por aqui.
+              </div>
+
+              <button
+                v-for="notification in notifications"
+                :key="notification.id"
+                @click="handleNotificationClick(notification)"
+                class="w-full text-left px-4 py-3 border-b border-border/50 last:border-b-0 hover:bg-primary/5 transition-colors"
+                :class="{ 'bg-primary/5': !notification.read_at }"
+              >
+                <div class="flex items-start gap-2">
+                  <span
+                    v-if="!notification.read_at"
+                    class="mt-1.5 w-1.5 h-1.5 rounded-full bg-primary shrink-0"
+                  ></span>
+                  <span v-else class="mt-1.5 w-1.5 h-1.5 shrink-0"></span>
+                  <div class="flex-1 min-w-0">
+                    <p class="text-sm font-medium text-text dark:text-white">{{ notification.data.title }}</p>
+                    <p class="text-xs text-muted mt-0.5">{{ notification.data.message }}</p>
+                    <p class="text-xs text-muted mt-1">{{ timeAgo(notification.created_at) }}</p>
+                  </div>
+                </div>
+              </button>
+            </div>
+          </div>
 
           <!-- User menu -->
           <div class="flex items-center gap-3 pl-3 border-l border-border/50">

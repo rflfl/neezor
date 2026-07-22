@@ -3,7 +3,6 @@ import { ref, reactive, computed, watch, onMounted, onUnmounted, nextTick } from
 import {
   PhX,
   PhCurrencyDollar,
-  PhWarningCircle,
   PhCheckCircle,
   PhUser,
   PhScissors,
@@ -11,8 +10,6 @@ import {
   PhCreditCard,
 } from '@phosphor-icons/vue';
 import { useApi } from '@/composables/useApi';
-import { refresh, recordFailure } from '@/composables/useCashRegisterStatus';
-import type { CashRegisterState } from '@/types/cash-register';
 import { PAYMENT_METHODS, PAYMENT_METHOD_LABELS } from '@/lib/paymentMethod';
 import type { PaymentMethod } from '@/lib/paymentMethod';
 
@@ -66,7 +63,6 @@ const props = defineProps<{
   services: Service[];
   professionals: Professional[];
   customers: Customer[];
-  cashRegisterState: CashRegisterState;
 }>();
 
 const emit = defineEmits<{
@@ -88,7 +84,6 @@ const form = reactive({
 const errors = ref<Record<string, string[]>>({});
 const loading = ref(false);
 const savedEntry = ref<DailyServiceEntry | null>(null);
-const savingAsPending = ref(false);
 const firstFieldRef = ref<HTMLSelectElement | null>(null);
 
 const paymentMethodLabels = PAYMENT_METHOD_LABELS;
@@ -105,12 +100,8 @@ const salonAmount = computed(() => {
   return Math.round((form.gross_amount - professionalAmount.value) * 100) / 100;
 });
 
-const isPaidBlockedByCash = computed(() => {
-  return form.payment_status === 'paid' && props.cashRegisterState.state !== 'open';
-});
-
 const canSubmit = computed(() => {
-  return !loading.value && !isPaidBlockedByCash.value && form.gross_amount > 0;
+  return !loading.value && form.gross_amount > 0;
 });
 
 function recalculateFromService(serviceId: number) {
@@ -138,13 +129,8 @@ function handleKeydown(e: KeyboardEvent) {
   }
 }
 
-onMounted(async () => {
+onMounted(() => {
   document.addEventListener('keydown', handleKeydown);
-  try {
-    await refresh();
-  } catch {
-    // fallback: keeps existing state if refresh fails
-  }
   nextTick(() => {
     firstFieldRef.value?.focus();
   });
@@ -153,16 +139,6 @@ onMounted(async () => {
 onUnmounted(() => {
   document.removeEventListener('keydown', handleKeydown);
 });
-
-function openCashRegister() {
-  window.open('/caixa', '_blank');
-}
-
-function saveAsPending() {
-  form.payment_status = 'pending';
-  savingAsPending.value = true;
-  submit();
-}
 
 async function submit() {
   loading.value = true;
@@ -183,10 +159,8 @@ async function submit() {
 
     const entry = await api.post<DailyServiceEntry>('/daily-service-entries', payload);
     savedEntry.value = entry;
-    savingAsPending.value = false;
     emit('saved', entry);
   } catch (e: any) {
-    savingAsPending.value = false;
     if (e?.response?.data?.errors) {
       const errs = { ...e.response.data.errors };
       if (errs.appointment_id) {
@@ -198,9 +172,6 @@ async function submit() {
       errors.value = { _global: [e.response.data.message] };
     } else {
       errors.value = { _global: ['Não foi possível registrar o lançamento. Tente novamente.'] };
-    }
-    if (e?.response?.data?.cash_register_state) {
-      recordFailure(e.response.data.cash_register_state);
     }
   } finally {
     loading.value = false;
@@ -230,37 +201,6 @@ function handleClose() {
         <button @click="handleClose" class="p-2 text-muted hover:text-text" aria-label="Fechar">
           <PhX class="w-5 h-5" />
         </button>
-      </div>
-
-      <div
-        v-if="isPaidBlockedByCash"
-        class="mb-4 p-3 bg-yellow-50 dark:bg-yellow-900/20 border border-yellow-200 dark:border-yellow-800 rounded-xl"
-      >
-        <div class="flex items-start gap-2">
-          <PhWarningCircle class="w-5 h-5 text-yellow-600 flex-shrink-0 mt-0.5" />
-          <div class="flex-1">
-            <p class="text-sm text-yellow-800 dark:text-yellow-200">
-              Para registrar como Pago, é necessário abrir o caixa.
-            </p>
-            <div class="flex flex-wrap gap-2 mt-2">
-              <button
-                type="button"
-                @click="openCashRegister"
-                class="text-xs px-3 py-1.5 bg-yellow-600 text-white rounded-lg hover:bg-yellow-700 transition-colors"
-              >
-                Abrir Caixa
-              </button>
-              <button
-                type="button"
-                @click="saveAsPending"
-                :disabled="loading"
-                class="text-xs px-3 py-1.5 border border-yellow-600 text-yellow-700 dark:text-yellow-300 rounded-lg hover:bg-yellow-100 dark:hover:bg-yellow-900/30 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-              >
-                Salvar como Pendente
-              </button>
-            </div>
-          </div>
-        </div>
       </div>
 
       <form @submit.prevent="submit" class="space-y-4">

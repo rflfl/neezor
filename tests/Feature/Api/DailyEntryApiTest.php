@@ -2,7 +2,6 @@
 
 namespace Tests\Feature\Api;
 
-use App\Models\CashRegister;
 use App\Models\Customer;
 use App\Models\DailyServiceEntry;
 use App\Models\Professional;
@@ -10,6 +9,7 @@ use App\Models\Service;
 use App\Models\User;
 use App\Support\PaymentMethod;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
 use Tests\TestCase;
@@ -56,12 +56,9 @@ class DailyEntryApiTest extends TestCase
     }
 
     // test
-    public function test_creates_a_paid_entry_linked_to_open_cash_register()
+    public function test_creates_a_paid_entry_with_zero_cash_registers_in_the_database()
     {
-        $cashRegister = CashRegister::factory()->openToday()->create([
-            'opened_by' => $this->user->id,
-            'expected_amount' => 0,
-        ]);
+        $this->assertFalse(Schema::hasTable('cash_registers'));
 
         $data = [
             'customer_id' => $this->customer->id,
@@ -86,16 +83,12 @@ class DailyEntryApiTest extends TestCase
             ]);
 
         $this->assertDatabaseHas('daily_service_entries', [
-            'cash_register_id' => $cashRegister->id,
             'gross_amount' => 100.00,
         ]);
-
-        $cashRegister->refresh();
-        $this->assertEquals(60.00, $cashRegister->expected_amount);
     }
 
     // test
-    public function test_creates_a_pending_entry_without_cash_register_link()
+    public function test_creates_a_pending_entry()
     {
         $data = [
             'customer_id' => $this->customer->id,
@@ -113,29 +106,7 @@ class DailyEntryApiTest extends TestCase
         $response->assertCreated()
             ->assertJsonFragment([
                 'payment_status' => 'pending',
-            ])
-            ->assertJsonPath('cash_register_id', null);
-    }
-
-    // test
-    public function test_rejects_paid_entry_without_open_cash_register()
-    {
-        $data = [
-            'customer_id' => $this->customer->id,
-            'professional_id' => $this->professional->id,
-            'service_id' => $this->service->id,
-            'service_date' => today()->format('Y-m-d'),
-            'gross_amount' => 100.00,
-            'professional_percentage' => 40,
-            'payment_status' => 'paid',
-            'payment_method' => 'cash',
-        ];
-
-        $response = $this->actingAs($this->user)
-            ->postJson('/api/daily-service-entries', $data);
-
-        $response->assertUnprocessable()
-            ->assertJsonFragment(['message' => 'Não há caixa aberto. Abra o caixa primeiro.']);
+            ]);
     }
 
     // test
@@ -162,19 +133,13 @@ class DailyEntryApiTest extends TestCase
     }
 
     // test
-    public function test_updates_payment_status_to_paid_and_links_cash_register()
+    public function test_updates_payment_status_to_paid()
     {
-        $cashRegister = CashRegister::factory()->openToday()->create([
-            'opened_by' => $this->user->id,
-            'expected_amount' => 0,
-        ]);
-
         $entry = DailyServiceEntry::factory()->create([
             'customer_id' => $this->customer->id,
             'professional_id' => $this->professional->id,
             'service_id' => $this->service->id,
             'payment_status' => 'pending',
-            'cash_register_id' => null,
             'salon_amount' => 60,
         ]);
 
@@ -187,29 +152,7 @@ class DailyEntryApiTest extends TestCase
         $response->assertOk()
             ->assertJsonFragment([
                 'payment_status' => 'paid',
-                'cash_register_id' => $cashRegister->id,
             ]);
-    }
-
-    // test
-    public function test_rejects_changing_to_paid_without_open_cash_register()
-    {
-        $entry = DailyServiceEntry::factory()->create([
-            'customer_id' => $this->customer->id,
-            'professional_id' => $this->professional->id,
-            'service_id' => $this->service->id,
-            'payment_status' => 'pending',
-            'cash_register_id' => null,
-        ]);
-
-        $response = $this->actingAs($this->user)
-            ->putJson("/api/daily-service-entries/{$entry->id}", [
-                'payment_status' => 'paid',
-            ]);
-
-        $response->assertUnprocessable()
-            ->assertJsonFragment(['message' => 'Não há caixa aberto. Abra o caixa primeiro.'])
-            ->assertJsonStructure(['cash_register_state' => ['state']]);
     }
 
     // test
@@ -239,18 +182,12 @@ class DailyEntryApiTest extends TestCase
     }
 
     // test
-    public function test_deletes_entry_and_adjusts_cash_register()
+    public function test_deletes_entry()
     {
-        $cashRegister = CashRegister::factory()->openToday()->create([
-            'opened_by' => $this->user->id,
-            'expected_amount' => 100,
-        ]);
-
         $entry = DailyServiceEntry::factory()->create([
             'customer_id' => $this->customer->id,
             'professional_id' => $this->professional->id,
             'service_id' => $this->service->id,
-            'cash_register_id' => $cashRegister->id,
             'payment_status' => 'paid',
             'salon_amount' => 60,
         ]);
@@ -260,9 +197,6 @@ class DailyEntryApiTest extends TestCase
             ->assertNoContent();
 
         $this->assertSoftDeleted('daily_service_entries', ['id' => $entry->id]);
-
-        $cashRegister->refresh();
-        $this->assertEquals(40.00, $cashRegister->expected_amount);
     }
 
     // test
@@ -407,11 +341,6 @@ class DailyEntryApiTest extends TestCase
 
     public function test_store_post_rejects_card_with_422(): void
     {
-        $cashRegister = CashRegister::factory()->openToday()->create([
-            'opened_by' => $this->user->id,
-            'expected_amount' => 0,
-        ]);
-
         $data = [
             'customer_id' => $this->customer->id,
             'professional_id' => $this->professional->id,
@@ -452,6 +381,33 @@ class DailyEntryApiTest extends TestCase
 
         $response->assertOk();
         $this->assertCount(3, $response->json('data'));
+    }
+
+    public function test_index_filters_by_customer_id(): void
+    {
+        $otherCustomer = Customer::factory()->create();
+
+        DailyServiceEntry::factory()->count(2)->create([
+            'customer_id' => $this->customer->id,
+            'professional_id' => $this->professional->id,
+            'service_id' => $this->service->id,
+        ]);
+        DailyServiceEntry::factory()->create([
+            'customer_id' => $otherCustomer->id,
+            'professional_id' => $this->professional->id,
+            'service_id' => $this->service->id,
+        ]);
+
+        $response = $this->actingAs($this->user)
+            ->getJson("/api/daily-service-entries?customer_id={$this->customer->id}");
+
+        $response->assertOk();
+        $data = $response->json('data');
+        $this->assertCount(2, $data);
+
+        foreach ($data as $row) {
+            $this->assertEquals($this->customer->id, $row['customer_id']);
+        }
     }
 
     public function test_index_filters_by_date_range(): void
@@ -589,5 +545,171 @@ class DailyEntryApiTest extends TestCase
 
         $response->assertOk();
         $this->assertCount(2, $response->json('data'));
+    }
+
+    private function enableLoyalty(float $ratio = 1.0): void
+    {
+        $this->organization->update([
+            'loyalty_enabled' => true,
+            'loyalty_points_per_currency_unit' => $ratio,
+        ]);
+        \App\Services\TenantManager::setCurrentTenant($this->organization->fresh());
+    }
+
+    public function test_creating_a_paid_entry_credits_loyalty_points(): void
+    {
+        $this->enableLoyalty(1.0);
+
+        $response = $this->actingAs($this->user)->postJson('/api/daily-service-entries', [
+            'customer_id' => $this->customer->id,
+            'professional_id' => $this->professional->id,
+            'service_id' => $this->service->id,
+            'service_date' => today()->format('Y-m-d'),
+            'gross_amount' => 120.00,
+            'professional_percentage' => 40,
+            'payment_status' => 'paid',
+            'payment_method' => 'cash',
+        ]);
+
+        $response->assertCreated();
+        $this->assertDatabaseHas('loyalty_point_transactions', [
+            'customer_id' => $this->customer->id,
+            'type' => 'earn',
+            'points' => 120,
+        ]);
+    }
+
+    public function test_updating_payment_status_from_paid_to_pending_reverses_points(): void
+    {
+        $this->enableLoyalty(1.0);
+        $entry = DailyServiceEntry::factory()->paid()->create([
+            'customer_id' => $this->customer->id,
+            'professional_id' => $this->professional->id,
+            'service_id' => $this->service->id,
+            'gross_amount' => 100,
+        ]);
+        app(\App\Services\LoyaltyPointService::class)->earn($entry);
+
+        $response = $this->actingAs($this->user)
+            ->putJson("/api/daily-service-entries/{$entry->id}", [
+                'payment_status' => 'pending',
+            ]);
+
+        $response->assertOk();
+        $this->assertEquals(0, app(\App\Services\LoyaltyPointService::class)->balanceFor($this->customer));
+    }
+
+    public function test_updating_payment_status_from_pending_to_paid_credits_points(): void
+    {
+        $this->enableLoyalty(1.0);
+        $entry = DailyServiceEntry::factory()->pending()->create([
+            'customer_id' => $this->customer->id,
+            'professional_id' => $this->professional->id,
+            'service_id' => $this->service->id,
+            'gross_amount' => 80,
+        ]);
+
+        $response = $this->actingAs($this->user)
+            ->putJson("/api/daily-service-entries/{$entry->id}", [
+                'payment_status' => 'paid',
+                'payment_method' => 'pix',
+            ]);
+
+        $response->assertOk();
+        $this->assertEquals(80, app(\App\Services\LoyaltyPointService::class)->balanceFor($this->customer));
+    }
+
+    public function test_updating_gross_amount_on_paid_entry_adjusts_points_by_delta(): void
+    {
+        $this->enableLoyalty(1.0);
+        $entry = DailyServiceEntry::factory()->paid()->create([
+            'customer_id' => $this->customer->id,
+            'professional_id' => $this->professional->id,
+            'service_id' => $this->service->id,
+            'gross_amount' => 100,
+            'professional_percentage' => 40,
+        ]);
+        app(\App\Services\LoyaltyPointService::class)->earn($entry);
+
+        $response = $this->actingAs($this->user)
+            ->putJson("/api/daily-service-entries/{$entry->id}", [
+                'gross_amount' => 150,
+            ]);
+
+        $response->assertOk();
+        $this->assertEquals(150, app(\App\Services\LoyaltyPointService::class)->balanceFor($this->customer));
+    }
+
+    public function test_deleting_an_entry_reverses_its_earned_points(): void
+    {
+        $this->enableLoyalty(1.0);
+        $entry = DailyServiceEntry::factory()->paid()->create([
+            'customer_id' => $this->customer->id,
+            'professional_id' => $this->professional->id,
+            'service_id' => $this->service->id,
+            'gross_amount' => 90,
+        ]);
+        app(\App\Services\LoyaltyPointService::class)->earn($entry);
+
+        $response = $this->actingAs($this->user)
+            ->deleteJson("/api/daily-service-entries/{$entry->id}");
+
+        $response->assertNoContent();
+        $this->assertEquals(0, app(\App\Services\LoyaltyPointService::class)->balanceFor($this->customer));
+    }
+
+    public function test_redeeming_points_discounts_entry_and_keeps_commission_on_original_amount(): void
+    {
+        $this->enableLoyalty(1.0);
+        $earningEntry = DailyServiceEntry::factory()->paid()->create([
+            'customer_id' => $this->customer->id,
+            'professional_id' => $this->professional->id,
+            'service_id' => $this->service->id,
+            'gross_amount' => 1000,
+        ]);
+        app(\App\Services\LoyaltyPointService::class)->earn($earningEntry);
+
+        $response = $this->actingAs($this->user)->postJson('/api/daily-service-entries', [
+            'customer_id' => $this->customer->id,
+            'professional_id' => $this->professional->id,
+            'service_id' => $this->service->id,
+            'service_date' => today()->format('Y-m-d'),
+            'gross_amount' => 150.00,
+            'professional_percentage' => 40,
+            'payment_status' => 'paid',
+            'payment_method' => 'cash',
+            'loyalty_points_redeemed' => 50,
+        ]);
+
+        $response->assertCreated()
+            ->assertJsonFragment([
+                'gross_amount' => '100.00',
+                'professional_amount' => '60.00',
+            ]);
+
+        $this->assertDatabaseHas('daily_service_entries', [
+            'id' => $response->json('id'),
+            'original_amount' => 150.00,
+            'loyalty_points_redeemed' => 50,
+        ]);
+    }
+
+    public function test_redeeming_more_points_than_balance_returns_422(): void
+    {
+        $this->enableLoyalty(1.0);
+
+        $response = $this->actingAs($this->user)->postJson('/api/daily-service-entries', [
+            'customer_id' => $this->customer->id,
+            'professional_id' => $this->professional->id,
+            'service_id' => $this->service->id,
+            'service_date' => today()->format('Y-m-d'),
+            'gross_amount' => 150.00,
+            'professional_percentage' => 40,
+            'payment_status' => 'paid',
+            'payment_method' => 'cash',
+            'loyalty_points_redeemed' => 50,
+        ]);
+
+        $response->assertUnprocessable();
     }
 }

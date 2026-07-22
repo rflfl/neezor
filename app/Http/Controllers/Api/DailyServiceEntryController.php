@@ -4,9 +4,8 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\Appointment;
-use App\Models\CashRegister;
 use App\Models\DailyServiceEntry;
-use App\Services\CashRegisterStatus;
+use App\Services\LoyaltyPointService;
 use App\Services\TenantManager;
 use App\Support\DateRange;
 use App\Support\PaymentMethod;
@@ -20,6 +19,8 @@ use Illuminate\Validation\ValidationException;
 
 class DailyServiceEntryController extends Controller
 {
+    public function __construct(private LoyaltyPointService $loyaltyService) {}
+
     public function index(Request $request)
     {
         $query = DailyServiceEntry::with(['customer', 'professional', 'service']);
@@ -35,6 +36,10 @@ class DailyServiceEntryController extends Controller
 
         if ($request->professional_id) {
             $query->where('professional_id', $request->professional_id);
+        }
+
+        if ($request->customer_id) {
+            $query->where('customer_id', $request->customer_id);
         }
 
         if ($request->payment_status) {
@@ -66,8 +71,12 @@ class DailyServiceEntryController extends Controller
             'professional_percentage' => 'required|numeric|min:0|max:100',
             'payment_status' => 'sometimes|in:pending,paid',
             'payment_method' => ['sometimes', 'string', Rule::in(PaymentMethod::ALL)],
+            'loyalty_points_redeemed' => 'sometimes|integer|min:1',
             'notes' => 'nullable|string',
         ]);
+
+        $loyaltyPointsRedeemed = $validated['loyalty_points_redeemed'] ?? null;
+        unset($validated['loyalty_points_redeemed']);
 
         if (! empty($validated['appointment_id'])) {
             $appointment = Appointment::where('id', $validated['appointment_id'])
@@ -102,50 +111,32 @@ class DailyServiceEntryController extends Controller
             }
         }
 
-        if ($validated['payment_status'] === 'paid') {
-            $status = CashRegisterStatus::current();
-
-            if ($status['state'] !== CashRegisterStatus::STATE_OPEN) {
-                Log::channel('security')->warning('cash_register.write_blocked', [
-                    'endpoint' => 'daily-service-entries.store',
-                    'method' => 'POST',
-                    'actor_id' => $request->user()->id,
-                    'organization_id' => TenantManager::getTenantId(),
-                    'cash_register_state' => $status['state'],
-                    'cash_register_id' => $status['register']->id ?? null,
-                ]);
-
-                return response()->json([
-                    'message' => 'Não há caixa aberto. Abra o caixa primeiro.',
-                    'errors' => ['cash_register' => ['Não há caixa aberto']],
-                    'cash_register_state' => $status,
-                ], 422);
-            }
-
-            $validated['cash_register_id'] = $status['register']->id;
-        }
-
         $professionalAmount = round($validated['gross_amount'] * $validated['professional_percentage'] / 100, 2);
         $salonAmount = $validated['gross_amount'] - $professionalAmount;
 
         try {
-            $entry = DB::transaction(function () use ($validated, $professionalAmount, $salonAmount) {
+            $entry = DB::transaction(function () use ($validated, $professionalAmount, $salonAmount, $loyaltyPointsRedeemed) {
                 $entry = DailyServiceEntry::create(array_merge($validated, [
                     'professional_amount' => $professionalAmount,
                     'salon_amount' => $salonAmount,
                 ]));
 
-                if ($entry->payment_status === 'paid' && $entry->cash_register_id) {
-                    $this->adjustCashRegisterExpectedAmount(
-                        (int) $entry->cash_register_id,
-                        'increment',
-                        (float) $salonAmount,
-                    );
-                }
-
                 if ($entry->appointment_id) {
                     Appointment::where('id', $entry->appointment_id)
                         ->update(['daily_service_entry_id' => $entry->id]);
+                }
+
+                if ($loyaltyPointsRedeemed) {
+                    $this->loyaltyService->redeem($entry, $loyaltyPointsRedeemed);
+
+                    $commissionBase = $entry->original_amount ?? $entry->gross_amount;
+                    $entry->professional_amount = round($commissionBase * $entry->professional_percentage / 100, 2);
+                    $entry->salon_amount = $entry->gross_amount - $entry->professional_amount;
+                    $entry->save();
+                }
+
+                if ($entry->payment_status === 'paid') {
+                    $this->loyaltyService->earn($entry);
                 }
 
                 return $entry;
@@ -188,15 +179,12 @@ class DailyServiceEntryController extends Controller
     {
         $this->authorize('view', $dailyServiceEntry);
 
-        return $dailyServiceEntry->load(['customer', 'professional', 'service', 'cashRegister']);
+        return $dailyServiceEntry->load(['customer', 'professional', 'service']);
     }
 
     public function update(Request $request, DailyServiceEntry $dailyServiceEntry)
     {
         $this->authorize('update', $dailyServiceEntry);
-
-        $wasPaid = $dailyServiceEntry->payment_status === 'paid';
-        $willBePaid = $request->get('payment_status') === 'paid';
 
         $validated = $request->validate([
             'service_date' => 'sometimes|date',
@@ -204,8 +192,12 @@ class DailyServiceEntryController extends Controller
             'professional_percentage' => 'sometimes|numeric|min:0|max:100',
             'payment_status' => 'sometimes|in:pending,paid',
             'payment_method' => ['sometimes', 'string', Rule::in(PaymentMethod::ALL)],
+            'loyalty_points_redeemed' => 'sometimes|integer|min:1',
             'notes' => 'nullable|string',
         ]);
+
+        $loyaltyPointsRedeemed = $validated['loyalty_points_redeemed'] ?? null;
+        unset($validated['loyalty_points_redeemed']);
 
         if (isset($validated['gross_amount']) || isset($validated['professional_percentage'])) {
             $grossAmount = $validated['gross_amount'] ?? $dailyServiceEntry->gross_amount;
@@ -214,30 +206,32 @@ class DailyServiceEntryController extends Controller
             $validated['salon_amount'] = $grossAmount - $validated['professional_amount'];
         }
 
-        if (! $wasPaid && $willBePaid) {
-            $status = CashRegisterStatus::current();
+        $oldPaymentStatus = $dailyServiceEntry->payment_status;
+        $oldGrossAmount = (float) $dailyServiceEntry->gross_amount;
 
-            if ($status['state'] !== CashRegisterStatus::STATE_OPEN) {
-                Log::channel('security')->warning('cash_register.write_blocked', [
-                    'endpoint' => 'daily-service-entries.update',
-                    'method' => 'PUT',
-                    'actor_id' => $request->user()->id,
-                    'organization_id' => TenantManager::getTenantId(),
-                    'cash_register_state' => $status['state'],
-                    'cash_register_id' => $status['register']->id ?? null,
-                ]);
+        DB::transaction(function () use ($validated, $dailyServiceEntry, $loyaltyPointsRedeemed, $oldPaymentStatus, $oldGrossAmount) {
+            $dailyServiceEntry->update($validated);
 
-                return response()->json([
-                    'message' => 'Não há caixa aberto. Abra o caixa primeiro.',
-                    'errors' => ['cash_register' => ['Não há caixa aberto']],
-                    'cash_register_state' => $status,
-                ], 422);
+            if ($loyaltyPointsRedeemed) {
+                $this->loyaltyService->redeem($dailyServiceEntry, $loyaltyPointsRedeemed);
+
+                $commissionBase = $dailyServiceEntry->original_amount ?? $dailyServiceEntry->gross_amount;
+                $dailyServiceEntry->professional_amount = round($commissionBase * $dailyServiceEntry->professional_percentage / 100, 2);
+                $dailyServiceEntry->salon_amount = $dailyServiceEntry->gross_amount - $dailyServiceEntry->professional_amount;
+                $dailyServiceEntry->save();
             }
 
-            $validated['cash_register_id'] = $status['register']->id;
-        }
+            $newPaymentStatus = $dailyServiceEntry->payment_status;
+            $newGrossAmount = (float) $dailyServiceEntry->gross_amount;
 
-        $dailyServiceEntry->update($validated);
+            if ($oldPaymentStatus !== 'paid' && $newPaymentStatus === 'paid') {
+                $this->loyaltyService->earn($dailyServiceEntry);
+            } elseif ($oldPaymentStatus === 'paid' && $newPaymentStatus !== 'paid') {
+                $this->loyaltyService->reverseForEntry($dailyServiceEntry);
+            } elseif ($oldPaymentStatus === 'paid' && $newPaymentStatus === 'paid' && $newGrossAmount !== $oldGrossAmount) {
+                $this->loyaltyService->adjustEarnedDelta($dailyServiceEntry);
+            }
+        });
 
         return response()->json($dailyServiceEntry->load(['customer', 'professional', 'service']));
     }
@@ -247,18 +241,9 @@ class DailyServiceEntryController extends Controller
         $this->authorize('delete', $dailyServiceEntry);
 
         $appointmentId = $dailyServiceEntry->appointment_id;
-        $cashRegisterId = $dailyServiceEntry->cash_register_id;
-        $salonAmount = (float) $dailyServiceEntry->salon_amount;
-        $isPaid = $dailyServiceEntry->payment_status === 'paid';
 
-        DB::transaction(function () use ($dailyServiceEntry, $cashRegisterId, $salonAmount, $isPaid, $appointmentId) {
-            if ($cashRegisterId && $isPaid) {
-                $this->adjustCashRegisterExpectedAmount(
-                    $cashRegisterId,
-                    'decrement',
-                    $salonAmount,
-                );
-            }
+        DB::transaction(function () use ($dailyServiceEntry, $appointmentId) {
+            $this->loyaltyService->reverseForEntry($dailyServiceEntry);
 
             $dailyServiceEntry->delete();
 
@@ -277,27 +262,4 @@ class DailyServiceEntryController extends Controller
     }
 
     // TODO: Phase 2 — extend `update()` with `appointment_id` support (parity with `store()`).
-    // The pre-existing `update()` already has a latent bug for `expected_amount` recompute
-    // on paid entries (see ADR-003 / TechSpec Open Question 5). Deferred.
-
-    private function adjustCashRegisterExpectedAmount(
-        int $cashRegisterId,
-        string $operation,
-        float $amount,
-    ): void {
-        DB::transaction(function () use ($cashRegisterId, $operation, $amount) {
-            $register = CashRegister::whereKey($cashRegisterId)
-                ->where('status', CashRegister::STATE_OPEN)
-                ->lockForUpdate()
-                ->first();
-
-            if (! $register) {
-                return;
-            }
-
-            $delta = $operation === 'increment' ? $amount : -$amount;
-            $register->expected_amount = round(((float) $register->expected_amount) + $delta, 2);
-            $register->save();
-        });
-    }
 }

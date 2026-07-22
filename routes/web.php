@@ -51,14 +51,6 @@ Route::middleware([
         return Inertia::render('ExpenseCategories');
     })->name('expense-categories');
 
-    Route::get('/caixa', function () {
-        return Inertia::render('CashRegister');
-    })->name('cash-register');
-
-    Route::get('/caixa/transacoes/{type}', function (string $type) {
-        return Inertia::render('CashTransactions', ['type' => $type]);
-    })->whereIn('type', ['entrada', 'saida', 'sangria', 'suprimento'])->name('cash-transactions');
-
     Route::get('/profissionais', function () {
         return Inertia::render('Professionals');
     })->name('professionals');
@@ -80,6 +72,10 @@ Route::middleware([
     Route::get('/settings', function () {
         return Inertia::render('Settings');
     })->name('settings');
+
+    Route::get('/empresa', function () {
+        return Inertia::render('Organization');
+    })->name('organization');
 
     Route::get('/meus-dados', function () {
         return Inertia::render('MyData');

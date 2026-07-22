@@ -17,12 +17,18 @@ class Professional extends Model
         'email',
         'default_commission_percentage',
         'active',
+        'user_id',
     ];
 
     protected $casts = [
         'default_commission_percentage' => 'decimal:2',
         'active' => 'boolean',
     ];
+
+    public function user()
+    {
+        return $this->belongsTo(User::class);
+    }
 
     public function appointments()
     {

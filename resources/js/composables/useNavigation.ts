@@ -6,11 +6,6 @@ import {
   PhUsers,
   PhUserCircle,
   PhScissors,
-  PhWallet,
-  PhArrowUp,
-  PhArrowDown,
-  PhMinus,
-  PhPlus,
   PhChartLine,
   PhUser,
   PhQuestion,
@@ -18,6 +13,8 @@ import {
   PhTag,
   PhReceipt,
   PhCreditCard,
+  PhFolders,
+  PhBuildings,
 } from '@phosphor-icons/vue';
 
 export interface NavItem {
@@ -57,38 +54,34 @@ export function useNavigation(): NavigationConfig {
         ],
       },
       {
+        label: 'Financeiro',
+        defaultOpen: true,
+        items: [
+          { name: 'Relatórios', href: '/relatorios', icon: PhChartLine },
+        ],
+      },
+      {
         label: 'Cadastros',
         defaultOpen: true,
         items: [
           { name: 'Profissionais', href: '/profissionais', icon: PhUserCircle },
           { name: 'Serviços', href: '/servicos', icon: PhScissors },
-          { name: 'Categorias de Serviços', href: '/categorias-servicos', icon: PhTag },
-          { name: 'Categorias de Despesas', href: '/categorias-despesas', icon: PhReceipt },
-        ],
-      },
-      {
-        label: 'Financeiro',
-        defaultOpen: true,
-        items: [
           {
-            name: 'Caixa',
-            href: '/caixa',
-            icon: PhWallet,
+            name: 'Categorias',
+            href: '/categorias-servicos',
+            icon: PhFolders,
             children: [
-              { name: 'Visão Geral', href: '/caixa', icon: PhWallet },
-              { name: 'Entradas', href: '/caixa/transacoes/entrada', icon: PhArrowUp },
-              { name: 'Saídas', href: '/caixa/transacoes/saida', icon: PhArrowDown },
-              { name: 'Sangrias', href: '/caixa/transacoes/sangria', icon: PhMinus },
-              { name: 'Suprimentos', href: '/caixa/transacoes/suprimento', icon: PhPlus },
+              { name: 'Categorias de Serviços', href: '/categorias-servicos', icon: PhTag },
+              { name: 'Categorias de Despesas', href: '/categorias-despesas', icon: PhReceipt },
             ],
           },
-          { name: 'Relatórios', href: '/relatorios', icon: PhChartLine },
         ],
       },
       {
         label: 'Conta',
         defaultOpen: false,
         items: [
+          { name: 'Empresa', href: '/empresa', icon: PhBuildings },
           { name: 'Meus Dados', href: '/meus-dados', icon: PhUser },
           { name: 'Suporte', href: '/suporte', icon: PhQuestion },
           { name: 'Cobrança', href: '/billing', icon: PhCreditCard },

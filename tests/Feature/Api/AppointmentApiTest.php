@@ -849,6 +849,33 @@ class AppointmentApiTest extends TestCase
             'Expected exactly 2 appointments whereIn group queries for series (one for ordering, one for totals), got '.$sessionGroupQueries);
     }
 
+    public function test_index_filters_by_customer_id(): void
+    {
+        $otherCustomer = Customer::factory()->create();
+
+        Appointment::factory()->count(2)->create([
+            'customer_id' => $this->customer->id,
+            'professional_id' => $this->professional->id,
+            'service_id' => $this->service->id,
+        ]);
+        Appointment::factory()->create([
+            'customer_id' => $otherCustomer->id,
+            'professional_id' => $this->professional->id,
+            'service_id' => $this->service->id,
+        ]);
+
+        $response = $this->actingAs($this->user)
+            ->getJson("/api/appointments?customer_id={$this->customer->id}");
+
+        $response->assertOk();
+        $data = $response->json('data');
+        $this->assertCount(2, $data);
+
+        foreach ($data as $row) {
+            $this->assertEquals($this->customer->id, $row['customer_id']);
+        }
+    }
+
     public function test_index_filters_by_series_id(): void
     {
         $seriesA = (string) Str::orderedUuid();

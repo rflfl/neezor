@@ -2,7 +2,7 @@
 import { computed, ref, watch } from 'vue';
 import { PhCheck, PhCrown, PhSparkle, PhWarningCircle, PhX } from '@phosphor-icons/vue';
 import { useFocusTrap } from '@/composables/useFocusTrap';
-import { formatBRL } from '@/lib/format';
+import { formatBRL, formatDateBR } from '@/lib/format';
 import type { BillingSnapshot } from '@/composables/types/billing';
 
 export interface PlanChoice {
@@ -324,9 +324,12 @@ watch(
             </div>
 
             <p class="text-sm text-muted">
-              A partir de agora o plano passa a ser
+              O plano
               <strong class="text-text dark:text-white">{{ selectedPlan.name }}</strong>
-              ({{ formatBRL(selectedPlan.price_cents / 100) }} /mês). Entraremos em contato para combinar o pagamento ao final do ciclo atual.
+              ({{ formatBRL(selectedPlan.price_cents / 100) }} /mês) entrará em vigor ao final do ciclo atual
+              <strong v-if="snapshot?.subscription?.current_period_end" class="text-text dark:text-white">
+                ({{ formatDateBR(snapshot.subscription.current_period_end) }})
+              </strong>.
             </p>
           </div>
 

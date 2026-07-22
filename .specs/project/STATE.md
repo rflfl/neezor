@@ -1,0 +1,299 @@
+# State
+
+**Last Updated:** 2026-07-21T15:00:00-03:00
+**Current Work:** Shipped v0.7.0 Loyalty Points Program (T1-T11 all done). See AD-009.
+
+---
+
+## Recent Decisions (Last 60 days)
+
+### AD-009: Loyalty Points Program — gross_amount becomes net to keep reports correct for free (2026-07-21)
+
+**Decision:** Built the "Programa de fidelidade (pontos)" backlog item end-to-end: customers earn
+1 point per R$ spent (ratio configurable per org, toggle in `Settings.vue`), redeem points as a R$
+discount on a future `DailyServiceEntry`, admin can manually adjust with a mandatory reason, and
+balance is always `SUM(points)` over a new append-only `loyalty_point_transactions` ledger — never
+denormalized. Full spec/design/tasks at `.specs/features/loyalty-points/{spec,design,tasks}.md`.
+**Key technical decision**: `daily_service_entries.gross_amount` was redefined to hold the NET
+(post-discount) amount rather than adding a separate discount-subtracting step to every report
+aggregate. `ReportsController` sums `gross_amount` as `revenue` in 5+ places (dashboard, chart, top
+services, PDF, professional performance) — making `gross_amount` already-net means zero of those
+queries needed to change, and `profit = revenue - commission - expenses` is automatically correct
+without touching a single report query. The trade-off: commission needed a separate `original_amount`
+base (pre-discount price) so the professional's commission isn't reduced by a discount that's a
+salon cost, not a professional cost — this mirrors the `original_appointment_price` pattern already
+established on this exact model, so it cost nothing extra in complexity. Manually verified via
+`php artisan tinker`: a period with a 1000+200(net 150) entries reported `revenue=1150`, confirming
+the net-amount design holds in practice, not just in unit tests.
+**Reason:** Discovered while writing the design doc — the alternative (keep `gross_amount` as the
+full price, add `loyalty_discount_amount`, update every report aggregate to subtract it) is strictly
+more surface area and strictly higher risk of silently overstating profit if any one aggregate were
+missed.
+**Impact:** New table `loyalty_point_transactions`, 2 new columns on `organizations`, 4 new nullable
+columns on `daily_service_entries` (`original_amount`, `loyalty_points_earned`,
+`loyalty_points_redeemed`, `loyalty_discount_amount`), new `LoyaltyPointService` (16 unit tests),
+wired into `DailyServiceEntryController` (7 new tests), new
+`GET/POST /api/customers/{id}/loyalty-history|loyalty-adjustments` and
+`GET/PUT /api/organization/loyalty-settings` endpoints, UI in `Settings.vue`/`Customer.vue`/
+`DailyEntries.vue`. `composer run test`: 1452 passed, 8 skipped, 0 failed.
+**Process note:** `Agent` tool's `isolation: "worktree"` defaults to branching from `main`, which
+lags significantly behind `develop` in this repo (missing the entire subdomain-tenancy and cash-
+register refactors). Two of five parallel sub-agent tasks in this feature failed or needed manual
+recovery because of this (one agent self-detected and fast-forward-merged `develop` before
+proceeding; another correctly reported itself Blocked rather than guessing). Prefer implementing
+directly (no worktree isolation) for tasks that depend on very recent `develop` history until this
+is fixed, or explicitly instruct sub-agents to rebase onto `origin/develop` first.
+
+### AD-008: Remove Subdomain-Based Tenancy — in progress, T6 cancelled after incomplete blast-radius research (2026-07-21)
+
+**Decision:** Removing subdomain-based multi-tenancy entirely (single application domain; tenant
+resolved purely via `current_organization_id`/`UserCurrentOrganizationFinder`, already the existing
+fallback). Motivated by both infra cost (wildcard DNS/TLS per tenant) and UX cost (a user who
+doesn't know their subdomain can't reach the right login). Full spec at
+`.specs/features/remove-subdomain-tenancy/{spec,design,tasks}.md`. T1-T5 shipped: `TenantMiddleware`
+and `HandleInertiaRequests` now resolve tenant solely via `UserCurrentOrganizationFinder` (fixing a
+latent bug along the way — `HandleInertiaRequests` filtered `status = 'active'` only, missing
+`'trial'` orgs, now aligned with every other resolution path); `LoginResponse`/`RegisterResponse`
+dropped the cross-host redirect dance; `SubdomainTenantFinder`, `SubdomainUrlBuilder`, and
+`config/multitenancy.php` deleted along with their tests; `AppLayout.vue`'s subdomain footer
+removed.
+**T6 course-correction:** the plan originally included a destructive migration dropping
+`organizations.slug` + deleting `OrganizationSlugService`, based on an initial codebase scan that
+concluded "no consumer other than subdomain routing exists." That scan was wrong — while
+implementing T6, found `organizations.slug` is actively used as a human-readable tenant identifier
+in the super-admin console: `TenantController::index()` search (`app/Http/Controllers/Admin/TenantController.php:45`),
+`PlatformMetricsService` tenant payloads, and 3 Vue pages (`Admin/Tenants/Index.vue`,
+`Admin/Tenants/Show.vue`, `Admin/Users/Show.vue`). Stopped before running the migration, reverted
+the in-progress model/factory/test edits, and confirmed with the user: keep `slug` and
+`OrganizationSlugService` entirely — only their (already-removed) role in subdomain auth routing
+goes away. `spec.md`/`design.md`/`tasks.md` updated to record T6 as cancelled rather than silently
+dropped.
+**Reason:** User's call once presented with the corrected scan — decoupling from subdomain routing
+was the actual goal; removing a still-useful admin-console identifier was never the intent, it was
+an artifact of incomplete initial research.
+**Impact:** Confirms the Knowledge Verification Chain's codebase-first step needs to include
+*every* consumer surface (including the super-admin console, which lives in a separate route/page
+tree from the tenant app) before declaring a column "dead." See new Lesson Learned L-002.
+
+### AD-007: Customer Consolidated History fixed a live field-mismatch bug in the same pass (2026-07-21)
+
+**Decision:** While building the "Histórico do cliente consolidado" feature (stats block +
+paginated history on `Customer.vue`), discovered `Customer.vue` was reading
+`apt.scheduled_at`/`apt.total_price` (Appointment has no such columns — real ones are
+`appointment_date`+`starts_at` and `service_price`) and `entry.price` (DailyServiceEntry's real
+column is `gross_amount`). Both silently rendered `Invalid Date`/`R$ 0,00` in production. User
+chose to fix this in the same pass rather than defer it, since it's the exact section being
+touched. Full spec at `.specs/features/customer-consolidated-history/spec.md`.
+**Reason:** Fixing separately would have meant touching the same lines twice and shipping a new
+feature next to a visibly broken table.
+**Impact:** Also replaced the old unbounded `$customer->load(['appointments',
+'dailyServiceEntries'])` eager load in `CustomerController::show()` with a `stats` block computed
+server-side, plus real pagination via the existing `/api/appointments` and
+`/api/daily-service-entries` endpoints (new `customer_id` filter added to both). No more unbounded
+payload growth for long-time customers.
+
+### AD-006: Professional↔User linking shipped with minimal scope (2026-07-21)
+
+**Decision:** Resolved the AD-005 deferred idea. Added `professionals.user_id` (nullable FK,
+`nullOnDelete`, unique per `organization_id`) plus `GET /api/organization/users` and validation on
+`ProfessionalController::store/update`. `ReportsController::professionalsPerformance` now checks
+`$user->isAdmin($organizationId)`: admins see all professionals (unchanged), a linked attendant
+sees only their own row, an unlinked attendant sees an empty list. User explicitly chose the
+minimal scope for both open questions: (1) this only restricts the Performance Dashboard, no other
+screen (agenda, lançamentos, etc.); (2) the link is created by an admin editing an existing
+Professional's form — no combined "invite attendant + create professional" flow. Full spec at
+`.specs/features/professional-user-linking/{spec,tasks}.md`.
+**Reason:** A general-purpose linkage (invite flow, multi-screen restriction) would have expanded
+scope well past what was needed to unblock the one dashboard that motivated this work.
+**Impact:** `professionals.user_id` now exists and can be reused by future features (e.g. "minha
+agenda" for attendants) without another schema migration — see the new Deferred Idea below for
+that potential follow-up.
+
+### AD-005: Professional Performance Dashboard ships without Professional↔User linkage (2026-07-20)
+
+**Decision:** During Specify for the "Dashboard de performance por profissional" backlog item, the
+user's original ask for permissions ("attendant vê só o próprio") turned out to be unimplementable
+as-is: `professionals` has no `user_id` and no relation to `User` at all — it's a pure organization-
+scoped record (name, phone, comissão padrão). User chose to simplify: this version has no
+per-user restriction, same access as the rest of `/relatorios` (any authenticated org user sees all
+professionals). Full spec at
+`.specs/features/professional-performance-dashboard/spec.md`.
+**Reason:** Adding `professionals.user_id` would have expanded scope significantly (migration,
+account-linking UI, auth changes) for a feature that was meant to be Medium-sized. Restricting by
+"logged-in professional" is deferred until that linkage exists for another reason.
+**Impact:** Shipped `GET /api/reports/professionals-performance` + "Desempenho" tab in `Reports.vue`.
+See Deferred Ideas below for the linkage follow-up.
+
+### AD-004: Remove the cash register session concept entirely (2026-07-20)
+
+**Decision:** During Specify for the "v0.5.3 Sangria/Suprimento UX" backlog item, the user
+clarified the real ask is much bigger: remove the `CashRegister` open/close session concept
+entirely (no physical cash reconciliation happens, so it's pure bureaucracy blocking writes) and
+replace it with a continuous, always-on financial report. Full spec written at
+`.specs/features/remove-cash-register-session/spec.md`. Key decisions: (1) no physical cash
+counting ever mattered, safe to remove; (2) destructive migration OK (same precedent as the
+Packages refactor — MSESS-ADR-005); (3) keep the 4 `CashTransaction` types
+(income/expense/withdrawal/supply), just drop the "caixa aberto" gate and `cash_register_id`; (4)
+no formal period closing — reports stay date-range-driven like `/api/reports` already is; (5)
+cash-register open/close email notifications are removed outright, no replacement (a periodic
+summary email is explicitly a separate, out-of-scope feature); (6) a single new `/financeiro` page
+replaces `/caixa` + `/caixa/transacoes/{type}`.
+**Reason:** The open/close gate blocks `DailyServiceEntryController`/`CashTransactionController`
+writes for a control that provides zero value in practice, and `/api/reports` doesn't even include
+`CashTransaction` totals today — the "cash flow" and "financial report" surfaces are disconnected.
+**Impact:** This is a Complex-scope refactor (5+ models/services, ~15 controller/policy/request
+files, 4 routes, 14 Vue files, 4 migrations, 10 test files, plus events/listeners/mailables — see
+the dependency map embedded in the spec's Problem Statement research). Needs a Design phase before
+Tasks. Supersedes the old v0.5.3 backlog entry in ROADMAP.md.
+
+### AD-003: Cartão subscribe smoke test found and fixed a real snake_case/camelCase field bug (2026-07-20)
+
+**Decision:** Ran the pending manual smoke test for the Cartão flow directly against the real Asaas
+sandbox (`AsaasBillingProvider::subscribe(method: Cartao)`, via `php artisan tinker`, DB wrapped in
+a rolled-back transaction, sandbox subscription cancelled after — no residue). Found that
+`SubscribeRequest`/`BillingController` validate and forward `credit_card`/`credit_card_holder_info`
+in **snake_case** (`holder_name`, `expiry_month`, `expiry_year`, `cpf_cnpj`, `postal_code`,
+`address_number`), but `AsaasClient::createSubscription` passed those arrays straight into the
+Asaas request body untranslated — Asaas's actual API requires **camelCase**
+(`holderName`, `expiryMonth`, `expiryYear`, `cpfCnpj`, `postalCode`, `addressNumber`). Confirmed via
+real sandbox call: request failed with `invalid_creditCard` errors ("Informe o nome do portador",
+"...mês de vencimento...", "...ano de vencimento...") — every real Cartão subscribe attempt in
+production would have failed with a 422.
+**Fix**: added `AsaasClient::mapCreditCardKeys()`/`mapCreditCardHolderInfoKeys()` translating
+snake_case → camelCase at the Asaas API boundary (`app/Services/Asaas/AsaasClient.php`). Re-ran the
+same sandbox smoke test after the fix — subscription created successfully (`status: ACTIVE`),
+cancelled cleanly. Strengthened `AsaasClientTest::test_create_subscription_credit_card_body_shaped`
+to use the real snake_case input shape and assert the translated camelCase keys, so this can't
+regress silently again (the bug was invisible to all prior tests because they either passed
+already-camelCase fixtures or only asserted `isset($body['creditCard'])` without checking key
+names). Also fixed a stale docblock on `AsaasBillingProvider::subscribeCartao()` that still
+described the fictional Asaas JS SDK tokenization (superseded by B-001).
+**Reason:** This is exactly the class of bug mocked HTTP tests structurally cannot catch — the
+"manual smoke test / no JS runner" todo (see Todos) was raised for this exact risk.
+**Impact:** `subscribe(method: Cartao)` now works correctly end-to-end against the real Asaas API.
+The pending manual-smoke-test Todo below is now closed.
+
+### AD-002: Roadmap/spec docs synced with actual code state (2026-07-20)
+
+**Decision:** Corrected `.specs/project/ROADMAP.md` and two spec.md files that were stale relative
+to code: v0.4.0 Multi-Session Appointments was marked 🟡 in-progress but is fully shipped (T01–T19
+complete, 1459 tests green, zero `ServicePackage*` residue outside historical migrations); v0.5.1
+Asaas Payment Methods (Cartão+Boleto) was marked 🔵 not-implemented but is fully shipped and tested
+(`SubscribeCardFlowTest`, `SubscribeBoletoFlowTest`, `AsaasBillingProviderSubscribe{Card,Boleto}Test`).
+Also corrected `asaas-payment-methods/spec.md` PAY-002, which still described the fictional
+"Asaas JS SDK" tokenization flow superseded by B-001.
+**Reason:** Discovered during a full project-status analysis (`composer run test`,
+`npm run check:imports`, `npm run build` all green) — docs hadn't been updated after these features
+actually shipped.
+**Impact:** ROADMAP.md now shows only two real open items: v0.5.1's manual Cartão sandbox smoke
+test (see Todos) and the PCI/SAQ-D review (see Deferred Ideas). No code changes were needed —
+this was a docs-only correction.
+
+### AD-001: Asaas webhook auth mechanism confirmed as-is (2026-07-20)
+
+**Decision:** Keep the current webhook auth mechanism — static token in the `asaas-access-token`
+header, compared via `hash_equals` in `AsaasWebhookAuth` middleware. No change to HMAC-signed
+payloads.
+**Reason:** Confirmed against official Asaas docs (docs.asaas.com/docs/autenticação,
+docs.asaas.com/docs/sobre-os-webhooks): Asaas's own recommended mechanism IS a static
+authentication token sent in the `asaas-access-token` header, validated server-side. There is no
+HMAC-payload-signing option in their webhook model.
+**Trade-off:** None — this was already the correct implementation, just unconfirmed until now.
+**Impact:** ASAAS-HARD-08 closed with no code change required.
+
+---
+
+## Active Blockers
+
+*(none open)*
+
+## Resolved Blockers
+
+### B-001: Asaas has no client-side card tokenization SDK — `useAsaasSdk.ts` is built on a false premise
+
+**Discovered:** 2026-07-20, during ASAAS-HARD-02/03 investigation (T1). Confirmed via official Asaas
+docs (docs.asaas.com/docs/pci-dss-1): "Asaas does not provide the 'Client-Side Tokenization' option
+via front-end... recommended that your application be certified in SAQ-D." `useAsaasSdk.ts` loaded
+a script (`https://cdn.asaas.com/asaas.js`) and called `window.Asaas.card.tokenize(...)` — neither
+existed, so the Cartão checkout path was very likely broken end-to-end in production.
+**Resolved:** 2026-07-20. User chose the backend pass-through option — the only pattern Asaas
+actually supports, and the backend (`SubscribeRequest`/`AsaasClient::createSubscription`) already
+accepted raw card fields, so this was the smallest correct fix. `useAsaasSdk.ts` deleted;
+`SubscribeModal.vue::submitCartao()` now submits raw card fields directly to
+`POST /api/billing/subscribe`. UI copy on the Cartão form corrected to describe the real data path
+(HTTPS to our backend, not persisted, never sent to a third party from the browser). Removed the
+now-dead `https://*.asaas.com` CSP allowance from `SecurityHeaders` (`script-src`/`connect-src`).
+**PCI note:** raw card data now visibly transits the Laravel backend on every Cartão subscribe (not
+persisted, but present in the request). This was already effectively true — the fictional SDK never
+protected it — but a SAQ-D compliance review is a business follow-up; see Deferred Ideas below.
+
+---
+
+## Lessons Learned
+
+### L-002: "grep the codebase for consumers" must explicitly include the super-admin console tree
+
+**Context:** During Design for AD-008 (remove-subdomain-tenancy), a dedicated research pass grepped
+`app/`, `resources/js/`, `config/`, `routes/`, `tests/` for `organization.slug` consumers and
+concluded none existed outside subdomain routing. It missed `app/Http/Controllers/Admin/`,
+`app/Services/Admin/`, and `resources/js/Pages/Admin/` — the super-admin console is a fully separate
+route/page tree (per CLAUDE.md's own Super-admin console section) and was never explicitly
+included in the grep scope or prompt.
+**Problem:** The spec's Out-of-Scope table asserted "no other consumer exists" for `organization.slug`
+based on that incomplete scan; a destructive migration was planned and nearly executed against a
+column that's actively rendered/searched in 3+ admin Vue pages.
+**Solution:** Caught before the migration ran — mid-Execute, while re-verifying call sites for T6,
+a broader grep (`tests/`, `database/seeders/`, `app/`, `resources/js/`) surfaced the admin console
+hits. Reverted in-progress edits, corrected the spec/design/tasks docs (see AD-008).
+**Prevents:** Any future "is X dead code / safe to remove" research must explicitly enumerate ALL
+route/page trees this project has (tenant app under `web.php`/`Pages/`, super-admin console under
+`admin.php`/`api-admin.php`/`Pages/Admin/`, webhooks) rather than grepping only the most obviously
+relevant directories. A "no other consumer" claim in a spec's Out-of-Scope table should name which
+directories were actually searched, not just assert the conclusion.
+
+### L-001: `.specs/features/asaas-payment-methods/spec.md` assumed a client-side Asaas SDK that doesn't exist
+
+**Context:** The original v0.5.1 spec (PAY-002) required "Front carrega Asaas JS SDK; dados do
+cartão NÃO saem do client como PAN" — this was based on an unverified assumption, not confirmed
+against Asaas's actual API capabilities before implementation.
+**Problem:** The Knowledge Verification Chain (codebase → project docs → official docs) wasn't
+followed before writing the original card-payment spec; the implementation shipped code that calls
+a non-existent SDK.
+**Solution:** Confirmed the real Asaas model via official docs before touching this again (see
+B-001).
+**Prevents:** Future specs for any external payment/SDK integration should verify the vendor's
+actual client-side capabilities against official docs BEFORE writing acceptance criteria that
+assume a specific integration pattern (e.g., "tokenized via JS SDK").
+
+---
+
+## Deferred Ideas
+
+- [ ] Full PCI/SAQ-D compliance review of the card payment path (raw card data transits the
+      Laravel backend on Cartão subscribe) — captured during: asaas-integration-hardening (B-001).
+- [x] ~~Add `professionals.user_id` linkage so an attendant's login can be tied to their own
+      Professional record~~ — done 2026-07-21, see AD-006.
+- [ ] Extend the now-existing `professionals.user_id` link beyond the Performance Dashboard — e.g.
+      a combined "invite attendant + create professional" flow, or restricting agenda/lançamentos
+      to the attendant's own records — explicitly deferred during professional-user-linking (AD-006)
+      to keep that feature's scope minimal.
+
+---
+
+## Todos
+
+- [x] ~~Manual smoke test of the Cartão checkout flow in sandbox~~ — done 2026-07-20 at the
+      backend/Asaas-API layer (no browser tool available to drive `SubscribeModal.vue` visually;
+      confirmed `AsaasBillingProvider::subscribe(method: Cartao)` end-to-end against the real
+      sandbox instead). Found and fixed a real bug — see AD-003. The Vue component itself
+      (`SubscribeModal.vue::submitCartao()`) still hasn't been visually exercised in a browser.
+- [ ] Exercise the new "Desempenho" tab (`Reports.vue`) visually in a browser — no browser tool
+      available in this session (same pattern as B-001/Cartão, the Transações tab, and the
+      Exportar PDF button). Feature-tested at the API layer instead
+      (`ReportsProfessionalsPerformanceTest`, 8 tests green).
+- [ ] Exercise the "Usuário vinculado" dropdown (`Professionals.vue`) visually in a browser — same
+      no-browser-tool limitation. Feature-tested at the API layer instead
+      (`OrganizationUserApiTest` + `ProfessionalApiTest` linking tests, all green).
+- [ ] Exercise the new "Histórico" section (`Customer.vue`) visually in a browser — same
+      no-browser-tool limitation. Feature-tested at the API layer instead (`CustomerApiTest` stats
+      tests + `AppointmentApiTest`/`DailyEntryApiTest` customer_id filter tests, all green).

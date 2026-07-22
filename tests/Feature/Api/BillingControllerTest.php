@@ -14,6 +14,7 @@ use App\Models\Service;
 use App\Models\Subscription;
 use App\Models\User;
 use App\Services\Admin\AuditLogger;
+use App\Services\Billing\AsaasBillingProvider;
 use App\Services\Billing\BillingProvider;
 use App\Services\Billing\BillingProviderResolver;
 use App\Services\TenantManager;
@@ -1218,23 +1219,27 @@ class BillingControllerTest extends TestCase
         $subscription->update(['provider' => 'asaas']);
         BillingProviderResolver::forget($org);
 
-        $billing = Mockery::mock(BillingProvider::class);
-        $billing->shouldReceive('subscribe')
+        $asaas = Mockery::mock(AsaasBillingProvider::class);
+        $asaas->shouldReceive('subscribe')
             ->once()
             ->with(
                 Mockery::on(fn ($arg) => $arg instanceof Organization && $arg->id === $org->id),
                 '123.456.789-09',
                 Mockery::type('string'),
                 Mockery::on(fn ($arg) => $arg instanceof User && $arg->id === $admin->id),
+                Mockery::on(fn ($arg) => $arg instanceof \App\Enums\Billing\PaymentMethod),
+                Mockery::any(),
+                Mockery::any(),
             )
             ->andReturn([
                 'id' => 'pix_auto_abc123',
+                'method' => 'pix_automatico',
                 'qr_code_payload' => '00020126580014BR.GOV.BCB.PIX...',
                 'qr_code_image' => 'data:image/png;base64,...',
                 'expires_at' => now()->addMinutes(5)->toIso8601String(),
             ]);
 
-        $this->app->instance(BillingProvider::class, $billing);
+        $this->app->instance(AsaasBillingProvider::class, $asaas);
 
         $response = $this->actingAs($admin)->postJson('/api/billing/subscribe', [
             'document' => '123.456.789-09',
@@ -1260,9 +1265,9 @@ class BillingControllerTest extends TestCase
         $subscription->update(['provider' => 'asaas']);
         BillingProviderResolver::forget($org);
 
-        $billing = Mockery::mock(BillingProvider::class);
-        $billing->shouldReceive('subscribe')->never();
-        $this->app->instance(BillingProvider::class, $billing);
+        $asaas = Mockery::mock(AsaasBillingProvider::class);
+        $asaas->shouldReceive('subscribe')->never();
+        $this->app->instance(AsaasBillingProvider::class, $asaas);
 
         $response = $this->actingAs($admin)->postJson('/api/billing/subscribe', [
             'document' => '111111',
@@ -1280,9 +1285,9 @@ class BillingControllerTest extends TestCase
         $subscription->update(['provider' => 'asaas']);
         BillingProviderResolver::forget($org);
 
-        $billing = Mockery::mock(BillingProvider::class);
-        $billing->shouldReceive('subscribe')->never();
-        $this->app->instance(BillingProvider::class, $billing);
+        $asaas = Mockery::mock(AsaasBillingProvider::class);
+        $asaas->shouldReceive('subscribe')->never();
+        $this->app->instance(AsaasBillingProvider::class, $asaas);
 
         $response = $this->actingAs($admin)->postJson('/api/billing/subscribe', [
             'document' => '123.456.789-09',
@@ -1300,9 +1305,9 @@ class BillingControllerTest extends TestCase
         $subscription->update(['provider' => 'asaas']);
         BillingProviderResolver::forget($org);
 
-        $billing = Mockery::mock(BillingProvider::class);
-        $billing->shouldReceive('subscribe')->never();
-        $this->app->instance(BillingProvider::class, $billing);
+        $asaas = Mockery::mock(AsaasBillingProvider::class);
+        $asaas->shouldReceive('subscribe')->never();
+        $this->app->instance(AsaasBillingProvider::class, $asaas);
 
         $response = $this->actingAs($attendant)->postJson('/api/billing/subscribe', [
             'document' => '123.456.789-09',
@@ -1330,14 +1335,14 @@ class BillingControllerTest extends TestCase
         $subscription->update(['provider' => 'asaas']);
         BillingProviderResolver::forget($org);
 
-        $billing = Mockery::mock(BillingProvider::class);
-        $billing->shouldReceive('subscribe')
+        $asaas = Mockery::mock(AsaasBillingProvider::class);
+        $asaas->shouldReceive('subscribe')
             ->once()
             ->andThrow(new AsaasValidationException(
                 'CPF inválido',
                 [['code' => 'invalid_cpf', 'description' => 'The provided CPF is invalid.']],
             ));
-        $this->app->instance(BillingProvider::class, $billing);
+        $this->app->instance(AsaasBillingProvider::class, $asaas);
 
         $response = $this->actingAs($admin)->postJson('/api/billing/subscribe', [
             'document' => '123.456.789-09',
@@ -1358,11 +1363,11 @@ class BillingControllerTest extends TestCase
         $subscription->update(['provider' => 'asaas']);
         BillingProviderResolver::forget($org);
 
-        $billing = Mockery::mock(BillingProvider::class);
-        $billing->shouldReceive('getAuthorizationStatus')
+        $asaas = Mockery::mock(AsaasBillingProvider::class);
+        $asaas->shouldReceive('getAuthorizationStatus')
             ->once()
             ->andReturn('awaiting_authorization');
-        $this->app->instance(BillingProvider::class, $billing);
+        $this->app->instance(AsaasBillingProvider::class, $asaas);
 
         $response = $this->actingAs($admin)->getJson('/api/billing/subscribe/status');
 
@@ -1380,11 +1385,11 @@ class BillingControllerTest extends TestCase
         ]);
         BillingProviderResolver::forget($org);
 
-        $billing = Mockery::mock(BillingProvider::class);
-        $billing->shouldReceive('getAuthorizationStatus')
+        $asaas = Mockery::mock(AsaasBillingProvider::class);
+        $asaas->shouldReceive('getAuthorizationStatus')
             ->once()
             ->andReturn('authorized');
-        $this->app->instance(BillingProvider::class, $billing);
+        $this->app->instance(AsaasBillingProvider::class, $asaas);
 
         $response = $this->actingAs($admin)->getJson('/api/billing/subscribe/status');
 

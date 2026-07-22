@@ -8,6 +8,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Support\Facades\Storage;
 
 class Organization extends Model
 {
@@ -20,12 +21,36 @@ class Organization extends Model
         'plan',
         'provider_customer_id',
         'billing_document',
+        'loyalty_enabled',
+        'loyalty_points_per_currency_unit',
+        'cnpj',
+        'phone',
+        'email',
+        'logo_path',
+        'address_zip_code',
+        'address_street',
+        'address_number',
+        'address_complement',
+        'address_neighborhood',
+        'address_city',
+        'address_state',
+    ];
+
+    protected $appends = [
+        'logo_url',
     ];
 
     protected $casts = [
         'status' => 'string',
         'plan' => 'string',
+        'loyalty_enabled' => 'boolean',
+        'loyalty_points_per_currency_unit' => 'decimal:2',
     ];
+
+    public function getLogoUrlAttribute(): ?string
+    {
+        return $this->logo_path ? Storage::disk('public')->url($this->logo_path) : null;
+    }
 
     /**
      * Normalize the slug on assignment so every code path
@@ -65,11 +90,6 @@ class Organization extends Model
         return $this->hasMany(Appointment::class);
     }
 
-    public function cashRegisters(): HasMany
-    {
-        return $this->hasMany(CashRegister::class);
-    }
-
     public function dailyServiceEntries(): HasMany
     {
         return $this->hasMany(DailyServiceEntry::class);
@@ -83,5 +103,10 @@ class Organization extends Model
     public function monthlyExpenses(): HasMany
     {
         return $this->hasMany(MonthlyExpense::class);
+    }
+
+    public function subscriptions(): HasMany
+    {
+        return $this->hasMany(Subscription::class);
     }
 }

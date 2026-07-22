@@ -21,58 +21,7 @@ class TenantMiddlewareTest extends TestCase
         parent::tearDown();
     }
 
-    public function test_subdomain_sets_tenant_when_user_belongs_to_resolved_org(): void
-    {
-        $subdomainOrg = Organization::factory()->create([
-            'slug' => 'cliente',
-            'status' => 'active',
-        ]);
-
-        $user = User::factory()->create([
-            'current_organization_id' => $subdomainOrg->id,
-        ]);
-        $user->organizations()->attach($subdomainOrg, ['role' => 'admin']);
-
-        $request = Request::create('https://cliente.neezor.app.br/api/test');
-        $request->setUserResolver(fn () => $user);
-
-        TenantManager::clearCurrentTenant();
-        $this->callMiddleware($request);
-
-        $this->assertNotNull(TenantManager::getCurrentTenant());
-        $this->assertEquals($subdomainOrg->id, TenantManager::getCurrentTenant()->id);
-    }
-
-    public function test_subdomain_falls_back_to_user_org_when_user_does_not_belong(): void
-    {
-        $subdomainOrg = Organization::factory()->create([
-            'slug' => 'neezor',
-            'status' => 'active',
-        ]);
-
-        $userOrg = Organization::factory()->create([
-            'slug' => 'tais-lemes',
-            'status' => 'active',
-        ]);
-
-        $user = User::factory()->create([
-            'current_organization_id' => $userOrg->id,
-        ]);
-        $user->organizations()->attach($userOrg, ['role' => 'admin']);
-
-        $request = Request::create('https://neezor.app.br/api/test');
-        $request->setUserResolver(fn () => $user);
-
-        TenantManager::clearCurrentTenant();
-        $this->callMiddleware($request);
-
-        $current = TenantManager::getCurrentTenant();
-        $this->assertNotNull($current);
-        $this->assertEquals($userOrg->id, $current->id);
-        $this->assertNotEquals($subdomainOrg->id, $current->id);
-    }
-
-    public function test_no_subdomain_falls_back_to_user_organization_finder(): void
+    public function test_falls_back_to_user_organization_finder(): void
     {
         $userOrg = Organization::factory()->create([
             'slug' => 'tais-lemes',
@@ -113,7 +62,7 @@ class TenantMiddlewareTest extends TestCase
         }
     }
 
-    public function test_aborts_403_when_user_is_unauthenticated_and_no_subdomain(): void
+    public function test_aborts_403_when_unauthenticated(): void
     {
         TenantManager::clearCurrentTenant();
 
@@ -127,32 +76,26 @@ class TenantMiddlewareTest extends TestCase
         }
     }
 
-    public function test_tais_scenario_accessing_neezor_subdomain_resolves_to_her_org(): void
+    public function test_resolves_tenant_from_current_organization_id(): void
     {
-        $neezorOrg = Organization::factory()->create([
-            'slug' => 'neezor',
+        $org = Organization::factory()->create([
+            'slug' => 'cliente',
             'status' => 'active',
         ]);
 
-        $taisOrg = Organization::factory()->create([
-            'slug' => 'tais-lemes',
-            'status' => 'active',
+        $user = User::factory()->create([
+            'current_organization_id' => $org->id,
         ]);
+        $user->organizations()->attach($org, ['role' => 'admin']);
 
-        $tais = User::factory()->create([
-            'current_organization_id' => $taisOrg->id,
-        ]);
-        $tais->organizations()->attach($taisOrg, ['role' => 'admin']);
-
-        $request = Request::create('https://neezor.app.br/api/expense-categories', 'POST');
-        $request->setUserResolver(fn () => $tais);
+        $request = Request::create('https://neezor.app.br/api/test');
+        $request->setUserResolver(fn () => $user);
 
         TenantManager::clearCurrentTenant();
         $this->callMiddleware($request);
 
-        $current = TenantManager::getCurrentTenant();
-        $this->assertNotNull($current);
-        $this->assertEquals($taisOrg->id, $current->id);
+        $this->assertNotNull(TenantManager::getCurrentTenant());
+        $this->assertEquals($org->id, TenantManager::getCurrentTenant()->id);
     }
 
     private function callMiddleware(Request $request)

@@ -2,6 +2,7 @@
 
 namespace Tests\Unit\Services\Asaas;
 
+use App\Enums\Billing\PaymentMethod;
 use App\Exceptions\Asaas\AsaasAuthException;
 use App\Exceptions\Asaas\AsaasNotFoundException;
 use App\Exceptions\Asaas\AsaasServerException;
@@ -136,6 +137,104 @@ class AsaasClientTest extends TestCase
                 && $body['frequency'] === 'MONTHLY'
                 && $body['immediateQrCode']['enabled'] === true
                 && $body['immediateQrCode']['expirationSeconds'] === 300;
+        });
+    }
+
+    public function test_create_subscription_credit_card_body_shaped(): void
+    {
+        Http::fake([
+            'https://sandbox.asaas.com/api/v3/subscriptions' => Http::response([
+                'id' => 'sub_123',
+                'customer' => 'cus_abc',
+                'billingType' => 'CREDIT_CARD',
+                'value' => 99.90,
+                'cycle' => 'MONTHLY',
+                'status' => 'ACTIVE',
+                'nextDueDate' => '2026-08-13',
+            ], 200),
+        ]);
+
+        $client = AsaasClient::fromConfig();
+
+        // snake_case on purpose: this is the exact shape SubscribeRequest
+        // validates and BillingController forwards untranslated (see
+        // app/Http/Controllers/Api/BillingController.php:237-248). Asaas's
+        // API requires camelCase (holderName, expiryMonth, expiryYear,
+        // cpfCnpj, postalCode, addressNumber) — AsaasClient must translate.
+        $result = $client->createSubscription(
+            customerId: 'cus_abc',
+            planSlug: 'pro',
+            valueCents: 9990,
+            method: PaymentMethod::Cartao,
+            creditCard: [
+                'holder_name' => 'Test Holder',
+                'number' => '4444444444444444',
+                'expiry_month' => '12',
+                'expiry_year' => '2030',
+                'ccv' => '123',
+            ],
+            creditCardHolderInfo: [
+                'name' => 'Test Holder',
+                'cpf_cnpj' => '11144477735',
+                'postal_code' => '01310100',
+                'address_number' => '100',
+                'phone' => '11999999999',
+                'email' => 'test@salon.test',
+            ],
+        );
+
+        $this->assertSame('sub_123', $result->id);
+        $this->assertSame('CREDIT_CARD', $result->billingType);
+
+        Http::assertSent(function ($request) {
+            $body = $request->data();
+
+            return $request->url() === 'https://sandbox.asaas.com/api/v3/subscriptions'
+                && $request->method() === 'POST'
+                && $body['billingType'] === 'CREDIT_CARD'
+                && $body['cycle'] === 'MONTHLY'
+                && $body['customer'] === 'cus_abc'
+                && $body['value'] === 99.90
+                && $body['externalReference'] === 'pro'
+                && $body['creditCard']['holderName'] === 'Test Holder'
+                && $body['creditCard']['expiryMonth'] === '12'
+                && $body['creditCard']['expiryYear'] === '2030'
+                && $body['creditCard']['ccv'] === '123'
+                && $body['creditCardHolderInfo']['cpfCnpj'] === '11144477735'
+                && $body['creditCardHolderInfo']['postalCode'] === '01310100'
+                && $body['creditCardHolderInfo']['addressNumber'] === '100';
+        });
+    }
+
+    public function test_create_subscription_boleto_body_shaped(): void
+    {
+        Http::fake([
+            'https://sandbox.asaas.com/api/v3/subscriptions' => Http::response([
+                'id' => 'sub_456',
+                'customer' => 'cus_xyz',
+                'billingType' => 'BOLETO',
+                'value' => 49.90,
+                'cycle' => 'MONTHLY',
+                'status' => 'ACTIVE',
+            ], 200),
+        ]);
+
+        $client = AsaasClient::fromConfig();
+        $result = $client->createSubscription(
+            customerId: 'cus_xyz',
+            planSlug: 'basic',
+            valueCents: 4990,
+            method: PaymentMethod::Boleto,
+        );
+
+        $this->assertSame('BOLETO', $result->billingType);
+
+        Http::assertSent(function ($request) {
+            $body = $request->data();
+
+            return $body['billingType'] === 'BOLETO'
+                && ! isset($body['creditCard'])   // boleto NÃO inclui creditCard
+                && ! isset($body['creditCardHolderInfo']);
         });
     }
 

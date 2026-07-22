@@ -3,7 +3,6 @@
 namespace Tests\Feature\Api;
 
 use App\Models\Appointment;
-use App\Models\CashRegister;
 use App\Models\Customer;
 use App\Models\DailyServiceEntry;
 use App\Models\Organization;
@@ -187,12 +186,9 @@ class DailyServiceEntryAppointmentCheckoutTest extends TestCase
             ->assertJsonPath('original_appointment_price', null);
     }
 
-    public function test_store_with_appointment_id_paid_atomically_increments_expected_amount(): void
+    public function test_store_with_appointment_id_paid_creates_entry_with_zero_cash_registers(): void
     {
-        $cashRegister = CashRegister::factory()->openToday()->create([
-            'opened_by' => $this->user->id,
-            'expected_amount' => 0,
-        ]);
+        $this->assertFalse(\Illuminate\Support\Facades\Schema::hasTable('cash_registers'));
 
         $appointment = Appointment::factory()->completed()->create([
             'customer_id' => $this->customer->id,
@@ -209,23 +205,16 @@ class DailyServiceEntryAppointmentCheckoutTest extends TestCase
                 'gross_amount' => 100.00,
             ]));
 
-        $response->assertCreated();
-
-        $this->assertEquals(60.00, $cashRegister->fresh()->expected_amount);
+        $response->assertCreated()
+            ->assertJsonFragment(['salon_amount' => '60.00']);
     }
 
-    public function test_destroy_paid_entry_atomic_decrement_of_expected_amount(): void
+    public function test_destroy_paid_entry_succeeds(): void
     {
-        $cashRegister = CashRegister::factory()->openToday()->create([
-            'opened_by' => $this->user->id,
-            'expected_amount' => 100,
-        ]);
-
         $entry = DailyServiceEntry::factory()->create([
             'customer_id' => $this->customer->id,
             'professional_id' => $this->professional->id,
             'service_id' => $this->service->id,
-            'cash_register_id' => $cashRegister->id,
             'payment_status' => 'paid',
             'salon_amount' => 60,
         ]);
@@ -234,40 +223,11 @@ class DailyServiceEntryAppointmentCheckoutTest extends TestCase
             ->deleteJson("/api/daily-service-entries/{$entry->id}")
             ->assertNoContent();
 
-        $this->assertEquals(40.00, $cashRegister->fresh()->expected_amount);
-    }
-
-    public function test_destroy_paid_entry_noop_when_cash_register_already_closed(): void
-    {
-        $cashRegister = CashRegister::factory()->create([
-            'opened_by' => $this->user->id,
-            'expected_amount' => 100,
-            'status' => CashRegister::STATE_CLOSED,
-        ]);
-
-        $entry = DailyServiceEntry::factory()->create([
-            'customer_id' => $this->customer->id,
-            'professional_id' => $this->professional->id,
-            'service_id' => $this->service->id,
-            'cash_register_id' => $cashRegister->id,
-            'payment_status' => 'paid',
-            'salon_amount' => 60,
-        ]);
-
-        $this->actingAs($this->user)
-            ->deleteJson("/api/daily-service-entries/{$entry->id}")
-            ->assertNoContent();
-
-        $this->assertEquals(100.00, $cashRegister->fresh()->expected_amount);
+        $this->assertSoftDeleted('daily_service_entries', ['id' => $entry->id]);
     }
 
     public function test_destroy_entry_clears_appointments_daily_service_entry_id(): void
     {
-        $cashRegister = CashRegister::factory()->openToday()->create([
-            'opened_by' => $this->user->id,
-            'expected_amount' => 60,
-        ]);
-
         $appointment = Appointment::factory()->completed()->create([
             'customer_id' => $this->customer->id,
             'professional_id' => $this->professional->id,
@@ -278,7 +238,6 @@ class DailyServiceEntryAppointmentCheckoutTest extends TestCase
             'customer_id' => $this->customer->id,
             'professional_id' => $this->professional->id,
             'service_id' => $this->service->id,
-            'cash_register_id' => $cashRegister->id,
             'payment_status' => 'paid',
             'salon_amount' => 60,
             'appointment_id' => $appointment->id,
@@ -292,10 +251,9 @@ class DailyServiceEntryAppointmentCheckoutTest extends TestCase
             ->assertNoContent();
 
         $this->assertNull($appointment->fresh()->daily_service_entry_id);
-        $this->assertEquals(0.00, $cashRegister->fresh()->expected_amount);
     }
 
-    public function test_destroy_pending_entry_does_not_touch_cash_register_or_appointment_link(): void
+    public function test_destroy_pending_entry_does_not_touch_appointment_link(): void
     {
         $appointment = Appointment::factory()->completed()->create([
             'customer_id' => $this->customer->id,
@@ -307,7 +265,6 @@ class DailyServiceEntryAppointmentCheckoutTest extends TestCase
             'customer_id' => $this->customer->id,
             'professional_id' => $this->professional->id,
             'service_id' => $this->service->id,
-            'cash_register_id' => null,
             'payment_status' => 'pending',
             'salon_amount' => 60,
             'appointment_id' => $appointment->id,
@@ -360,7 +317,7 @@ class DailyServiceEntryAppointmentCheckoutTest extends TestCase
             ->assertCreated();
     }
 
-    public function test_store_from_appointment_with_closed_cash_register_does_not_emit_log(): void
+    public function test_store_from_appointment_paid_emits_created_from_appointment_log(): void
     {
         $appointment = Appointment::factory()->completed()->create([
             'customer_id' => $this->customer->id,
@@ -369,11 +326,12 @@ class DailyServiceEntryAppointmentCheckoutTest extends TestCase
             'service_price' => 100,
         ]);
 
-        $securityLogger = \Mockery::mock();
-        $securityLogger->shouldReceive('warning')->once()->andReturnNull();
-
-        Log::shouldReceive('channel')->with('security')->andReturn($securityLogger);
-        Log::shouldReceive('info')->never();
+        Log::shouldReceive('info')
+            ->once()
+            ->with('daily_service_entry.created_from_appointment', \Mockery::on(function (array $context) use ($appointment) {
+                return $context['appointment_id'] === $appointment->id
+                    && $context['payment_status'] === 'paid';
+            }));
 
         $this->actingAs($this->user)
             ->postJson('/api/daily-service-entries', $this->basePayload([
@@ -381,7 +339,7 @@ class DailyServiceEntryAppointmentCheckoutTest extends TestCase
                 'payment_status' => 'paid',
                 'payment_method' => 'pix',
             ]))
-            ->assertUnprocessable();
+            ->assertCreated();
     }
 
     public function test_unique_constraint_on_appointments_daily_service_entry_id_blocks_duplicate_link(): void
@@ -417,11 +375,6 @@ class DailyServiceEntryAppointmentCheckoutTest extends TestCase
 
     public function test_complete_flow_from_completed_appointment_to_paid_entry(): void
     {
-        $cashRegister = CashRegister::factory()->openToday()->create([
-            'opened_by' => $this->user->id,
-            'expected_amount' => 0,
-        ]);
-
         $appointment = Appointment::factory()->completed()->create([
             'customer_id' => $this->customer->id,
             'professional_id' => $this->professional->id,
@@ -456,18 +409,15 @@ class DailyServiceEntryAppointmentCheckoutTest extends TestCase
             'id' => $entryId,
             'appointment_id' => $appointment->id,
             'original_appointment_price' => '100.00',
-            'cash_register_id' => $cashRegister->id,
         ]);
 
         $this->assertDatabaseHas('appointments', [
             'id' => $appointment->id,
             'daily_service_entry_id' => $entryId,
         ]);
-
-        $this->assertEquals(60.00, $cashRegister->fresh()->expected_amount);
     }
 
-    public function test_complete_flow_with_closed_cash_creates_pending_entry_from_appointment(): void
+    public function test_complete_flow_creates_pending_entry_from_appointment(): void
     {
         $appointment = Appointment::factory()->completed()->create([
             'customer_id' => $this->customer->id,
@@ -487,13 +437,11 @@ class DailyServiceEntryAppointmentCheckoutTest extends TestCase
                 'appointment_id' => $appointment->id,
                 'original_appointment_price' => '100.00',
                 'payment_status' => 'pending',
-            ])
-            ->assertJsonPath('cash_register_id', null);
+            ]);
 
         $this->assertDatabaseHas('daily_service_entries', [
             'appointment_id' => $appointment->id,
             'original_appointment_price' => '100.00',
-            'cash_register_id' => null,
             'payment_status' => 'pending',
         ]);
 
