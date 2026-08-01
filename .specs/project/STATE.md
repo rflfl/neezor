@@ -1,11 +1,43 @@
 # State
 
-**Last Updated:** 2026-07-21T15:00:00-03:00
-**Current Work:** Shipped v0.7.0 Loyalty Points Program (T1-T11 all done). See AD-009.
+**Last Updated:** 2026-08-01T00:00:00-03:00
+**Current Work:** Shipped Cash Reconciliation feature on branch `feature/cash-reconciliation` (not
+yet merged to `develop`). See AD-010.
 
 ---
 
 ## Recent Decisions (Last 60 days)
+
+### AD-010: Cash Reconciliation — brought back "conferência" without reviving the CashRegister session gate (2026-08-01)
+
+**Decision:** Client asked for the ability to reconcile revenue (expected vs. counted) that was
+lost when `CashRegister` was removed (`remove-cash-register-session`, PR #55) — but the removal's
+whole point was that the open/close session gate blocked writes for zero benefit. Built a narrower
+replacement instead of reviving the session concept: a new `cash_reconciliations` table — one
+immutable snapshot row per reconciliation (`expected_amount` calculated from paid
+`DailyServiceEntry` + `CashTransaction` in a date range, `counted_amount` entered manually,
+`difference_amount` derived), created via `POST /api/cash-reconciliations` with **no update/delete
+route at all** (`apiResource(...)->only(['index','store'])`) — same append-only-ledger pattern as
+`loyalty_point_transactions`/`audit_logs`, no soft deletes. Scope = total revenue across all
+payment methods (not just physical cash — the client's original pain was never about counting
+cash drawers). Any org member can create/view (matches `CashTransactionPolicy`). UI: new
+"Conferência" tab in `Reports.vue`, 6th tab alongside resumo/despesas/pagamentos/transacoes/
+desempenho.
+**Reason:** The non-negotiable constraint carried over from the removal spec — creating a
+reconciliation must never block, and must never be blocked by, any `CashTransaction`/
+`DailyServiceEntry` write. Explicitly tested (`test_creating_a_reconciliation_does_not_block_
+subsequent_cash_writes`).
+**Impact:** New table/model/policy/request/controller (`CashReconciliation*`), 2 new routes,
+10 new Feature tests (`tests/Feature/Api/CashReconciliationTest.php`). `composer run test`:
+1472 passed, 8 skipped, 0 failed. Full spec at `.specs/features/cash-reconciliation/spec.md`.
+**Process note:** Work started directly on `develop` by mistake (first commit landed there before
+being caught and moved) — the spec itself documented the intended branch
+(`feature/cash-reconciliation`) but the branch wasn't actually created first. Moved the commit
+after the fact with `git branch` + `git reset --hard origin/develop` (safe here only because
+nothing had been pushed yet). Lesson: create the feature branch as the very first step of Execute,
+before the first file write, not after.
+**Pending:** Not yet merged to `develop`; visual browser walkthrough still pending (same recurring
+gap as AD-009).
 
 ### AD-009: Loyalty Points Program — gross_amount becomes net to keep reports correct for free (2026-07-21)
 
