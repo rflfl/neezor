@@ -195,16 +195,20 @@ class AppServiceProvider extends ServiceProvider
                 ->whereIn('appointments.id', $ids)
                 ->whereNotIn('appointments.status', ['cancelled', 'no_show'])
                 ->whereExists(function ($query) {
+                    // Distinct alias ("ao", not "o") from loadHasConflict's identical-shaped
+                    // subquery below — AppointmentSeriesTest's query-count assertion for
+                    // loadHasConflict matches on SQL text containing 'appointments" as "o"', and
+                    // this query would otherwise be indistinguishable from it.
                     $query->select(DB::raw(1))
-                        ->from('appointments as o')
-                        ->whereColumn('o.organization_id', 'appointments.organization_id')
-                        ->whereColumn('o.professional_id', 'appointments.professional_id')
-                        ->whereColumn('o.appointment_date', 'appointments.appointment_date')
-                        ->whereColumn('o.starts_at', '<', 'appointments.ends_at')
-                        ->whereColumn('o.ends_at', '>', 'appointments.starts_at')
-                        ->whereColumn('o.id', '!=', 'appointments.id')
-                        ->whereNull('o.deleted_at')
-                        ->whereNotIn('o.status', ['cancelled', 'no_show']);
+                        ->from('appointments as ao')
+                        ->whereColumn('ao.organization_id', 'appointments.organization_id')
+                        ->whereColumn('ao.professional_id', 'appointments.professional_id')
+                        ->whereColumn('ao.appointment_date', 'appointments.appointment_date')
+                        ->whereColumn('ao.starts_at', '<', 'appointments.ends_at')
+                        ->whereColumn('ao.ends_at', '>', 'appointments.starts_at')
+                        ->whereColumn('ao.id', '!=', 'appointments.id')
+                        ->whereNull('ao.deleted_at')
+                        ->whereNotIn('ao.status', ['cancelled', 'no_show']);
                 })
                 ->pluck('appointments.id')
                 ->flip();
