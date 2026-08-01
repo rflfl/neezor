@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, reactive, watch, nextTick, shallowRef, onBeforeUnmount } from 'vue';
-import { PhChartLine, PhCalendar, PhCurrencyCircleDollar, PhUsers, PhScissors, PhWallet, PhFunnel, PhReceipt, PhPlus, PhX, PhTrash, PhCreditCard, PhArrowUp, PhArrowDown, PhMinus, PhFilePdf, PhTrophy, PhCaretDown, PhCaretRight } from '@phosphor-icons/vue';
+import { PhChartLine, PhCalendar, PhCurrencyCircleDollar, PhUsers, PhScissors, PhWallet, PhFunnel, PhReceipt, PhPlus, PhX, PhTrash, PhCreditCard, PhArrowUp, PhArrowDown, PhMinus, PhFilePdf, PhTrophy, PhCaretDown, PhCaretRight, PhScales } from '@phosphor-icons/vue';
 import { router } from '@inertiajs/vue3';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import MultiSelect from '@/Components/MultiSelect.vue';
@@ -16,7 +16,7 @@ const report = ref<any>(null);
 const reportLoading = ref(false);
 const expenseLoading = ref(false);
 const pdfExporting = ref(false);
-const activeTab = ref<'resumo' | 'despesas' | 'pagamentos' | 'transacoes' | 'desempenho'>('resumo');
+const activeTab = ref<'resumo' | 'despesas' | 'pagamentos' | 'transacoes' | 'conferencia' | 'desempenho'>('resumo');
 const professionalsPerformance = ref<any[]>([]);
 const professionalsPerformanceLoading = ref(false);
 const expandedProfessionalId = ref<number | null>(null);
@@ -45,6 +45,16 @@ const transactionInitialState = {
   description: '',
 };
 const transactionForm = reactive({ ...transactionInitialState });
+
+const reconciliations = ref<any[]>([]);
+const reconciliationLoading = ref(false);
+const reconciliationErrors = ref<Record<string, string[]>>({});
+const reconciliationForm = reactive({
+  start_date: '',
+  end_date: '',
+  counted_amount: 0,
+  note: '',
+});
 
 const expenseInitialState = {
   expense_date: localDateStr(),
@@ -142,11 +152,14 @@ onMounted(() => {
   const firstDay = new Date(today.getFullYear(), today.getMonth(), 1);
   startDate.value = localDateStr(firstDay);
   endDate.value = localDateStr(today);
+  reconciliationForm.start_date = startDate.value;
+  reconciliationForm.end_date = endDate.value;
   fetchReport();
   fetchExpenses();
   fetchExpenseCategoryOptions();
   fetchTransactions();
   fetchProfessionalsPerformance();
+  fetchReconciliations();
 });
 
 async function fetchReport() {
@@ -292,6 +305,31 @@ async function deleteTransaction(transaction: any) {
 
 function formatDateTime(dateStr: string) {
   return new Date(dateStr).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+}
+
+async function fetchReconciliations() {
+  try {
+    const data = await api.get('/cash-reconciliations');
+    reconciliations.value = data.data || [];
+  } catch (e) {
+    console.error('Erro ao buscar conferências:', e);
+  }
+}
+
+async function saveReconciliation() {
+  reconciliationLoading.value = true;
+  reconciliationErrors.value = {};
+  try {
+    await api.post('/cash-reconciliations', { ...reconciliationForm });
+    reconciliationForm.counted_amount = 0;
+    reconciliationForm.note = '';
+    fetchReconciliations();
+  } catch (e: any) {
+    reconciliationErrors.value = e.response?.data?.errors || {};
+    console.error('Erro ao salvar conferência:', e);
+  } finally {
+    reconciliationLoading.value = false;
+  }
 }
 
 function openExpenseModal(expense = null) {
@@ -470,6 +508,16 @@ const paymentsAriaLabel = computed(() => {
             <div class="flex items-center justify-center gap-2">
               <PhWallet class="w-4 h-4" />
               Transações
+            </div>
+          </button>
+          <button
+            @click="activeTab = 'conferencia'"
+            class="flex-1 px-4 py-3 text-sm font-medium transition-colors"
+            :class="activeTab === 'conferencia' ? 'text-teal-600 border-b-2 border-teal-600 bg-teal-50 dark:bg-teal-900/10' : 'text-muted hover:text-text'"
+          >
+            <div class="flex items-center justify-center gap-2">
+              <PhScales class="w-4 h-4" />
+              Conferência
             </div>
           </button>
           <button
@@ -788,6 +836,77 @@ const paymentsAriaLabel = computed(() => {
             <div v-if="transactions.length === 0" class="text-center py-12 text-muted">
               <PhWallet class="w-12 h-12 mx-auto mb-4 opacity-50" />
               <p>Nenhuma transação neste período</p>
+            </div>
+          </div>
+        </div>
+
+        <!-- Conferência Tab -->
+        <div v-else-if="activeTab === 'conferencia'" class="p-6 space-y-6">
+          <div>
+            <h3 class="text-lg font-semibold text-text dark:text-white">Conferência de Faturamento</h3>
+            <p class="text-sm text-muted">Compare o valor calculado pelo sistema com o valor apurado, para qualquer período — sem precisar abrir ou fechar caixa.</p>
+          </div>
+
+          <!-- Registration form -->
+          <form @submit.prevent="saveReconciliation" class="bg-secondary/30 rounded-2xl p-6 space-y-4">
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              <div>
+                <label class="block text-sm font-medium text-text dark:text-white mb-2">Data Inicial *</label>
+                <input v-model="reconciliationForm.start_date" type="date" required class="w-full px-4 py-2 bg-white dark:bg-zinc-800 border border-border/50 rounded-xl focus:border-teal-600 focus:ring-2 focus:ring-teal-600/20 outline-none" />
+              </div>
+              <div>
+                <label class="block text-sm font-medium text-text dark:text-white mb-2">Data Final *</label>
+                <input v-model="reconciliationForm.end_date" type="date" required class="w-full px-4 py-2 bg-white dark:bg-zinc-800 border border-border/50 rounded-xl focus:border-teal-600 focus:ring-2 focus:ring-teal-600/20 outline-none" />
+              </div>
+              <div>
+                <label class="block text-sm font-medium text-text dark:text-white mb-2">Valor Contado (R$) *</label>
+                <input v-model="reconciliationForm.counted_amount" type="number" step="0.01" min="0" required class="w-full px-4 py-2 bg-white dark:bg-zinc-800 border border-border/50 rounded-xl focus:border-teal-600 focus:ring-2 focus:ring-teal-600/20 outline-none" />
+              </div>
+            </div>
+            <div>
+              <label class="block text-sm font-medium text-text dark:text-white mb-2">Observação</label>
+              <input v-model="reconciliationForm.note" type="text" maxlength="500" placeholder="Opcional" class="w-full px-4 py-2 bg-white dark:bg-zinc-800 border border-border/50 rounded-xl focus:border-teal-600 focus:ring-2 focus:ring-teal-600/20 outline-none" />
+            </div>
+            <div v-if="Object.keys(reconciliationErrors).length" class="text-sm text-red-600 space-y-1">
+              <p v-for="(error, key) in reconciliationErrors" :key="key">{{ Array.isArray(error) ? error[0] : error }}</p>
+            </div>
+            <div class="flex justify-end">
+              <button type="submit" :disabled="reconciliationLoading" class="px-6 py-2 bg-teal-600 text-white rounded-xl hover:bg-teal-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed">
+                Registrar Conferência
+              </button>
+            </div>
+          </form>
+
+          <!-- History -->
+          <div class="space-y-3">
+            <h4 class="text-sm font-medium text-muted">Histórico</h4>
+            <div
+              v-for="reconciliation in reconciliations"
+              :key="reconciliation.id"
+              class="bg-secondary/30 rounded-2xl p-4 flex items-center justify-between flex-wrap gap-3"
+            >
+              <div>
+                <p class="font-medium text-text dark:text-white">
+                  {{ new Date(reconciliation.start_date).toLocaleDateString('pt-BR') }} - {{ new Date(reconciliation.end_date).toLocaleDateString('pt-BR') }}
+                </p>
+                <div class="flex items-center gap-2 text-sm text-muted flex-wrap">
+                  <span>Esperado: {{ formatCurrency(reconciliation.expected_amount) }}</span>
+                  <span>Contado: {{ formatCurrency(reconciliation.counted_amount) }}</span>
+                  <span v-if="reconciliation.note">{{ reconciliation.note }}</span>
+                  <span>por {{ reconciliation.creator?.name }} em {{ formatDateTime(reconciliation.created_at) }}</span>
+                </div>
+              </div>
+              <span
+                class="font-semibold"
+                :class="parseFloat(reconciliation.difference_amount) === 0 ? 'text-muted' : (parseFloat(reconciliation.difference_amount) > 0 ? 'text-success' : 'text-danger')"
+              >
+                {{ parseFloat(reconciliation.difference_amount) > 0 ? '+' : '' }}{{ formatCurrency(reconciliation.difference_amount) }}
+              </span>
+            </div>
+
+            <div v-if="reconciliations.length === 0" class="text-center py-12 text-muted">
+              <PhScales class="w-12 h-12 mx-auto mb-4 opacity-50" />
+              <p>Nenhuma conferência registrada</p>
             </div>
           </div>
         </div>
