@@ -158,6 +158,29 @@ class PublicBookingTest extends TestCase
         $this->assertSame($existing->id, $appointment->customer_id);
     }
 
+    public function test_store_response_never_exposes_customer_pii()
+    {
+        // Whoever submits a phone number that matches an existing Customer gets it silently
+        // reused (product decision) — but the response must not leak that existing customer's
+        // real name/e-mail/id back to the requester, who may have submitted a fake name and
+        // doesn't necessarily own that phone number.
+        Customer::factory()->create([
+            'phone' => '11999998888',
+            'name' => 'Nome Real Do Cliente',
+            'email' => 'real@example.com',
+        ]);
+
+        $response = $this->postJson('/api/public/salao-teste/appointments', $this->bookingPayload([
+            'name' => 'Nome Forjado',
+        ]));
+
+        $response->assertCreated();
+        $response->assertJsonMissingPath('customer');
+        $response->assertJsonMissingPath('customer_id');
+        $this->assertStringNotContainsString('Nome Real Do Cliente', $response->getContent());
+        $this->assertStringNotContainsString('real@example.com', $response->getContent());
+    }
+
     public function test_store_rejects_without_consent()
     {
         $response = $this->postJson('/api/public/salao-teste/appointments', $this->bookingPayload(['consent' => false]));

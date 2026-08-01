@@ -124,11 +124,22 @@ class PublicBookingController extends Controller
             return $appointment;
         });
 
+        // Needed by AppointmentCreated's listeners (confirmation e-mail, admin notification), not
+        // by the HTTP response below — this is a public, unauthenticated endpoint, and the
+        // response must never leak an existing Customer's real name/e-mail back to whoever
+        // submitted the phone number (which may not be theirs).
         $appointment->load(['customer', 'professional', 'service']);
 
         event(new AppointmentCreated($appointment));
 
-        return response()->json($appointment, 201);
+        return response()->json([
+            'id' => $appointment->id,
+            'appointment_date' => $appointment->appointment_date->format('Y-m-d'),
+            'starts_at' => $appointment->starts_at->format('H:i'),
+            'ends_at' => $appointment->ends_at->format('H:i'),
+            'service' => ['name' => $appointment->service->name],
+            'professional' => ['name' => $appointment->professional->name],
+        ], 201);
     }
 
     private function resolveOrganization(string $slug): Organization
