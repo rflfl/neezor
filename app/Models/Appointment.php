@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Models\Concerns\BelongsToOrganization;
+use App\Services\AvailabilityChecker;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -32,7 +33,7 @@ class Appointment extends Model
         'daily_service_entry_id',
     ];
 
-    protected $appends = ['session_number', 'sessions_total', 'has_conflict', 'is_first_session'];
+    protected $appends = ['session_number', 'sessions_total', 'has_conflict', 'is_first_session', 'outside_availability'];
 
     protected $casts = [
         'appointment_date' => 'date',
@@ -157,6 +158,21 @@ class Appointment extends Model
         }
 
         return $this->computeHasConflict();
+    }
+
+    public function getOutsideAvailabilityAttribute(): bool
+    {
+        if (array_key_exists('outside_availability', $this->attributes) && $this->attributes['outside_availability'] !== null) {
+            return (bool) $this->attributes['outside_availability'];
+        }
+
+        return ! app(AvailabilityChecker::class)->isAvailable(
+            $this->professional,
+            $this->normalizeAppointmentDateStr(),
+            $this->normalizeStartsAtStr(),
+            $this->normalizeEndsAtStr(),
+            excludeAppointmentId: $this->id,
+        );
     }
 
     public function computeHasConflict(): bool

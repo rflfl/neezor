@@ -3,6 +3,7 @@
 namespace App\Providers;
 
 use App\Models\Appointment;
+use App\Models\BusinessHour;
 use App\Models\CashTransaction;
 use App\Models\Customer;
 use App\Models\DailyServiceEntry;
@@ -10,6 +11,7 @@ use App\Models\ExpenseCategory;
 use App\Models\MonthlyExpense;
 use App\Models\Organization;
 use App\Models\Professional;
+use App\Models\ProfessionalTimeBlock;
 use App\Models\Service;
 use App\Models\ServiceCategory;
 use App\Models\User;
@@ -160,6 +162,88 @@ class AppServiceProvider extends ServiceProvider
                 }
                 $hasConflict = isset($conflictSet[$appointment->id]);
                 $appointment->setAttribute('has_conflict', $hasConflict);
+            }
+
+            return $this;
+        });
+
+        Collection::macro('loadAvailability', function (): Collection {
+            if ($this->isEmpty()) {
+                return $this;
+            }
+
+            $organizationIds = $this->pluck('organization_id')->unique()->values();
+
+            $businessHours = BusinessHour::whereIn('organization_id', $organizationIds)
+                ->get()
+                ->groupBy('organization_id')
+                ->map(fn ($group) => $group->keyBy('day_of_week'));
+
+            $professionalIds = $this->pluck('professional_id')->unique()->values();
+
+            // Filtered by professional only (not also by date at the SQL level): the `date`
+            // column is stored as a full datetime string by the 'date' cast, so a whereIn() with
+            // plain 'Y-m-d' strings wouldn't match — grouping by the cast-resolved value in PHP
+            // sidesteps that instead of fighting the storage format in SQL.
+            $timeBlocks = ProfessionalTimeBlock::whereIn('professional_id', $professionalIds)
+                ->get()
+                ->groupBy(fn ($block) => $block->professional_id.':'.$block->date->format('Y-m-d'));
+
+            $ids = $this->pluck('id')->values();
+
+            $bookedIds = Appointment::query()
+                ->whereIn('appointments.id', $ids)
+                ->whereNotIn('appointments.status', ['cancelled', 'no_show'])
+                ->whereExists(function ($query) {
+                    $query->select(DB::raw(1))
+                        ->from('appointments as o')
+                        ->whereColumn('o.organization_id', 'appointments.organization_id')
+                        ->whereColumn('o.professional_id', 'appointments.professional_id')
+                        ->whereColumn('o.appointment_date', 'appointments.appointment_date')
+                        ->whereColumn('o.starts_at', '<', 'appointments.ends_at')
+                        ->whereColumn('o.ends_at', '>', 'appointments.starts_at')
+                        ->whereColumn('o.id', '!=', 'appointments.id')
+                        ->whereNull('o.deleted_at')
+                        ->whereNotIn('o.status', ['cancelled', 'no_show']);
+                })
+                ->pluck('appointments.id')
+                ->flip();
+
+            foreach ($this as $appointment) {
+                $dayOfWeek = $appointment->appointment_date->dayOfWeek;
+                $businessHour = $businessHours->get($appointment->organization_id)?->get($dayOfWeek);
+
+                if (! $businessHour || $businessHour->is_closed) {
+                    $appointment->setAttribute('outside_availability', true);
+
+                    continue;
+                }
+
+                $startsAt = $appointment->starts_at->format('H:i');
+                $endsAt = $appointment->ends_at->format('H:i');
+
+                if ($startsAt < $businessHour->opens_at->format('H:i') || $endsAt > $businessHour->closes_at->format('H:i')) {
+                    $appointment->setAttribute('outside_availability', true);
+
+                    continue;
+                }
+
+                $blockKey = $appointment->professional_id.':'.$appointment->appointment_date->format('Y-m-d');
+                $isBlocked = ($timeBlocks->get($blockKey) ?? collect())->contains(function ($block) use ($startsAt, $endsAt) {
+                    if ($block->starts_at === null) {
+                        return true;
+                    }
+
+                    return $block->starts_at->format('H:i') < $endsAt && $block->ends_at->format('H:i') > $startsAt;
+                });
+
+                if ($isBlocked) {
+                    $appointment->setAttribute('outside_availability', true);
+
+                    continue;
+                }
+
+                $appointment->setAttribute('outside_availability', $bookedIds->has($appointment->id));
             }
 
             return $this;
