@@ -94,6 +94,101 @@ class AppointmentHasConflictTest extends TestCase
     }
 
     #[Test]
+    public function test_has_conflict_is_true_for_partial_overlap_with_different_starts_at(): void
+    {
+        // $this->service has a random duration (30/45/60/90/120) — fix it here so the expected
+        // overlap windows below are deterministic instead of flaky across test runs.
+        $service = Service::factory()->create(['duration_minutes' => 60]);
+        $seriesId = $this->makeSeries();
+
+        // 10:00-11:00
+        $this->makeAppointment([
+            'service_id' => $service->id,
+            'appointment_date' => '2026-06-08',
+            'starts_at' => '10:00',
+            'status' => 'scheduled',
+        ]);
+
+        // 10:30-11:30 — overlaps the first by 30 minutes, but starts_at differs
+        $seriesAppointment = $this->makeAppointment([
+            'service_id' => $service->id,
+            'series_id' => $seriesId,
+            'appointment_date' => '2026-06-08',
+            'starts_at' => '10:30',
+        ]);
+
+        $this->assertTrue(
+            $seriesAppointment->has_conflict,
+            'Partial time overlap must be detected even when starts_at differs.',
+        );
+    }
+
+    #[Test]
+    public function test_has_conflict_is_false_for_adjacent_non_overlapping_appointments(): void
+    {
+        $service = Service::factory()->create(['duration_minutes' => 60]);
+        $seriesId = $this->makeSeries();
+
+        // 10:00-11:00
+        $this->makeAppointment([
+            'service_id' => $service->id,
+            'appointment_date' => '2026-06-08',
+            'starts_at' => '10:00',
+            'status' => 'scheduled',
+        ]);
+
+        // 11:00-12:00 — starts exactly when the other ends, no real overlap
+        $seriesAppointment = $this->makeAppointment([
+            'service_id' => $service->id,
+            'series_id' => $seriesId,
+            'appointment_date' => '2026-06-08',
+            'starts_at' => '11:00',
+        ]);
+
+        $this->assertFalse(
+            $seriesAppointment->has_conflict,
+            'Back-to-back appointments touching at the boundary must not count as overlapping.',
+        );
+    }
+
+    #[Test]
+    public function test_load_has_conflict_detects_partial_overlap_in_bulk(): void
+    {
+        $service = Service::factory()->create(['duration_minutes' => 60]);
+        $seriesId = $this->makeSeries();
+
+        $this->makeAppointment([
+            'service_id' => $service->id,
+            'appointment_date' => '2026-06-08',
+            'starts_at' => '10:00',
+            'status' => 'scheduled',
+        ]);
+
+        $overlapping = $this->makeAppointment([
+            'service_id' => $service->id,
+            'series_id' => $seriesId,
+            'appointment_date' => '2026-06-08',
+            'starts_at' => '10:30',
+        ]);
+
+        // Starts exactly when $overlapping ends (11:30) — must not overlap with it, nor with the
+        // first appointment (10:00-11:00, already over by then).
+        $adjacent = $this->makeAppointment([
+            'service_id' => $service->id,
+            'series_id' => $seriesId,
+            'appointment_date' => '2026-06-08',
+            'starts_at' => '11:30',
+        ]);
+
+        $result = Appointment::all();
+        $result->loadHasConflict();
+
+        $byId = $result->keyBy('id');
+        $this->assertTrue($byId[$overlapping->id]->getAttributes()['has_conflict']);
+        $this->assertFalse($byId[$adjacent->id]->getAttributes()['has_conflict']);
+    }
+
+    #[Test]
     public function test_has_conflict_is_false_for_different_professional(): void
     {
         $seriesId = $this->makeSeries();
@@ -117,14 +212,20 @@ class AppointmentHasConflictTest extends TestCase
     #[Test]
     public function test_has_conflict_is_false_for_different_time(): void
     {
+        // $this->service has a random duration (30-120min) — fix it here so these two slots
+        // (1 hour apart) are deterministically non-overlapping, regardless of what the random
+        // duration would otherwise have been.
+        $service = Service::factory()->create(['duration_minutes' => 30]);
         $seriesId = $this->makeSeries();
 
         $this->makeAppointment([
+            'service_id' => $service->id,
             'appointment_date' => '2026-06-08',
             'starts_at' => '11:00',
         ]);
 
         $seriesAppointment = $this->makeAppointment([
+            'service_id' => $service->id,
             'series_id' => $seriesId,
             'appointment_date' => '2026-06-08',
             'starts_at' => '10:00',

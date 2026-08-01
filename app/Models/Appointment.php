@@ -164,7 +164,8 @@ class Appointment extends Model
         return static::query()
             ->where('professional_id', $this->professional_id)
             ->whereDate('appointment_date', $this->normalizeAppointmentDateStr())
-            ->where('starts_at', $this->normalizeStartsAtStr())
+            ->where('starts_at', '<', $this->normalizeEndsAtStr())
+            ->where('ends_at', '>', $this->normalizeStartsAtStr())
             ->where('id', '!=', $this->id)
             ->whereNull('deleted_at')
             ->whereNotIn('status', ['cancelled', 'no_show'])
@@ -183,5 +184,12 @@ class Appointment extends Model
         return $this->starts_at instanceof \DateTimeInterface
             ? $this->starts_at->format('H:i')
             : (string) $this->starts_at;
+    }
+
+    private function normalizeEndsAtStr(): string
+    {
+        return $this->ends_at instanceof \DateTimeInterface
+            ? $this->ends_at->format('H:i')
+            : (string) $this->ends_at;
     }
 }
