@@ -13,13 +13,16 @@ use App\Http\Controllers\Api\MonthlyExpenseController;
 use App\Http\Controllers\Api\MyDataController;
 use App\Http\Controllers\Api\NotificationController;
 use App\Http\Controllers\Api\OrganizationController;
+use App\Http\Controllers\Api\OrganizationInvitationController;
 use App\Http\Controllers\Api\OrganizationLoyaltySettingsController;
+use App\Http\Controllers\Api\OrganizationSwitchController;
 use App\Http\Controllers\Api\OrganizationUserController;
 use App\Http\Controllers\Api\ProfessionalController;
 use App\Http\Controllers\Api\ReconsentController;
 use App\Http\Controllers\Api\ReportsController;
 use App\Http\Controllers\Api\ServiceCategoryController;
 use App\Http\Controllers\Api\ServiceController;
+use App\Http\Controllers\OrganizationInvitationAcceptController;
 use App\Http\Middleware\TenantMiddleware;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
@@ -27,6 +30,10 @@ use Illuminate\Support\Facades\Route;
 Route::get('/user', function (Request $request) {
     return $request->user();
 })->middleware('auth');
+
+Route::post('/invitations/{token}/accept', [OrganizationInvitationAcceptController::class, 'accept'])
+    ->middleware('throttle:20,1')
+    ->name('invitations.accept');
 
 Route::middleware(['auth', TenantMiddleware::class, 'throttle:120,1'])->group(function () {
     Route::get('/dashboard', DashboardController::class);
@@ -80,10 +87,16 @@ Route::middleware(['auth', TenantMiddleware::class, 'throttle:120,1'])->group(fu
     Route::post('/notifications/read-all', [NotificationController::class, 'markAllAsRead']);
 
     Route::get('/organization/users', [OrganizationUserController::class, 'index']);
+    Route::put('/organization/users/{user}', [OrganizationUserController::class, 'update']);
+    Route::delete('/organization/users/{user}', [OrganizationUserController::class, 'destroy']);
     Route::get('/organization/loyalty-settings', [OrganizationLoyaltySettingsController::class, 'show']);
     Route::put('/organization/loyalty-settings', [OrganizationLoyaltySettingsController::class, 'update']);
     Route::get('/organization', [OrganizationController::class, 'show']);
     Route::post('/organization', [OrganizationController::class, 'update']);
+    Route::post('/organization/switch', OrganizationSwitchController::class);
+    Route::get('/organization/invitations', [OrganizationInvitationController::class, 'index']);
+    Route::post('/organization/invitations', [OrganizationInvitationController::class, 'store']);
+    Route::delete('/organization/invitations/{invitation}', [OrganizationInvitationController::class, 'destroy']);
 
     // Reports
     Route::get('/reports', ReportsController::class);

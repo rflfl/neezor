@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import { ref, watch, onMounted, onUnmounted } from 'vue';
 import { Head, Link, router, usePage } from '@inertiajs/vue3';
-import { PhSignOut, PhList, PhX, PhBell, PhCaretDown, PhShield } from '@phosphor-icons/vue';
+import { PhSignOut, PhList, PhX, PhBell, PhCaretDown, PhShield, PhBuildings, PhCheck } from '@phosphor-icons/vue';
 import AppReconsentBanner from '@/Components/AppReconsentBanner.vue';
 import ImpersonationBanner from '@/Components/Admin/ImpersonationBanner.vue';
 import { useNavigation, type NavGroup, type NavItem } from '@/composables/useNavigation';
 import { useNotifications, type AppNotification } from '@/composables/useNotifications';
+import { useApi } from '@/composables/useApi';
 
 defineProps({
   title: String,
@@ -27,6 +28,7 @@ const page = usePage<{
       role: 'admin' | 'attendant';
       organization_id: number;
       is_super_admin: boolean;
+      organizations: { id: number; name: string }[];
     } | null;
     organization: OrganizationShared;
   };
@@ -147,6 +149,29 @@ onMounted(() => {
   refreshUnreadCount();
   pollTimer = setInterval(refreshUnreadCount, 30000);
 });
+
+const { post: apiPost } = useApi();
+
+const showingOrgSwitcher = ref(false);
+
+const toggleOrgSwitcher = () => {
+  showingOrgSwitcher.value = !showingOrgSwitcher.value;
+};
+
+const switchOrganization = async (organizationId: number) => {
+  if (organizationId === page.props.auth.organization?.id) {
+    showingOrgSwitcher.value = false;
+    return;
+  }
+
+  try {
+    await apiPost('/organization/switch', { organization_id: organizationId });
+    window.location.href = '/dashboard';
+  } catch (e) {
+    console.error('Failed to switch organization', e);
+    showingOrgSwitcher.value = false;
+  }
+};
 
 onUnmounted(() => {
   if (pollTimer) clearInterval(pollTimer);
@@ -350,6 +375,47 @@ onUnmounted(() => {
                     <p class="text-xs text-muted mt-1">{{ timeAgo(notification.created_at) }}</p>
                   </div>
                 </div>
+              </button>
+            </div>
+          </div>
+
+          <!-- Organization switcher -->
+          <div v-if="(page.props.auth.user?.organizations.length ?? 0) > 1" class="relative">
+            <button
+              @click="toggleOrgSwitcher"
+              class="p-2 text-muted hover:text-primary transition-colors relative"
+              title="Trocar organização"
+            >
+              <PhBuildings class="w-5 h-5" />
+            </button>
+
+            <div v-if="showingOrgSwitcher" class="fixed inset-0 z-40" @click="showingOrgSwitcher = false"></div>
+
+            <div
+              v-if="showingOrgSwitcher"
+              class="absolute right-0 mt-2 w-64 max-h-96 overflow-y-auto bg-white dark:bg-zinc-900 border border-border/50 rounded-xl shadow-lg z-50"
+            >
+              <div class="px-4 py-3 border-b border-border/50">
+                <span class="font-semibold text-sm text-text dark:text-white">Organizações</span>
+              </div>
+
+              <button
+                v-for="org in page.props.auth.user?.organizations"
+                :key="org.id"
+                @click="switchOrganization(org.id)"
+                class="w-full text-left px-4 py-3 border-b border-border/50 last:border-b-0 hover:bg-primary/5 transition-colors flex items-center justify-between gap-2"
+                :class="{ 'bg-primary/5': org.id === page.props.auth.organization?.id }"
+              >
+                <span
+                  class="text-sm text-text dark:text-white"
+                  :class="{ 'font-semibold': org.id === page.props.auth.organization?.id }"
+                >
+                  {{ org.name }}
+                </span>
+                <PhCheck
+                  v-if="org.id === page.props.auth.organization?.id"
+                  class="w-4 h-4 text-primary shrink-0"
+                />
               </button>
             </div>
           </div>

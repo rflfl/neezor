@@ -1,12 +1,75 @@
 # State
 
-**Last Updated:** 2026-08-01T00:00:00-03:00
-**Current Work:** Shipped Cash Reconciliation feature on branch `feature/cash-reconciliation` (not
-yet merged to `develop`). See AD-010.
+**Last Updated:** 2026-08-01T18:30:00-03:00
+**Current Work:** Shipped Organization User Management (invite/roles/removal/org-switch) on branch
+`feature/organization-user-management` (not yet merged to `develop`). See AD-011. First item of a
+4-item priority sequence from this session's PO analysis (invite/manage users → [scheduler already
+done, dropped from queue] → professional availability → public booking) — professional availability
+is next.
 
 ---
 
 ## Recent Decisions (Last 60 days)
+
+### AD-011: Organization User Management — invite by email, roles, removal, org switcher (2026-08-01)
+
+**Decision:** Built full team management for the multi-tenant app: `OrganizationUserController`
+was previously read-only (`index()` only — no way to invite, promote/demote, or remove anyone).
+Added invite-by-email (`OrganizationInvitation` model, opaque 64-char token hashed with SHA-256,
+7-day expiry, same shape as `ImpersonationToken` but with an accept/revoke ledger instead of
+single-use — mirrors that precedent rather than reinventing it), a public accept flow covering 3
+scenarios (new account, existing account already logged in as the invited email, existing account
+not logged in — the last one sets `session('url.intended')` by hand since the accept route isn't
+behind the `auth` middleware that would normally do that), role change + removal with a last-admin
+guard, and — because this is the first feature to make multi-org membership actually reachable — an
+organization switcher (header dropdown + `POST /api/organization/switch`, only rendered when a user
+belongs to more than one org). Full spec/design/tasks at
+`.specs/features/organization-user-management/{spec,design,tasks}.md`.
+**Key technical finding:** `UserCurrentOrganizationFinder` resolves `current_organization_id` by
+checking only the target organization's `status`, never whether the user still belongs to it. This
+was harmless before (nothing could remove a user from an org), but member removal is exactly the
+feature that makes it reachable — fixed by clearing/reassigning `current_organization_id` on
+removal (ORGU-03, tested).
+**Key technical decision:** invitation lookups (`OrganizationInvitation::where('token_hash', ...)`)
+explicitly call `->withoutGlobalScope('organization')`. The `BelongsToOrganization` trait's scope is
+a no-op with no tenant set, which is true for a real guest request in production — but
+`Tests\TestCase::setUp()` always pre-sets a default tenant for test convenience, so tests silently
+failed to find invitations belonging to a *different* test-created org until the scope was
+explicitly bypassed. Worth remembering for any future public/guest-facing controller that queries a
+`BelongsToOrganization` model by something other than the current tenant.
+**Corrections made mid-session:** two claims from earlier in this session's PO analysis turned out
+to be wrong on closer inspection — the appointment-reminder scheduler was already wired in
+`routes/console.php` (Laravel 11+ moved scheduling there from `app/Console/Kernel.php`, which is
+what an earlier grep had checked instead), and transactional e-mail is more built-out than
+`CLAUDE.md`'s "Known Gaps" section suggests (`AppointmentConfirmation` already fires via event
+listener, `MonthlyReport` is already scheduled). Neither `CLAUDE.md` nor `AGENTS.md` has been
+corrected yet — flagged here so it isn't lost.
+**Scope decision made mid-conversation, not upfront:** the org-switcher (ORGU-06) wasn't in the
+original spec — it was added after the user pushed back on treating "no way to switch active org"
+as pre-existing/out-of-scope, correctly pointing out that this feature is what makes the gap
+reachable for the first time. Bundled as a P2 story in the same spec rather than a separate feature,
+since it's small (one endpoint, one dropdown) and tightly coupled to ORGU-02/03.
+**Process note:** same branch-hygiene mistake as AD-010 happened again — the first commit
+(spec+design+tasks docs) landed on `develop` before the feature branch was created, caught and
+moved with `git branch` + `git reset --hard origin/develop` before any further work (safe only
+because nothing had been pushed). Also found during Tasks execution: T3 (`store()`, invite
+creation) needs `URL::temporarySignedRoute('invitations.show', ...)`, and that named route is only
+defined in T4 — a real dependency the Design phase missed by scoping T3 as depending only on
+T1/T2. Executed T4 before T3 to resolve it; tasks.md updated to record this rather than silently
+reordering.
+**Impact:** New table `organization_invitations`, new model/policy-free (uses the same inline
+`abort_if(!$user->isAdmin(...))` guard as `OrganizationController::update()`, no dedicated Policy
+class) controllers (`OrganizationInvitationController`, `OrganizationInvitationAcceptController`,
+`OrganizationSwitchController`), extended `OrganizationUserController` (update/destroy),
+`auth.user.organizations` added to Inertia shared props, new `Equipe` section in `Organization.vue`,
+new public `Pages/Invitations/Accept.vue`, new org-switcher dropdown in `AppLayout.vue`.
+`composer run test`: 1516 passed, 8 skipped, 0 failed. Frontend tasks (T7/T8/T9) were delegated to 3
+parallel sub-agents (genuinely disjoint `.vue` files, no shared-file risk) with fully self-contained
+prompts (exact API contracts, exact files to read for visual precedent, exact gate-check and commit
+instructions); all three passed gate checks and were spot-checked by hand afterward rather than
+trusted blindly.
+**Pending:** not yet merged to `develop`; visual browser walkthrough still pending (same recurring
+gap as AD-009/AD-010).
 
 ### AD-010: Cash Reconciliation — brought back "conferência" without reviving the CashRegister session gate (2026-08-01)
 

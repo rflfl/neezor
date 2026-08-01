@@ -198,14 +198,37 @@ Reintroduz a "conferência de faturamento" pedida pelo cliente após a remoção
 - Garantia testada explicitamente: criar uma conferência nunca bloqueia, e nunca é bloqueada por,
   lançamentos de `CashTransaction`/`DailyServiceEntry`
 
+## v0.7.2 — Organization User Management 🟢
+
+Shipped em 2026-08-01 (branch `feature/organization-user-management`, ainda não mergeada em
+`develop`). Primeiro item da sequência priorizada da análise de PO desta sessão. `OrganizationUserController`
+era só-leitura — agora o admin convida por e-mail, promove/rebaixa e remove membros, e usuários com
+mais de uma organização podem trocar de contexto ativo. Ver
+`.specs/features/organization-user-management/{spec,design,tasks}.md` e AD-011 em `STATE.md`.
+
+- `organization_invitations`: token opaco (hash sha256, expira em 7 dias), aceite cobre os 3
+  cenários (conta nova / conta existente logada / conta existente deslogada)
+- `PUT/DELETE /api/organization/users/{id}` — troca de role e remoção, com guarda de último-admin
+- Achado corrigido no processo: `UserCurrentOrganizationFinder` checava só o status da organização,
+  não se o usuário ainda pertencia a ela — inofensivo até esta feature tornar remoção alcançável;
+  corrigido junto (limpa `current_organization_id` na remoção)
+- Seletor de organização no header (`POST /api/organization/switch`) — adicionado depois do escopo
+  original a pedido do usuário, por ser a primeira feature a tornar multi-organização alcançável
+- **Correções de documentação encontradas no processo**: o scheduler de lembretes de agendamento já
+  estava ligado (`routes/console.php`), e e-mail transacional já funciona (`AppointmentConfirmation`,
+  `MonthlyReport`) — o item "E-mails transacionais (Resend)" abaixo estava desatualizado, removido daqui
+
 ## Backlog
 
 ### v0.6.0 — Customer engagement
 - Notificações WhatsApp (lembrete 24h antes)
 
+### v0.8.0 — Próximos itens da sequência de PO (2026-08-01)
+- Disponibilidade do profissional (horário de funcionamento, folgas, bloqueios de agenda)
+- Agendamento público (link de auto-agendamento para o cliente final)
+
 ### v1.0.0 — Polish & scale
 - Real-time (Laravel Reverb) para agenda partilhada
-- E-mails transacionais (Resend)
 - API pública para integrações
 
 ## Cross-cutting
