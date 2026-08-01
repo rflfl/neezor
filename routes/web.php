@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Admin\ImpersonationExitController;
 use App\Http\Controllers\OrganizationInvitationAcceptController;
+use App\Http\Controllers\PublicBookingController;
 use App\Http\Controllers\SupportController;
 use App\Http\Middleware\TenantMiddleware;
 use App\Models\Customer;
@@ -94,3 +95,6 @@ Route::post('/admin/impersonation/exit', [ImpersonationExitController::class, 'e
 Route::get('/convite/{token}', [OrganizationInvitationAcceptController::class, 'show'])
     ->middleware('signed')
     ->name('invitations.show');
+
+Route::get('/agendar/{slug}', [PublicBookingController::class, 'show'])
+    ->name('public-booking.show');

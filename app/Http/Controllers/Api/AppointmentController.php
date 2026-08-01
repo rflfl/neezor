@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Events\AppointmentCreated;
 use App\Events\AppointmentStatusUpdated;
+use App\Http\Controllers\Concerns\BuildsAppointmentSnapshot;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\StoreAppointmentWithSessionsRequest;
 use App\Models\Appointment;
@@ -19,6 +20,8 @@ use Illuminate\Validation\ValidationException;
 
 class AppointmentController extends Controller
 {
+    use BuildsAppointmentSnapshot;
+
     public function index(Request $request)
     {
         $query = Appointment::with(['customer', 'professional', 'service', 'dailyServiceEntry']);
@@ -249,30 +252,5 @@ class AppointmentController extends Controller
             'data' => $sessions->values(),
             'conflicts' => $conflicts,
         ], 201);
-    }
-
-    private function buildServiceSnapshot(Appointment $appointment, Service $service, bool $setStatus = false): array
-    {
-        $startsAt = $appointment->starts_at instanceof \DateTimeInterface
-            ? Carbon::instance($appointment->starts_at)
-            : Carbon::createFromFormat('H:i', $appointment->starts_at);
-        $endsAt = $startsAt->copy()->addMinutes((int) $service->duration_minutes);
-
-        $professionalAmount = round($service->price * $service->professional_percentage / 100, 2);
-        $salonAmount = $service->price - $professionalAmount;
-
-        $payload = [
-            'ends_at' => $endsAt->format('H:i'),
-            'service_price' => $service->price,
-            'professional_percentage' => $service->professional_percentage,
-            'professional_amount' => $professionalAmount,
-            'salon_amount' => $salonAmount,
-        ];
-
-        if ($setStatus) {
-            $payload['status'] = 'scheduled';
-        }
-
-        return $payload;
     }
 }

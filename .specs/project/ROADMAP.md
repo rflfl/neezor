@@ -233,14 +233,26 @@ do profissional → agendamento público). Ver
 - Corrigido de brinde um bug real: `has_conflict` só detectava `starts_at` idêntico, não
   sobreposição real de horário (`Appointment::computeHasConflict`)
 
+## v0.9.0 — Public Booking 🟢
+
+Shipped em 2026-08-01 (branch `feature/public-booking`, ainda não mergeada em `develop`). Terceiro
+e último item da sequência priorizada de PO desta sessão (invite/gestão de usuários →
+disponibilidade do profissional → agendamento público — sequência completa). Ver
+`.specs/features/public-booking/{spec,design,tasks}.md` e AD-013 em `STATE.md`.
+
+- `GET /agendar/{slug}` (link público por organização, sem login) — serviço → profissional →
+  horário real disponível → dados do cliente + consentimento LGPD → confirmação
+- `AvailabilityChecker` (AD-012) finalmente usado como **bloqueio rígido** — revalidado no momento
+  da confirmação, não só na listagem, cobrindo condição de corrida
+- `AppointmentCreated` reaproveitado de graça: e-mail de confirmação + notificação de admin já
+  disparam sem código novo
+- Refactor de brinde: `buildServiceSnapshot` (cálculo de comissão/`ends_at`) virou trait
+  compartilhada entre a agenda interna e o agendamento público, evitando a fórmula divergir
+
 ## Backlog
 
 ### v0.6.0 — Customer engagement
 - Notificações WhatsApp (lembrete 24h antes)
-
-### v0.9.0 — Próximo item da sequência de PO (2026-08-01)
-- Agendamento público (link de auto-agendamento para o cliente final) — consome
-  `AvailabilityChecker` como bloqueio rígido
 
 ### v1.0.0 — Polish & scale
 - Real-time (Laravel Reverb) para agenda partilhada
