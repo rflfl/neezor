@@ -19,6 +19,7 @@ use App\Http\Controllers\Api\OrganizationLoyaltySettingsController;
 use App\Http\Controllers\Api\OrganizationSwitchController;
 use App\Http\Controllers\Api\OrganizationUserController;
 use App\Http\Controllers\Api\ProfessionalController;
+use App\Http\Controllers\Api\ProfessionalTimeBlockController;
 use App\Http\Controllers\Api\ReconsentController;
 use App\Http\Controllers\Api\ReportsController;
 use App\Http\Controllers\Api\ServiceCategoryController;
@@ -62,6 +63,9 @@ Route::middleware(['auth', TenantMiddleware::class, 'throttle:120,1'])->group(fu
 
     Route::apiResource('services', ServiceController::class);
     Route::apiResource('professionals', ProfessionalController::class);
+    Route::get('/professionals/{professional}/time-blocks', [ProfessionalTimeBlockController::class, 'index']);
+    Route::post('/professionals/{professional}/time-blocks', [ProfessionalTimeBlockController::class, 'store']);
+    Route::delete('/professionals/{professional}/time-blocks/{timeBlock}', [ProfessionalTimeBlockController::class, 'destroy']);
     Route::apiResource('appointments', AppointmentController::class);
     Route::apiResource('daily-service-entries', DailyServiceEntryController::class);
 
