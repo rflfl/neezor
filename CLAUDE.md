@@ -148,6 +148,6 @@ GET    /api/reports?start_date=YYYY-MM-DD&end_date=YYYY-MM-DD
 
 ## Known gaps (not yet implemented)
 
-- Real-time updates via Laravel Reverb
-- Transactional emails via Resend
-- PDF reports
+- Real-time updates via Laravel Reverb (no `Broadcast::`/`ShouldBroadcast` usage anywhere yet; `BROADCAST_CONNECTION` defaults to `log`)
+
+Transactional email (Resend) and PDF reports are **implemented**, not gaps — see `app/Mail/` (appointment confirmation/status-change fire via event listeners, reminders and monthly reports are scheduled in `routes/console.php`) and `ReportsController::pdf()` (`GET /reports/pdf`, `barryvdh/laravel-dompdf`). This list was stale as of 2026-08-01; verify against the code before trusting it further, same as everything else in this file.
