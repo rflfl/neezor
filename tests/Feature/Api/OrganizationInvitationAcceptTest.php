@@ -74,6 +74,7 @@ class OrganizationInvitationAcceptTest extends TestCase
             // shouldExist=false: the Vue file itself is a separate frontend task (T8); this test
             // only asserts the backend's props/component-name contract.
             ->component('Invitations/Accept', false)
+            ->where('token', 'plain-token')
             ->where('organization.name', 'Salão Convite')
             ->where('email', 'novo@example.com')
             ->where('role', 'attendant')

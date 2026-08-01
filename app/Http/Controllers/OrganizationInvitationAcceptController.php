@@ -32,6 +32,7 @@ class OrganizationInvitationAcceptController extends Controller
         }
 
         return Inertia::render('Invitations/Accept', [
+            'token' => $token,
             'organization' => ['name' => $invitation->organization->name],
             'email' => $invitation->email,
             'role' => $invitation->role,
