@@ -183,6 +183,21 @@ desconto em R$ num atendimento futuro. Ver
 - Pendente: exercitar o fluxo completo visualmente num browser (mesmo padrão dos itens anteriores
   sem ferramenta de browser disponível)
 
+## v0.7.1 — Cash Reconciliation 🟢
+
+Shipped em 2026-08-01 (branch `feature/cash-reconciliation`, ainda não mergeada em `develop`).
+Reintroduz a "conferência de faturamento" pedida pelo cliente após a remoção do módulo de Caixa
+(v0.5.3) — sem reviver a sessão abrir/fechar que travava lançamentos. Ver
+`.specs/features/cash-reconciliation/spec.md` e AD-010 em `STATE.md`.
+
+- `cash_reconciliations`: registro imutável (`expected_amount` calculado + `counted_amount`
+  informado + `difference_amount`), sem rota de update/delete — mesmo padrão de
+  `loyalty_point_transactions`
+- `POST/GET /api/cash-reconciliations` — qualquer membro da organização cria/vê
+- Nova aba "Conferência" em `/relatorios`
+- Garantia testada explicitamente: criar uma conferência nunca bloqueia, e nunca é bloqueada por,
+  lançamentos de `CashTransaction`/`DailyServiceEntry`
+
 ## Backlog
 
 ### v0.6.0 — Customer engagement

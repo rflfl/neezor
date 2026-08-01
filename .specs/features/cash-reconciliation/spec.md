@@ -177,22 +177,27 @@ conferências ou a estado de caixa.
 
 | Requirement ID | Story | Fase | Status |
 | --- | --- | --- | --- |
-| CREC-01 | P1: Registrar conferência | Design/Tasks | Pending |
-| CREC-02 | P1: Listar histórico | Design/Tasks | Pending |
-| CREC-03 | P2: Aba "Conferência" em /relatorios | Design/Tasks | Pending |
+| CREC-01 | P1: Registrar conferência | Execute | Verified |
+| CREC-02 | P1: Listar histórico | Execute | Verified |
+| CREC-03 | P2: Aba "Conferência" em /relatorios | Execute | Verified |
 
-**Coverage:** 3 total, 0 mapeados para tasks ainda, 3 não mapeados ⚠️ (aguardando confirmação da
-spec e decisão sobre entrar direto em Execute ou passar por Design/Tasks formal)
+**Coverage:** 3 total, 3 implementados e verificados, 0 não mapeados. Escopo classificado como
+Medium (auto-sizing) — Design/Tasks formais pulados, execução direta em 3 passos atômicos (ver
+commits `dd0f6d36`, `1b21aad0`, `60d118f0` na branch `feature/cash-reconciliation`).
 
 ---
 
 ## Success Criteria
 
-- [ ] `composer run test` 100% verde, incluindo novos testes cobrindo `CashReconciliation`
-      (cálculo de `expected_amount`, imutabilidade, tenant scoping)
-- [ ] `POST /api/cash-reconciliations` nunca depende de nenhum estado de caixa/sessão — criar uma
+- [x] `composer run test` 100% verde, incluindo novos testes cobrindo `CashReconciliation`
+      (cálculo de `expected_amount`, imutabilidade, tenant scoping) — 1472 passed, 8 skipped
+- [x] `POST /api/cash-reconciliations` nunca depende de nenhum estado de caixa/sessão — criar uma
       conferência não bloqueia, e não é bloqueado por, nenhum lançamento de `CashTransaction` ou
-      `DailyServiceEntry` antes/depois
-- [ ] Não existem rotas `PUT`/`PATCH`/`DELETE` para `cash-reconciliations` (registro imutável)
-- [ ] Aba "Conferência" funcional em `/relatorios`, seguindo o padrão visual das abas existentes
-- [ ] `npm run check:imports` e `npm run build` passam
+      `DailyServiceEntry` antes/depois (coberto por teste dedicado)
+- [x] Não existem rotas `PUT`/`PATCH`/`DELETE` para `cash-reconciliations` (registro imutável;
+      `apiResource(...)->only(['index', 'store'])`)
+- [x] Aba "Conferência" funcional em `/relatorios`, seguindo o padrão visual das abas existentes
+- [x] `npm run check:imports` e `npm run build` passam
+
+**Pendente:** exercitar o fluxo completo visualmente num browser (mesma limitação já registrada em
+AD-009 — sem ferramenta de browser disponível nesta sessão).
