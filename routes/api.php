@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Api\AppointmentController;
 use App\Http\Controllers\Api\BillingController;
+use App\Http\Controllers\Api\CashReconciliationController;
 use App\Http\Controllers\Api\CashTransactionController;
 use App\Http\Controllers\Api\CustomerController;
 use App\Http\Controllers\Api\DailyServiceEntryController;
@@ -58,6 +59,9 @@ Route::middleware(['auth', TenantMiddleware::class, 'throttle:120,1'])->group(fu
 
     // Cash Transactions
     Route::apiResource('cash-transactions', CashTransactionController::class);
+
+    // Cash Reconciliations (imutável — só criação e listagem, sem update/delete)
+    Route::apiResource('cash-reconciliations', CashReconciliationController::class)->only(['index', 'store']);
 
     // Rotas específicas DEVEM vir antes dos apiResource para evitar conflito
     Route::get('/expense-categories/list/all', [ExpenseCategoryController::class, 'listAll']);
