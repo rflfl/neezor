@@ -218,14 +218,29 @@ mais de uma organização podem trocar de contexto ativo. Ver
   estava ligado (`routes/console.php`), e e-mail transacional já funciona (`AppointmentConfirmation`,
   `MonthlyReport`) — o item "E-mails transacionais (Resend)" abaixo estava desatualizado, removido daqui
 
+## v0.8.0 — Professional Availability 🟢
+
+Shipped em 2026-08-01 (branch `feature/professional-availability`, ainda não mergeada em
+`develop`). Segundo item da sequência priorizada de PO (invite/gestão de usuários → disponibilidade
+do profissional → agendamento público). Ver
+`.specs/features/professional-availability/{spec,design,tasks}.md` e AD-012 em `STATE.md`.
+
+- `business_hours` (grade semanal do salão, admin-only) + `professional_time_blocks` (folgas
+  pontuais, qualquer membro pode gerenciar)
+- `AvailabilityChecker`: serviço reutilizável de disponibilidade — pensado desde já para o
+  agendamento público (próximo item) reusar como bloqueio rígido; nesta feature é só informativo
+  (`outside_availability` na agenda interna, nunca bloqueia)
+- Corrigido de brinde um bug real: `has_conflict` só detectava `starts_at` idêntico, não
+  sobreposição real de horário (`Appointment::computeHasConflict`)
+
 ## Backlog
 
 ### v0.6.0 — Customer engagement
 - Notificações WhatsApp (lembrete 24h antes)
 
-### v0.8.0 — Próximos itens da sequência de PO (2026-08-01)
-- Disponibilidade do profissional (horário de funcionamento, folgas, bloqueios de agenda)
-- Agendamento público (link de auto-agendamento para o cliente final)
+### v0.9.0 — Próximo item da sequência de PO (2026-08-01)
+- Agendamento público (link de auto-agendamento para o cliente final) — consome
+  `AvailabilityChecker` como bloqueio rígido
 
 ### v1.0.0 — Polish & scale
 - Real-time (Laravel Reverb) para agenda partilhada

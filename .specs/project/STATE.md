@@ -1,15 +1,68 @@
 # State
 
-**Last Updated:** 2026-08-01T18:30:00-03:00
-**Current Work:** Shipped Organization User Management (invite/roles/removal/org-switch) on branch
-`feature/organization-user-management` (not yet merged to `develop`). See AD-011. First item of a
-4-item priority sequence from this session's PO analysis (invite/manage users → [scheduler already
-done, dropped from queue] → professional availability → public booking) — professional availability
-is next.
+**Last Updated:** 2026-08-01T22:00:00-03:00
+**Current Work:** Shipped Professional Availability (business hours + time blocks + advisory
+outside_availability on appointments) on branch `feature/professional-availability` (not yet
+merged to `develop`). See AD-012. Second item of this session's PO priority sequence (invite/manage
+users [done, AD-011] → professional availability [done, AD-012] → public booking) — public booking
+is next; it's the reason AvailabilityChecker was built as a reusable service rather than baked
+directly into the appointment controller.
 
 ---
 
 ## Recent Decisions (Last 60 days)
+
+### AD-012: Professional Availability — business hours + time blocks, advisory-only for now (2026-08-01)
+
+**Decision:** Built salon-wide weekly business hours (`business_hours`, 7 rows/org, admin-only
+write) and per-professional one-off time blocks (`professional_time_blocks`, whole-day or a
+specific window, any org member can manage — reuses `ProfessionalPolicy::update()`, no new Policy
+class), combined into a new `AvailabilityChecker` service (`isAvailable()`/`unavailabilityReason()`
+returning `salon_closed`|`outside_business_hours`|`professional_blocked`|`professional_booked`|
+`null`) and a batch `Collection::loadAvailability()` macro mirroring the existing `loadHasConflict`
+N+1-avoidance pattern. Wired into `AppointmentController` as a new `outside_availability` field —
+**advisory only**, never blocks create/update, exactly like the existing `has_conflict` badge. Full
+spec/design/tasks at `.specs/features/professional-availability/{spec,design,tasks}.md`.
+**Key finding, fixed along the way (G4):** `Appointment::computeHasConflict()` (and the
+`loadHasConflict` macro) compared `starts_at` for exact equality, not real interval overlap — two
+series appointments at 10:00-11:00 and 10:30-11:30 for the same professional genuinely overlap but
+weren't flagged. Fixed to `o.starts_at < this.ends_at AND o.ends_at > this.starts_at`, scope
+unchanged (still series-only — `outside_availability` is the new, broader, non-series-scoped
+concept; `AvailabilityChecker` does its own overlap check rather than calling
+`computeHasConflict()`, deliberately not reusing the series-scoped one).
+**Process notes:**
+1. Fixing the overlap math required a prerequisite fix to `AppointmentFactory`: `ends_at` was
+   computed from the factory's own internally-random `starts_at` in `definition()`, so a test
+   overriding only `starts_at` left `ends_at` stale — invisible under the old exact-match bug,
+   would have made every new overlap test flaky. Fixed via `afterMaking()` recomputing `ends_at`
+   from the final attributes (commit `27ed4f23`).
+2. A *second*, subtler flake surfaced during the T12 full-suite gate: `loadHasConflict`'s
+   `$seriesAppointments` filter excludes candidates by their **own** status
+   (`cancelled`/`no_show`), separately from `computeHasConflict()`'s filtering of the *other*
+   appointment's status — an existing, undocumented distinction. Two appointments in a new bulk
+   test didn't pin an explicit `status`, so `AppointmentFactory`'s random default occasionally
+   excluded one from evaluation (~40% failure rate). The first full-suite occurrence was wrongly
+   written off as unrelated noise in the `loadAvailability` commit message; it recurred on the next
+   full run, was actually investigated this time, and traced to the real cause (commit `cd551c8a`).
+   **Lesson for next time:** a test failure that "doesn't reproduce in isolation" but occurs in a
+   full-suite run is not evidence of harmless flakiness — it's evidence the reproduction attempt
+   was too shallow (isolated runs happened to get lucky too, on the first attempt). Rerun several
+   times, isolated, before writing anything off.
+3. T9/T10/T11 (frontend) were delegated to 3 parallel sub-agents, same pattern as the previous two
+   features — but all three failed mid-task on the session's usage limit before committing
+   anything (one left a single harmless uncommitted import-line edit, discarded). Finished all
+   three directly instead; same deliverables, same gate checks. Worth remembering: parallel
+   sub-agent delegation consumes from the same session budget as direct work, and a long session
+   with two prior full-feature builds already behind it may not have budget left for a third
+   round of delegation — check budget/time-of-day before assuming sub-agents are "free" parallelism.
+**Impact:** New tables `business_hours`/`professional_time_blocks`, new
+`AvailabilityChecker` service, new `BusinessHourController`/`ProfessionalTimeBlockController`,
+`outside_availability` wired into `AppointmentController` (index/show/update/storeSeries) and
+`AppointmentCard.vue` (new amber badge, unlike the red conflict badge not restricted to series
+appointments), new "Horário de Funcionamento" section in `Organization.vue`, new time-block modal
+in `Professionals.vue`. `composer run test`: 1554 passed, 8 skipped, 0 failed.
+**Pending:** not yet merged to `develop`; visual browser walkthrough still pending (same recurring
+gap as AD-009/AD-010/AD-011).
 
 ### AD-011: Organization User Management — invite by email, roles, removal, org switcher (2026-08-01)
 

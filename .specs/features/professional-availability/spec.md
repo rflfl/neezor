@@ -212,24 +212,35 @@ da API deve incluir `outside_availability: true` e ainda assim retornar 201.
 
 | Requirement ID | Story | Fase | Status |
 | --- | --- | --- | --- |
-| AVAIL-01 | P1: Horário de funcionamento do salão | Design/Tasks | Pending |
-| AVAIL-02 | P1: Bloqueio pontual do profissional | Design/Tasks | Pending |
-| AVAIL-03 | P1: Serviço de disponibilidade | Design/Tasks | Pending |
-| AVAIL-04 | P2: Aviso não-bloqueante na agenda interna | Design/Tasks | Pending |
+| AVAIL-01 | P1: Horário de funcionamento do salão | Execute (T1, T6, T9) | Verified |
+| AVAIL-02 | P1: Bloqueio pontual do profissional | Execute (T2, T7, T10) | Verified |
+| AVAIL-03 | P1: Serviço de disponibilidade | Execute (T4, T5) | Verified |
+| AVAIL-04 | P2: Aviso não-bloqueante na agenda interna | Execute (T8, T11) | Verified |
 
-**Coverage:** 4 total, 0 mapeados para tasks ainda, 4 não mapeados ⚠️ (aguardando confirmação da
-spec)
+**Coverage:** 4 total, 4 implementados e verificados, 0 não mapeados. Tasks T1-T11 concluídas na
+branch `feature/professional-availability`, mais uma tarefa não planejada (G4: correção do bug de
+overlap em `computeHasConflict`) executada como T3.
 
 ---
 
 ## Success Criteria
 
-- [ ] `composer run test` 100% verde, incluindo novos testes cobrindo grade de horário, bloqueios
+- [x] `composer run test` 100% verde, incluindo novos testes cobrindo grade de horário, bloqueios
       pontuais, serviço de disponibilidade (todas as combinações da AC da história P1) e a correção
-      do bug de conflito
-- [ ] Nenhum endpoint desta feature bloqueia a criação/atualização de agendamento — sempre 201/200,
-      disponibilidade é só informativa nesta fase
-- [ ] `npm run check:imports` e `npm run build` passam
+      do bug de conflito — 1554 passed, 8 skipped
+- [x] Nenhum endpoint desta feature bloqueia a criação/atualização de agendamento — sempre 201/200,
+      disponibilidade é só informativa nesta fase — coberto por teste dedicado
+      (`AppointmentAvailabilityTest`)
+- [x] `npm run check:imports` e `npm run build` passam
 - [ ] Smoke test manual: configurar horário do salão, registrar uma folga pontual, criar um
       agendamento dentro e fora do horário, confirmar que ambos salvam mas o aviso aparece
       corretamente só no segundo caso
+
+**Pendente:** exercitar o fluxo completo visualmente num browser (mesma limitação recorrente já
+registrada em AD-009/AD-010/AD-011 — sem ferramenta de browser disponível nesta sessão).
+
+**Achado durante Execute, fora do escopo original:** a correção do overlap (G4) revelou que o
+macro `loadHasConflict` filtra candidatos pelo **próprio** status (`cancelled`/`no_show` excluído
+da avaliação), separado do filtro de status do agendamento *concorrente* dentro de
+`computeHasConflict()`. Um teste novo que não fixava `status` explicitamente em ambos os lados
+ficou flaky (~40% de falha) até isso ser percebido e corrigido — ver commit `cd551c8a`.

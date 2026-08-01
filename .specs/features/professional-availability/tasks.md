@@ -1,7 +1,22 @@
 # Disponibilidade do Profissional — Tasks
 
 **Design**: `.specs/features/professional-availability/design.md`
-**Status**: Draft
+**Status**: Done — T1-T12 all completed on `feature/professional-availability`
+
+**Execution notes**:
+- T7 ran after T6 as planned (routes/api.php file-lock, not a functional dependency).
+- T9/T10/T11 were originally delegated to 3 parallel sub-agents (matching the previous two
+  features' pattern); all three hit the session's usage limit mid-task and failed before making
+  any committed changes (one left a single harmless import-line edit, reverted). Executed directly
+  instead — same deliverables, same gate checks, just no sub-agent delegation this time.
+- An unplanned fix (`27ed4f23`) was needed before T3 could be written safely:
+  `AppointmentFactory`'s `ends_at` didn't track overrides to `starts_at`, which the old
+  exact-match conflict logic never exposed but real overlap detection would have made flaky.
+- A second unplanned fix (`cd551c8a`) landed after T8, during the T12 full-suite gate: a new test
+  from T3 was flaky (~40% failure) because two appointments didn't pin an explicit `status`,
+  colliding with `loadHasConflict`'s (pre-existing, undocumented-until-now) self-status filter.
+  First full-suite failure was wrongly written off as an unrelated flake in the T5 commit message
+  — it recurred, was actually investigated, and traced to a real cause.
 
 Sem `.specs/codebase/TESTING.md` neste projeto — mesmos comandos já validados nas duas features
 anteriores desta sessão:
@@ -72,6 +87,7 @@ factory.
 **Depends on**: None
 **Reuses**: `BelongsToOrganization` trait
 **Requirement**: AVAIL-01
+**Status**: ✅ Complete — commit `ef6b3902`
 
 **Tools**: MCP: NONE · Skill: NONE
 
@@ -98,6 +114,7 @@ factory.
 **Depends on**: None
 **Reuses**: `BelongsToOrganization`, `SoftDeletes` (mesmo padrão de `Appointment`)
 **Requirement**: AVAIL-02
+**Status**: ✅ Complete — commit `6fc92e4e`
 
 **Tools**: MCP: NONE · Skill: NONE
 
@@ -126,6 +143,7 @@ factory.
 **Depends on**: None
 **Reuses**: nenhuma peça nova — é uma correção cirúrgica na SQL já existente
 **Requirement**: G4 da spec (correção de bug, sem Requirement ID próprio — parte de AVAIL-03)
+**Status**: ✅ Complete — commit `1a2f8685 (+ prerequisite fix 27ed4f23, + flakiness fix cd551c8a)`
 
 **Tools**: MCP: NONE · Skill: NONE
 
@@ -158,6 +176,7 @@ funcionamento + bloqueios pontuais + overlap de agendamentos existentes.
 **Reuses**: implementação própria de overlap (não chama `computeHasConflict()` — ver Tech Decisions
 do design)
 **Requirement**: AVAIL-03
+**Status**: ✅ Complete — commit `273e1dfa`
 
 **Tools**: MCP: NONE · Skill: NONE
 
@@ -191,6 +210,7 @@ agendamentos sem N+1 (3 queries fixas: grade de horário, bloqueios do conjunto 
 lógica de disponibilidade, só em lote)
 **Reuses**: mesma estrutura de `loadHasConflict` (3 queries fixas, não uma por linha)
 **Requirement**: AVAIL-03
+**Status**: ✅ Complete — commit `9550db25`
 
 **Tools**: MCP: NONE · Skill: NONE
 
@@ -218,6 +238,7 @@ lógica de disponibilidade, só em lote)
 **Depends on**: T1
 **Reuses**: guarda inline `abort_if(!$user->isAdmin(...), 403)` (padrão `OrganizationController::update()`)
 **Requirement**: AVAIL-01
+**Status**: ✅ Complete — commit `0fd78893`
 
 **Tools**: MCP: NONE · Skill: NONE
 
@@ -243,6 +264,7 @@ organização.
 **Depends on**: T2 (funcional); sequenciado depois de T6 por causa de `routes/api.php` compartilhado
 **Reuses**: `$this->authorize('update', $professional)` (reusa `ProfessionalPolicy` existente)
 **Requirement**: AVAIL-02
+**Status**: ✅ Complete — commit `f5ed3d16`
 
 **Tools**: MCP: NONE · Skill: NONE
 
@@ -269,6 +291,7 @@ organização.
 **Depends on**: T5
 **Reuses**: pontos de integração já existentes (`index`, `storeSingle`, `storeSeries`, `update`)
 **Requirement**: AVAIL-04
+**Status**: ✅ Complete — commit `0d35e050`
 
 **Tools**: MCP: NONE · Skill: NONE
 
@@ -293,6 +316,7 @@ organização.
 **Depends on**: T6
 **Reuses**: mesmo padrão de seção empilhada usado pra "Equipe" (feature anterior)
 **Requirement**: AVAIL-01
+**Status**: ✅ Complete — commit `8f0b2fcd (executed directly, sub-agent hit session limit)`
 
 **Tools**: MCP: NONE · Skill: NONE
 
@@ -316,6 +340,7 @@ organização.
 **Reuses**: a decidir na execução, depois de ler o arquivo completo (modal vs. seção inline vs.
 linha expansível — design.md deixou isso em aberto de propósito)
 **Requirement**: AVAIL-02
+**Status**: ✅ Complete — commit `580e3dcb (executed directly, sub-agent hit session limit)`
 
 **Tools**: MCP: NONE · Skill: NONE
 
@@ -340,6 +365,7 @@ vale pra qualquer agendamento, não só série.
 **Reuses**: exatamente o padrão do badge `hasConflict` já existente, sem a restrição
 `isSeriesAppointment.value &&`
 **Requirement**: AVAIL-04
+**Status**: ✅ Complete — commit `1083087c (executed directly, sub-agent hit session limit)`
 
 **Tools**: MCP: NONE · Skill: NONE
 
@@ -363,13 +389,14 @@ vale pra qualquer agendamento, não só série.
 **Depends on**: T9, T10, T11
 **Reuses**: N/A
 **Requirement**: AVAIL-01 a AVAIL-04 (todas)
+**Status**: ✅ Complete
 
 **Tools**: MCP: NONE · Skill: NONE
 
 **Done when**:
-- [ ] `composer run test` 100% verde
-- [ ] `npm run check:imports && npm run build` sem erro
-- [ ] Traceability da spec atualizada (`Pending` → `Verified` em cada AVAIL-0X)
+- [x] `composer run test` 100% verde — 1554 passed, 8 skipped, 0 failed
+- [x] `npm run check:imports && npm run build` sem erro
+- [x] Traceability da spec atualizada (`Pending` → `Verified` em cada AVAIL-0X)
 
 **Tests**: none
 **Gate**: build
