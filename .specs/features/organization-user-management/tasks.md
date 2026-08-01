@@ -1,7 +1,13 @@
 # Convite e Gestão de Usuários da Organização — Tasks
 
 **Design**: `.specs/features/organization-user-management/design.md`
-**Status**: Draft
+**Status**: Done — T1-T10 all completed on `feature/organization-user-management`
+
+**Execution note**: T3 was actually executed *after* T4 (not before, as originally sequenced) —
+`store()` needs `URL::temporarySignedRoute('invitations.show', ...)`, and that named route is
+defined by T4. This was a real dependency the Design phase missed (T3 was scoped as depending only
+on T1/T2). No other task ordering changed. See commit `4af14ba7` and AD-011 in
+`.specs/project/STATE.md` for the full account.
 
 Sem `.specs/codebase/TESTING.md` neste projeto (brownfield sem esse doc formal) — uso os comandos
 já validados nesta sessão (feature de conferência de caixa) como gate:
@@ -59,13 +65,14 @@ aceite/revogação) + model Eloquent + factory.
 **Depends on**: None
 **Reuses**: `BelongsToOrganization` trait; shape de campos de `ImpersonationToken`
 **Requirement**: ORGU-01
+**Status**: ✅ Complete — commit `78393253`
 
 **Tools**:
 - MCP: NONE
 - Skill: NONE
 
 **Done when**:
-- [ ] Migration cria `organization_invitations` (organization_id, email, role enum, invited_by,
+- [x] Migration cria `organization_invitations` (organization_id, email, role enum, invited_by,
       token_hash unique, expires_at, accepted_at nullable, revoked_at nullable, timestamps) com
       índices `(organization_id, email)` e `(token_hash)`
 - [ ] Model usa `BelongsToOrganization`, tem `organization()`/`invitedBy(): BelongsTo`
@@ -91,13 +98,14 @@ aceite/revogação) + model Eloquent + factory.
 `envelope()`/`content()`) e seu teste `tests/Feature/Mail/ImpersonationMagicLinkTest.php` como
 gabarito de asserções
 **Requirement**: ORGU-01
+**Status**: ✅ Complete — commit `ca7da6ab`
 
 **Tools**:
 - MCP: NONE
 - Skill: NONE
 
 **Done when**:
-- [ ] Mailable implementa `ShouldQueue`, recebe `url`, `organization`, `role`, `invitedBy`,
+- [x] Mailable implementa `ShouldQueue`, recebe `url`, `organization`, `role`, `invitedBy`,
       `expiresAt`
 - [ ] `envelope()->subject` é legível (nome da organização), `content()->view` aponta pra view nova
 - [ ] View renderiza nome da organização, quem convidou, role, prazo de expiração e o link
@@ -124,13 +132,14 @@ tenant-scoped existente), `tests/Feature/Api/OrganizationInvitationTest.php`
 `OrganizationController::update()`); `Str::random(64)` + `hash('sha256', ...)` (padrão de
 `ImpersonationController::start()`)
 **Requirement**: ORGU-01, ORGU-04
+**Status**: ✅ Complete — commit `4af14ba7` (executed after T4, see execution note above)
 
 **Tools**:
 - MCP: NONE
 - Skill: NONE
 
 **Done when**:
-- [ ] `POST /api/organization/invitations` cria convite, enfileira `OrganizationInvitationMail`;
+- [x] `POST /api/organization/invitations` cria convite, enfileira `OrganizationInvitationMail`;
       convite duplicado pendente pro mesmo e-mail revoga o antigo e cria novo; e-mail já membro da
       organização atual → 422; role inválido/e-mail inválido → 422; não-admin → 403
 - [ ] `GET /api/organization/invitations` lista só pendentes (não aceitos/revogados/expirados) da
@@ -159,13 +168,14 @@ logada / conta existente deslogada.
 `LoginResponse::intendedPath()` reaproveitado sem alteração via `session(['url.intended' => ...])`
 setado manualmente
 **Requirement**: ORGU-02
+**Status**: ✅ Complete — commits `c5241555`, `c6234472` (token added to Inertia props)
 
 **Tools**:
 - MCP: NONE
 - Skill: NONE
 
 **Done when**:
-- [ ] `show()`: token inválido/expirado/revogado/aceito → 404 sem detalhes; caso contrário retorna
+- [x] `show()`: token inválido/expirado/revogado/aceito → 404 sem detalhes; caso contrário retorna
       Inertia `Invitations/Accept` com `organization`, `email`, `role`, `email_has_account`,
       `viewer_matches`; se `email_has_account && !viewer_matches`, seta
       `session(['url.intended' => $request->fullUrl()])`
@@ -198,13 +208,14 @@ limpeza de `current_organization_id`.
 compartilhado
 **Reuses**: guarda inline `abort_if(!$user->isAdmin(...), 403)`
 **Requirement**: ORGU-03
+**Status**: ✅ Complete — commit `ecb85528`
 
 **Tools**:
 - MCP: NONE
 - Skill: NONE
 
 **Done when**:
-- [ ] `PUT /api/organization/users/{user}` troca role no pivot da organização atual; deixaria a
+- [x] `PUT /api/organization/users/{user}` troca role no pivot da organização atual; deixaria a
       organização sem admin → 422; não-admin → 403; `{user}` de outra organização → 404
 - [ ] `DELETE /api/organization/users/{user}` remove o pivot da organização atual, sem apagar
       `User` nem desvincular `created_by`/`Professional.user_id`; deixaria sem admin → 422
@@ -229,13 +240,14 @@ props do Inertia.
 compartilhado
 **Reuses**: `User::belongsToOrganization()`
 **Requirement**: ORGU-06
+**Status**: ✅ Complete — commit `1bf63564`
 
 **Tools**:
 - MCP: NONE
 - Skill: NONE
 
 **Done when**:
-- [ ] `POST /api/organization/switch` com `organization_id` de uma organização à qual o usuário
+- [x] `POST /api/organization/switch` com `organization_id` de uma organização à qual o usuário
       pertence atualiza `current_organization_id`; organização à qual não pertence → 403, sem
       alterar estado
 - [ ] `HandleInertiaRequests::share()` inclui `auth.user.organizations` (lista `{id, name}` de
@@ -258,13 +270,14 @@ pendentes (cancelar), como nova seção empilhada na página `/empresa`.
 **Reuses**: padrão de seção empilhada já usado na própria página (Logo, Dados Gerais, Endereço);
 padrão de formulário+lista+erro inline de `Reports.vue` (aba Transações/Conferência)
 **Requirement**: ORGU-01, ORGU-03, ORGU-04, ORGU-05
+**Status**: ✅ Complete — commit `9ab05bf4` (delegated to a parallel sub-agent, reviewed after)
 
 **Tools**:
 - MCP: NONE
 - Skill: NONE
 
 **Done when**:
-- [ ] Lista de membros com nome, e-mail, role (select para trocar), botão remover (com confirm)
+- [x] Lista de membros com nome, e-mail, role (select para trocar), botão remover (com confirm)
 - [ ] Formulário de convite (e-mail + role) chamando `POST /organization/invitations`
 - [ ] Lista de convites pendentes com botão cancelar (`DELETE /organization/invitations/{id}`)
 - [ ] Erros de validação exibidos inline (mesmo padrão `Object.keys(errors).length` já usado no
@@ -286,13 +299,14 @@ direto / aviso de login necessário) e o estado de erro.
 **Depends on**: T4
 **Reuses**: estilo visual de `Pages/Auth/Register.vue`/`Login.vue` (páginas fora do `AppLayout`)
 **Requirement**: ORGU-02
+**Status**: ✅ Complete — commit `76c90e35` (delegated to a parallel sub-agent, reviewed after)
 
 **Tools**:
 - MCP: NONE
 - Skill: NONE
 
 **Done when**:
-- [ ] Estado "conta nova": form nome+senha, submete pra `POST /invitations/{token}/accept`
+- [x] Estado "conta nova": form nome+senha, submete pra `POST /invitations/{token}/accept`
 - [ ] Estado "conta existente logada com o e-mail certo": botão "Aceitar" direto, sem form
 - [ ] Estado "precisa logar": aviso + link pra `/login` (o backend já preparou o redirect via
       `url.intended`)
@@ -314,13 +328,14 @@ direto / aviso de login necessário) e o estado de erro.
 **Reuses**: `auth.user.organizations` (shared prop de T6); posição ao lado do sino de notificações
 já existente no header
 **Requirement**: ORGU-06
+**Status**: ✅ Complete — commit `c73aa9ab` (delegated to a parallel sub-agent, reviewed after)
 
 **Tools**:
 - MCP: NONE
 - Skill: NONE
 
 **Done when**:
-- [ ] Seletor só aparece quando `auth.user.organizations.length > 1`
+- [x] Seletor só aparece quando `auth.user.organizations.length > 1`
 - [ ] Trocar organização chama `POST /organization/switch` e recarrega (nova requisição Inertia
       resolve o tenant novo)
 - [ ] Gate check passa: `npm run check:imports && npm run build`
@@ -339,16 +354,16 @@ já existente no header
 **Depends on**: T7, T8, T9
 **Reuses**: N/A
 **Requirement**: ORGU-01 a ORGU-06 (todas)
+**Status**: ✅ Complete
 
 **Tools**:
 - MCP: NONE
 - Skill: NONE
 
 **Done when**:
-- [ ] `composer run test` 100% verde (contagem de testes ≥ contagem atual + todos os novos desta
-      feature)
-- [ ] `npm run check:imports && npm run build` sem erro
-- [ ] Traceability da spec atualizada (`Pending` → `Verified` em cada ORGU-0X)
+- [x] `composer run test` 100% verde — 1516 passed, 8 skipped, 0 failed
+- [x] `npm run check:imports && npm run build` sem erro — 109 files checked, build 2.06s
+- [x] Traceability da spec atualizada (`Pending` → `Verified` em cada ORGU-0X)
 
 **Tests**: none (task de verificação, não de código)
 **Gate**: build

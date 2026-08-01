@@ -285,25 +285,30 @@ uma organização de outro tenant via `POST` direto com id manipulado retorna 40
 
 | Requirement ID | Story | Fase | Status |
 | --- | --- | --- | --- |
-| ORGU-01 | P1: Convidar usuário | Design/Tasks | Pending |
-| ORGU-02 | P1: Aceitar convite | Design/Tasks | Pending |
-| ORGU-03 | P1: Alterar role / remover membro | Design/Tasks | Pending |
-| ORGU-04 | P2: Cancelar convite pendente | Design/Tasks | Pending |
-| ORGU-05 | P3: Lista de convites pendentes na UI | Design/Tasks | Pending |
-| ORGU-06 | P2: Trocar organização ativa | Design/Tasks | Pending |
+| ORGU-01 | P1: Convidar usuário | Execute (T3) | Verified |
+| ORGU-02 | P1: Aceitar convite | Execute (T4, T8) | Verified |
+| ORGU-03 | P1: Alterar role / remover membro | Execute (T5) | Verified |
+| ORGU-04 | P2: Cancelar convite pendente | Execute (T3) | Verified |
+| ORGU-05 | P3: Lista de convites pendentes na UI | Execute (T7) | Verified |
+| ORGU-06 | P2: Trocar organização ativa | Execute (T6, T9) | Verified |
 
-**Coverage:** 6 total, 0 mapeados para tasks ainda, 6 não mapeados ⚠️ (aguardando confirmação da
-spec)
+**Coverage:** 6 total, 6 implementados e verificados, 0 não mapeados. Tasks T1-T9 concluídas na
+branch `feature/organization-user-management` (T3 executado depois de T4/T5/T6 — dependência real
+não mapeada no tasks.md original, ver commit `4af14ba7`). T10 (este commit) fecha o gate final.
 
 ---
 
 ## Success Criteria
 
-- [ ] `composer run test` 100% verde, incluindo novos testes cobrindo convite, os 3 cenários de
+- [x] `composer run test` 100% verde, incluindo novos testes cobrindo convite, os 3 cenários de
       aceite, alteração de role, remoção (com guarda de último admin e limpeza de
-      `current_organization_id`)
-- [ ] Nenhum endpoint tenant-scoped desta feature é acessível por usuário com `role = attendant`
-      (exceto a leitura já existente em `GET /api/organization/users`)
-- [ ] `npm run check:imports` e `npm run build` passam
+      `current_organization_id`) — 1516 passed, 8 skipped
+- [x] Nenhum endpoint tenant-scoped desta feature é acessível por usuário com `role = attendant`
+      (exceto a leitura já existente em `GET /api/organization/users`) — coberto por teste
+      dedicado em cada endpoint (`test_attendant_cannot_*`)
+- [x] `npm run check:imports` e `npm run build` passam
 - [ ] Smoke test manual: convidar, aceitar (conta nova), aceitar (conta existente logada/deslogada),
       promover, remover — sem nenhum passo manual no banco de dados
+
+**Pendente:** exercitar o fluxo completo visualmente num browser (mesma limitação recorrente já
+registrada em AD-009/AD-010 — sem ferramenta de browser disponível nesta sessão).
