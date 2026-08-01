@@ -13,6 +13,25 @@ class AppointmentFactory extends Factory
 {
     protected $model = Appointment::class;
 
+    public function configure(): static
+    {
+        // definition() computes ends_at from its own randomly-picked starts_at — if a caller
+        // overrides starts_at without also overriding ends_at, the two go out of sync (harmless
+        // while conflict detection only compared starts_at equality, but real interval-overlap
+        // detection needs ends_at to actually reflect the final starts_at + service duration).
+        return $this->afterMaking(function (Appointment $appointment) {
+            $service = Service::find($appointment->service_id) ?? Service::factory()->create();
+
+            $startsAt = $appointment->starts_at instanceof \DateTimeInterface
+                ? Carbon::instance($appointment->starts_at)
+                : Carbon::createFromFormat('H:i', (string) $appointment->starts_at);
+
+            $appointment->ends_at = $startsAt->copy()
+                ->addMinutes((int) $service->duration_minutes)
+                ->format('H:i');
+        });
+    }
+
     public function definition(): array
     {
         $service = Service::inRandomOrder()->first() ?? Service::factory()->create();
