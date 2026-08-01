@@ -14,6 +14,7 @@ use App\Http\Controllers\Api\MyDataController;
 use App\Http\Controllers\Api\NotificationController;
 use App\Http\Controllers\Api\OrganizationController;
 use App\Http\Controllers\Api\OrganizationLoyaltySettingsController;
+use App\Http\Controllers\Api\OrganizationSwitchController;
 use App\Http\Controllers\Api\OrganizationUserController;
 use App\Http\Controllers\Api\ProfessionalController;
 use App\Http\Controllers\Api\ReconsentController;
@@ -91,6 +92,7 @@ Route::middleware(['auth', TenantMiddleware::class, 'throttle:120,1'])->group(fu
     Route::put('/organization/loyalty-settings', [OrganizationLoyaltySettingsController::class, 'update']);
     Route::get('/organization', [OrganizationController::class, 'show']);
     Route::post('/organization', [OrganizationController::class, 'update']);
+    Route::post('/organization/switch', OrganizationSwitchController::class);
 
     // Reports
     Route::get('/reports', ReportsController::class);
