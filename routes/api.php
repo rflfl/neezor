@@ -13,6 +13,7 @@ use App\Http\Controllers\Api\MonthlyExpenseController;
 use App\Http\Controllers\Api\MyDataController;
 use App\Http\Controllers\Api\NotificationController;
 use App\Http\Controllers\Api\OrganizationController;
+use App\Http\Controllers\Api\OrganizationInvitationController;
 use App\Http\Controllers\Api\OrganizationLoyaltySettingsController;
 use App\Http\Controllers\Api\OrganizationSwitchController;
 use App\Http\Controllers\Api\OrganizationUserController;
@@ -93,6 +94,9 @@ Route::middleware(['auth', TenantMiddleware::class, 'throttle:120,1'])->group(fu
     Route::get('/organization', [OrganizationController::class, 'show']);
     Route::post('/organization', [OrganizationController::class, 'update']);
     Route::post('/organization/switch', OrganizationSwitchController::class);
+    Route::get('/organization/invitations', [OrganizationInvitationController::class, 'index']);
+    Route::post('/organization/invitations', [OrganizationInvitationController::class, 'store']);
+    Route::delete('/organization/invitations/{invitation}', [OrganizationInvitationController::class, 'destroy']);
 
     // Reports
     Route::get('/reports', ReportsController::class);
