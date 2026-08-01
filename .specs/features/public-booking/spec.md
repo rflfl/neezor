@@ -183,22 +183,26 @@ profissional) deve retornar 422 na segunda tentativa.
 
 | Requirement ID | Story | Fase | Status |
 | --- | --- | --- | --- |
-| BOOK-01 | P1: Ver serviços e profissionais | Design/Tasks | Pending |
-| BOOK-02 | P1: Ver horários disponíveis | Design/Tasks | Pending |
-| BOOK-03 | P1: Confirmar agendamento | Design/Tasks | Pending |
+| BOOK-01 | P1: Ver serviços e profissionais | Execute (T4, T5) | Verified |
+| BOOK-02 | P1: Ver horários disponíveis | Execute (T3, T4, T5) | Verified |
+| BOOK-03 | P1: Confirmar agendamento | Execute (T1, T2, T4, T5) | Verified |
 
-**Coverage:** 3 total, 0 mapeados para tasks ainda, 3 não mapeados ⚠️ (aguardando confirmação da
-spec)
+**Coverage:** 3 total, 3 implementados e verificados, 0 não mapeados. Tasks T1-T6 concluídas na
+branch `feature/public-booking`.
 
 ---
 
 ## Success Criteria
 
-- [ ] `composer run test` 100% verde, incluindo testes cobrindo geração de horários, revalidação
-      na criação (condição de corrida), busca/criação de `Customer`, e registro de consentimento
-- [ ] Nenhum horário fora da disponibilidade real é oferecido nem aceito — bloqueio rígido testado
+- [x] `composer run test` 100% verde, incluindo testes cobrindo geração de horários, revalidação
+      na criação (condição de corrida), busca/criação de `Customer`, e registro de consentimento —
+      1573 passed, 8 skipped
+- [x] Nenhum horário fora da disponibilidade real é oferecido nem aceito — bloqueio rígido testado
       explicitamente (diferente do comportamento consultivo da agenda interna)
-- [ ] `npm run check:imports` e `npm run build` passam
+- [x] `npm run check:imports` e `npm run build` passam
 - [ ] Smoke test manual: abrir o link público, escolher serviço/profissional/horário, confirmar
       com consentimento, checar que o agendamento aparece na agenda interna e que o e-mail de
       confirmação foi enfileirado
+
+**Pendente:** exercitar o fluxo completo visualmente num browser (mesma limitação recorrente já
+registrada em AD-009/AD-010/AD-011/AD-012 — sem ferramenta de browser disponível nesta sessão).

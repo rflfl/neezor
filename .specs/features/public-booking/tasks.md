@@ -1,7 +1,7 @@
 # Agendamento Público — Tasks
 
 **Design**: `.specs/features/public-booking/design.md`
-**Status**: Draft
+**Status**: Done — T1-T6 all completed on `feature/public-booking`
 
 Sem `.specs/codebase/TESTING.md` neste projeto — mesmos comandos já validados nas três features
 anteriores desta sessão:
@@ -62,15 +62,16 @@ serve).
 **Reuses**: `BelongsToOrganization` trait; mesmo shape de campos de `ConsentLog` (análogo mais
 próximo, não os ledgers mais recentes)
 **Requirement**: BOOK-03
+**Status**: ✅ Complete — commit `1e76efee`
 
 **Tools**: MCP: NONE · Skill: NONE
 
 **Done when**:
-- [ ] Migration cria `customer_consents` (organization_id, customer_id FK cascadeOnDelete,
+- [x] Migration cria `customer_consents` (organization_id, customer_id FK cascadeOnDelete,
       ip_address nullable, user_agent nullable, accepted_at, timestamps, soft delete)
-- [ ] Model usa `BelongsToOrganization`, `SoftDeletes`, tem `customer(): BelongsTo`
-- [ ] Factory gera um registro válido
-- [ ] Gate check passa: `php artisan test --filter=CashTransactionTest` (suite existente, só
+- [x] Model usa `BelongsToOrganization`, `SoftDeletes`, tem `customer(): BelongsTo`
+- [x] Factory gera um registro válido
+- [x] Gate check passa: `php artisan test --filter=CashTransactionTest` (suite existente, só
       confirma que a migration nova não quebra o schema)
 
 **Tests**: none (camada de dados pura)
@@ -88,19 +89,20 @@ reusável, sem mudar nenhum comportamento.
 **Depends on**: None
 **Reuses**: é o método existente, só movido — mesma assinatura, mesmo corpo
 **Requirement**: BOOK-03 (pré-requisito de reuso, sem ser uma história em si)
+**Status**: ✅ Complete — commit `a539bd3f`
 
 **Tools**: MCP: NONE · Skill: NONE
 
 **Done when**:
-- [ ] `BuildsAppointmentSnapshot::buildServiceSnapshot(Appointment, Service, bool $setStatus = false): array`
+- [x] `BuildsAppointmentSnapshot::buildServiceSnapshot(Appointment, Service, bool $setStatus = false): array`
       tem exatamente a mesma lógica de antes (cálculo de `ends_at`, `professional_amount`,
       `salon_amount`)
-- [ ] `AppointmentController` usa `use BuildsAppointmentSnapshot;` e chama o método herdado — método
+- [x] `AppointmentController` usa `use BuildsAppointmentSnapshot;` e chama o método herdado — método
       privado antigo removido
-- [ ] Toda a suíte de testes de `AppointmentController` já existente (`AppointmentApiTest`,
+- [x] Toda a suíte de testes de `AppointmentController` já existente (`AppointmentApiTest`,
       `AppointmentSeriesTest`, `AppointmentHasConflictTest`, `AppointmentAvailabilityTest`, etc.)
       continua passando sem nenhuma alteração — é um refactor puro, sem mudança de comportamento
-- [ ] Gate check passa: `php artisan test --filter=AppointmentApiTest`
+- [x] Gate check passa: `php artisan test --filter=AppointmentApiTest`
 
 **Tests**: feature (verificado pela suíte existente, sem teste novo dedicado — é extração pura)
 **Gate**: quick
@@ -117,16 +119,17 @@ serviço) e filtra pelos disponíveis via `AvailabilityChecker`.
 **Depends on**: None (usa `AvailabilityChecker`/`BusinessHour` já existentes desde AD-012)
 **Reuses**: `AvailabilityChecker::isAvailable()` por candidato
 **Requirement**: BOOK-02
+**Status**: ✅ Complete — commit `e3a5ce7f`
 
 **Tools**: MCP: NONE · Skill: NONE
 
 **Done when**:
-- [ ] `forDate(Professional $professional, Service $service, string $date): array` retorna
+- [x] `forDate(Professional $professional, Service $service, string $date): array` retorna
       strings `'H:i'`, começando em `opens_at`, passo = `duration_minutes` do serviço, parando
       antes de ultrapassar `closes_at`
-- [ ] Dia fechado na grade → array vazio, sem erro
-- [ ] Candidato que colide com agendamento existente ou bloqueio pontual é excluído do resultado
-- [ ] Gate check passa: `php artisan test --filter=AvailableSlotFinderTest`
+- [x] Dia fechado na grade → array vazio, sem erro
+- [x] Candidato que colide com agendamento existente ou bloqueio pontual é excluído do resultado
+- [x] Gate check passa: `php artisan test --filter=AvailableSlotFinderTest`
 
 **Tests**: unit
 **Gate**: quick
@@ -144,30 +147,31 @@ agendamento com revalidação de disponibilidade (bloqueio rígido).
 **Reuses**: `AvailabilityChecker`, `AvailableSlotFinder`, `BuildsAppointmentSnapshot`,
 `AppointmentCreated` event (dispara os listeners já existentes sem código novo)
 **Requirement**: BOOK-01, BOOK-02, BOOK-03
+**Status**: ✅ Complete — commit `c1402986`
 
 **Tools**: MCP: NONE · Skill: NONE
 
 **Done when**:
-- [ ] `GET /agendar/{slug}` (nome `public-booking.show`): organização inexistente/suspensa → 404;
+- [x] `GET /agendar/{slug}` (nome `public-booking.show`): organização inexistente/suspensa → 404;
       organização válida → Inertia com `organization` (nome/logo), `services` (ativos), 
       `professionals` (ativos)
-- [ ] `GET /api/public/{slug}/availability` (nome `public-booking.availability`, `throttle`):
+- [x] `GET /api/public/{slug}/availability` (nome `public-booking.availability`, `throttle`):
       valida `professional_id`/`service_id`/`date`; `date` no passado → 422; retorna
       `{slots: string[]}` via `AvailableSlotFinder`
-- [ ] `POST /api/public/{slug}/appointments` (nome `public-booking.store`, `throttle`): valida
+- [x] `POST /api/public/{slug}/appointments` (nome `public-booking.store`, `throttle`): valida
       campos (`service_id`, `professional_id`, `date`, `starts_at`, `name`, `phone`, `email`
       opcional, `consent`); `consent !== true` → 422 sem criar nada; revalida disponibilidade
       (`AvailabilityChecker`) → 422 se indisponível, sem criar nada; busca `Customer` por
       telefone (`orderByDesc('created_at')->first()`) ou cria; cria `Appointment` via
       `BuildsAppointmentSnapshot` com `status = scheduled`; cria `CustomerConsent`; dispara
       `AppointmentCreated`
-- [ ] Teste explícito de condição de corrida: criar um agendamento que ocupa o slot entre a
+- [x] Teste explícito de condição de corrida: criar um agendamento que ocupa o slot entre a
       consulta de `availability` e o `store` → `store` retorna 422, nenhum segundo agendamento é
       criado
-- [ ] Teste explícito de que `AppointmentCreated` dispara `SendAppointmentConfirmation` e
+- [x] Teste explícito de que `AppointmentCreated` dispara `SendAppointmentConfirmation` e
       `NotifyAdminsOfNewAppointment` (usar `Event::fake()`/`Mail::fake()`, mesmo padrão já usado em
       outros testes deste projeto)
-- [ ] Gate check passa: `php artisan test --filter=PublicBookingTest`
+- [x] Gate check passa: `php artisan test --filter=PublicBookingTest`
 
 **Tests**: feature
 **Gate**: quick
@@ -185,19 +189,20 @@ consentimento → confirmação.
 **Reuses**: estilo de "página fora do `AppLayout`" já estabelecido (`Pages/Invitations/Accept.vue`,
 `Pages/Auth/*`), mas sem `AuthenticationCard` (não é um card pequeno de login) — layout próprio na
 mesma paleta
+**Status**: ✅ Complete — commit `14482596`
 
 **Tools**: MCP: NONE · Skill: NONE
 
 **Done when**:
-- [ ] Passo 1: grade de serviços ativos (nome, preço, duração), recebidos como prop da página
-- [ ] Passo 2: grade de profissionais ativos, recebidos como prop da página
-- [ ] Passo 3: seletor de data + lista de horários (`GET /api/public/{slug}/availability`,
+- [x] Passo 1: grade de serviços ativos (nome, preço, duração), recebidos como prop da página
+- [x] Passo 2: grade de profissionais ativos, recebidos como prop da página
+- [x] Passo 3: seletor de data + lista de horários (`GET /api/public/{slug}/availability`,
       atualiza ao trocar data); "nenhum horário disponível" quando a lista vem vazia
-- [ ] Passo 4: form com nome, telefone, e-mail (opcional), checkbox de consentimento obrigatório
+- [x] Passo 4: form com nome, telefone, e-mail (opcional), checkbox de consentimento obrigatório
       pra habilitar o botão de confirmar
-- [ ] Confirmação: `POST /api/public/{slug}/appointments`; sucesso mostra tela de confirmação;
+- [x] Confirmação: `POST /api/public/{slug}/appointments`; sucesso mostra tela de confirmação;
       422 de disponibilidade mostra mensagem e volta pro passo 3 com a lista de horários atualizada
-- [ ] Gate check passa: `npm run check:imports && npm run build`
+- [x] Gate check passa: `npm run check:imports && npm run build`
 
 **Tests**: none (sem framework de teste JS neste projeto)
 **Gate**: build
@@ -213,13 +218,14 @@ mesma paleta
 **Depends on**: T5
 **Reuses**: N/A
 **Requirement**: BOOK-01 a BOOK-03 (todas)
+**Status**: ✅ Complete
 
 **Tools**: MCP: NONE · Skill: NONE
 
 **Done when**:
-- [ ] `composer run test` 100% verde
-- [ ] `npm run check:imports && npm run build` sem erro
-- [ ] Traceability da spec atualizada (`Pending` → `Verified` em cada BOOK-0X)
+- [x] `composer run test` 100% verde — 1573 passed, 8 skipped, 0 failed
+- [x] `npm run check:imports && npm run build` sem erro
+- [x] Traceability da spec atualizada (`Pending` → `Verified` em cada BOOK-0X)
 
 **Tests**: none
 **Gate**: build

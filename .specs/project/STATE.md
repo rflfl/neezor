@@ -1,16 +1,59 @@
 # State
 
-**Last Updated:** 2026-08-01T22:00:00-03:00
-**Current Work:** Shipped Professional Availability (business hours + time blocks + advisory
-outside_availability on appointments) on branch `feature/professional-availability` (not yet
-merged to `develop`). See AD-012. Second item of this session's PO priority sequence (invite/manage
-users [done, AD-011] → professional availability [done, AD-012] → public booking) — public booking
-is next; it's the reason AvailabilityChecker was built as a reusable service rather than baked
-directly into the appointment controller.
+**Last Updated:** 2026-08-02T01:00:00-03:00
+**Current Work:** Shipped Public Booking (self-scheduling link at `/agendar/{slug}`) on branch
+`feature/public-booking` (not yet merged to `develop`). See AD-013. Third and last item of this
+session's PO priority sequence (invite/manage users [AD-011] → professional availability [AD-012]
+→ public booking [AD-013]) — sequence complete.
 
 ---
 
 ## Recent Decisions (Last 60 days)
+
+### AD-013: Public Booking — self-scheduling link, AvailabilityChecker as a hard block (2026-08-01)
+
+**Decision:** Built the public self-scheduling flow the whole session's PO sequence was leading
+to: `GET /agendar/{slug}` (Inertia, no auth) shows the org + active services + active
+professionals; `GET /api/public/{slug}/availability` lists real open slots via a new
+`AvailableSlotFinder` service (generates candidates stepped by the service's `duration_minutes`
+from `opens_at`, filters through `AvailabilityChecker::isAvailable()`); `POST
+/api/public/{slug}/appointments` **revalidates availability at write time** (the hard block AD-012
+was built for — advisory-only there, rejecting here) before creating anything. Full spec/design/
+tasks at `.specs/features/public-booking/{spec,design,tasks}.md`.
+**Key reuse, not rebuild:** `AppointmentCreated`'s two existing listeners
+(`SendAppointmentConfirmation`, `NotifyAdminsOfNewAppointment`) fire on the public-created
+appointment with zero new code — confirmed via a dedicated test
+(`test_store_queues_confirmation_email_and_admin_notification`).
+**Two research findings that shaped the design, both flagged in spec.md before writing any code:**
+1. `AppointmentPolicy::create()` requires an authenticated `User` — unusable for an anonymous
+   flow. `PublicBookingController` resolves the `Organization` by slug and calls
+   `TenantManager::setCurrentTenant()` manually, unlike `OrganizationInvitationAcceptController`
+   (AD-011) which deliberately avoids setting tenant since it looks up by token *across*
+   organizations — here the org is already known from the slug, so setting tenant up front is the
+   right call, not the wrong one.
+2. `ConsentLog` (existing LGPD consent ledger) is `user_id NOT NULL` — can't capture consent from
+   a `Customer`, who never has an account. Built a separate `customer_consents` table rather than
+   retrofitting a legally-sensitive table already in production with nullable dual-FKs.
+**Refactor along the way:** `AppointmentController::buildServiceSnapshot()` (private, computes
+`ends_at` + commission split from a `Service`) was extracted into a `BuildsAppointmentSnapshot`
+trait so `PublicBookingController` doesn't duplicate — and risk silently diverging from — that
+formula. Pure extraction, verified via the full existing `AppointmentController` test suite (173
+tests) staying green with zero changes.
+**Process note:** first fully "no surprises" feature of the three built this session — no
+mid-execution scope corrections, no flaky-test investigation, no dependency the Design phase
+missed. Likely because it's the one built with the most upstream groundwork already in place
+(AvailabilityChecker, BusinessHour, ProfessionalTimeBlock all shipped in AD-012 specifically to
+make this straightforward). One near-miss caught before it became a bug: hardcoded a fixed past
+date ('2026-06-09') in test fixtures copied from AD-012's AvailabilityChecker tests, which don't
+care about past/future — but this feature's `after_or_equal:today` validation does. Caught
+immediately by the RED/GREEN cycle (tests failed with a validation error, not a logic bug), fixed
+by computing a dynamic future Tuesday instead.
+**Impact:** New table `customer_consents`, new `AvailableSlotFinder`/`BuildsAppointmentSnapshot`,
+new `PublicBookingController`, new `PublicBooking/Show.vue` (4-step wizard: service → professional
+→ date/slot → customer info + consent). `composer run test`: 1573 passed, 8 skipped, 0 failed.
+**Pending:** not yet merged to `develop`; visual browser walkthrough still pending (same recurring
+gap as AD-009 through AD-012 — worth actually addressing at some point rather than repeating the
+same caveat five times).
 
 ### AD-012: Professional Availability — business hours + time blocks, advisory-only for now (2026-08-01)
 
