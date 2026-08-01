@@ -20,6 +20,7 @@ use App\Http\Controllers\Api\ReconsentController;
 use App\Http\Controllers\Api\ReportsController;
 use App\Http\Controllers\Api\ServiceCategoryController;
 use App\Http\Controllers\Api\ServiceController;
+use App\Http\Controllers\OrganizationInvitationAcceptController;
 use App\Http\Middleware\TenantMiddleware;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
@@ -27,6 +28,10 @@ use Illuminate\Support\Facades\Route;
 Route::get('/user', function (Request $request) {
     return $request->user();
 })->middleware('auth');
+
+Route::post('/invitations/{token}/accept', [OrganizationInvitationAcceptController::class, 'accept'])
+    ->middleware('throttle:20,1')
+    ->name('invitations.accept');
 
 Route::middleware(['auth', TenantMiddleware::class, 'throttle:120,1'])->group(function () {
     Route::get('/dashboard', DashboardController::class);

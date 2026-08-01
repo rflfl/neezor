@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Admin\ImpersonationExitController;
+use App\Http\Controllers\OrganizationInvitationAcceptController;
 use App\Http\Controllers\SupportController;
 use App\Http\Middleware\TenantMiddleware;
 use App\Models\Customer;
@@ -89,3 +90,7 @@ Route::middleware([
 Route::post('/admin/impersonation/exit', [ImpersonationExitController::class, 'exit'])
     ->middleware('auth')
     ->name('admin.impersonation.exit');
+
+Route::get('/convite/{token}', [OrganizationInvitationAcceptController::class, 'show'])
+    ->middleware('signed')
+    ->name('invitations.show');
