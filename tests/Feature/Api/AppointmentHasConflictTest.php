@@ -169,6 +169,7 @@ class AppointmentHasConflictTest extends TestCase
             'series_id' => $seriesId,
             'appointment_date' => '2026-06-08',
             'starts_at' => '10:30',
+            'status' => 'scheduled',
         ]);
 
         // Starts exactly when $overlapping ends (11:30) — must not overlap with it, nor with the
@@ -178,6 +179,7 @@ class AppointmentHasConflictTest extends TestCase
             'series_id' => $seriesId,
             'appointment_date' => '2026-06-08',
             'starts_at' => '11:30',
+            'status' => 'scheduled',
         ]);
 
         $result = Appointment::all();
