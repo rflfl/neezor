@@ -76,6 +76,7 @@ class AppointmentController extends Controller
         $appointments = $query->orderBy('starts_at')->paginate(50);
         $appointments->getCollection()->loadSessionNumbers();
         $appointments->getCollection()->loadHasConflict();
+        $appointments->getCollection()->loadAvailability();
 
         return $appointments;
     }
@@ -101,6 +102,7 @@ class AppointmentController extends Controller
         $appointment->load(['customer', 'professional', 'service', 'dailyServiceEntry']);
         (new Collection([$appointment]))->loadSessionNumbers();
         (new Collection([$appointment]))->loadHasConflict();
+        (new Collection([$appointment]))->loadAvailability();
 
         return $appointment;
     }
@@ -140,6 +142,7 @@ class AppointmentController extends Controller
 
         (new Collection([$appointment]))->loadSessionNumbers();
         (new Collection([$appointment]))->loadHasConflict();
+        (new Collection([$appointment]))->loadAvailability();
 
         return response()->json($appointment->load(['customer', 'professional', 'service']));
     }
@@ -233,6 +236,7 @@ class AppointmentController extends Controller
         ]);
 
         $sessions->loadSessionNumbers();
+        $sessions->loadAvailability();
         $sessions->load(['customer', 'professional', 'service']);
 
         foreach ($sessions as $index => $session) {

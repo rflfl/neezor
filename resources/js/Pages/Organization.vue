@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref, computed, onMounted } from 'vue';
 import { Head } from '@inertiajs/vue3';
-import { PhBuildings, PhCheck, PhMapPin, PhImage, PhTrash, PhUsers } from '@phosphor-icons/vue';
+import { PhBuildings, PhCheck, PhClock, PhMapPin, PhImage, PhTrash, PhUsers } from '@phosphor-icons/vue';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import { useApi } from '@/composables/useApi';
 import { useMask } from '@/composables/useMask';
@@ -48,6 +48,15 @@ interface OrganizationInvitation {
   created_at: string;
 }
 
+interface BusinessHourDay {
+  day_of_week: number;
+  is_closed: boolean;
+  opens_at: string | null;
+  closes_at: string | null;
+}
+
+const dayOfWeekLabels = ['Domingo', 'Segunda-feira', 'Terça-feira', 'Quarta-feira', 'Quinta-feira', 'Sexta-feira', 'Sábado'];
+
 const loading = ref(true);
 const saving = ref(false);
 const saved = ref(false);
@@ -64,6 +73,11 @@ const invitations = ref<OrganizationInvitation[]>([]);
 const inviteForm = ref({ email: '', role: 'attendant' as 'admin' | 'attendant' });
 const inviteErrors = ref<Record<string, string>>({});
 const inviting = ref(false);
+
+const businessHours = ref<BusinessHourDay[]>([]);
+const businessHoursSaving = ref(false);
+const businessHoursSaved = ref(false);
+const businessHoursError = ref<string | null>(null);
 
 const form = ref<OrganizationData>({
   name: '',
@@ -101,7 +115,35 @@ const fetchInvitations = async () => {
 onMounted(() => {
   fetchMembers();
   fetchInvitations();
+  fetchBusinessHours();
 });
+
+const fetchBusinessHours = async () => {
+  businessHours.value = await apiGet<BusinessHourDay[]>('/organization/business-hours');
+};
+
+const saveBusinessHours = async () => {
+  businessHoursSaving.value = true;
+  businessHoursSaved.value = false;
+  businessHoursError.value = null;
+  try {
+    businessHours.value = await apiPut<BusinessHourDay[]>('/organization/business-hours', {
+      days: businessHours.value,
+    });
+    businessHoursSaved.value = true;
+    setTimeout(() => (businessHoursSaved.value = false), 3000);
+  } catch (e: any) {
+    if (e?.response?.status === 422) {
+      const errors = e.response.data.errors || {};
+      const firstKey = Object.keys(errors)[0];
+      businessHoursError.value = firstKey ? errors[firstKey][0] : 'Não foi possível salvar o horário de funcionamento.';
+    } else {
+      businessHoursError.value = 'Não foi possível salvar o horário de funcionamento.';
+    }
+  } finally {
+    businessHoursSaving.value = false;
+  }
+};
 
 const changeMemberRole = async (member: OrganizationMember, role: 'admin' | 'attendant') => {
   const previousRole = member.role;
@@ -436,6 +478,68 @@ const save = async () => {
             <span v-if="saving">Salvando...</span>
             <span v-else>Salvar</span>
           </button>
+        </div>
+
+        <!-- Business Hours -->
+        <div class="bg-white dark:bg-zinc-900 rounded-2xl border border-border/50 shadow-sm mt-6">
+          <div class="p-6 border-b border-border/50">
+            <div class="flex items-center gap-2">
+              <PhClock class="w-5 h-5 text-primary" />
+              <h2 class="text-lg font-semibold text-text dark:text-white">Horário de Funcionamento</h2>
+            </div>
+          </div>
+          <div class="p-6 space-y-4">
+            <p v-if="businessHoursError" class="text-sm text-danger bg-danger/5 border border-danger/20 rounded-lg px-4 py-2">
+              {{ businessHoursError }}
+            </p>
+
+            <div
+              v-for="day in businessHours"
+              :key="day.day_of_week"
+              class="flex flex-col sm:flex-row sm:items-center gap-3 py-2 border-b border-border/50 last:border-b-0"
+            >
+              <label class="flex items-center gap-2 w-full sm:w-48 shrink-0">
+                <input
+                  type="checkbox"
+                  :checked="!day.is_closed"
+                  :disabled="!isAdmin"
+                  @change="day.is_closed = !($event.target as HTMLInputElement).checked"
+                  class="w-4 h-4 rounded border-border text-primary focus:ring-primary/20"
+                />
+                <span class="text-sm font-medium text-text dark:text-white">{{ dayOfWeekLabels[day.day_of_week] }}</span>
+              </label>
+
+              <div v-if="!day.is_closed" class="flex items-center gap-2">
+                <input
+                  v-model="day.opens_at"
+                  type="time"
+                  :disabled="!isAdmin"
+                  class="px-3 py-1.5 rounded-lg border border-border/50 bg-surface dark:bg-zinc-800 text-text dark:text-white text-sm focus:ring-2 focus:ring-primary focus:border-transparent outline-none disabled:opacity-60"
+                />
+                <span class="text-sm text-muted">até</span>
+                <input
+                  v-model="day.closes_at"
+                  type="time"
+                  :disabled="!isAdmin"
+                  class="px-3 py-1.5 rounded-lg border border-border/50 bg-surface dark:bg-zinc-800 text-text dark:text-white text-sm focus:ring-2 focus:ring-primary focus:border-transparent outline-none disabled:opacity-60"
+                />
+              </div>
+              <span v-else class="text-sm text-muted">Fechado</span>
+            </div>
+
+            <div v-if="isAdmin" class="flex items-center justify-end gap-3 pt-2">
+              <span v-if="businessHoursSaved" class="text-sm text-success">Salvo!</span>
+              <button
+                @click="saveBusinessHours"
+                :disabled="businessHoursSaving"
+                class="inline-flex items-center gap-2 px-4 py-2 bg-primary text-white rounded-lg hover:bg-primary/90 transition-colors disabled:opacity-50"
+              >
+                <PhCheck v-if="!businessHoursSaving" class="w-4 h-4" />
+                <span v-if="businessHoursSaving">Salvando...</span>
+                <span v-else>Salvar</span>
+              </button>
+            </div>
+          </div>
         </div>
 
         <!-- Team -->

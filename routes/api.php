@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Api\AppointmentController;
 use App\Http\Controllers\Api\BillingController;
+use App\Http\Controllers\Api\BusinessHourController;
 use App\Http\Controllers\Api\CashReconciliationController;
 use App\Http\Controllers\Api\CashTransactionController;
 use App\Http\Controllers\Api\CustomerController;
@@ -18,6 +19,7 @@ use App\Http\Controllers\Api\OrganizationLoyaltySettingsController;
 use App\Http\Controllers\Api\OrganizationSwitchController;
 use App\Http\Controllers\Api\OrganizationUserController;
 use App\Http\Controllers\Api\ProfessionalController;
+use App\Http\Controllers\Api\ProfessionalTimeBlockController;
 use App\Http\Controllers\Api\ReconsentController;
 use App\Http\Controllers\Api\ReportsController;
 use App\Http\Controllers\Api\ServiceCategoryController;
@@ -61,6 +63,9 @@ Route::middleware(['auth', TenantMiddleware::class, 'throttle:120,1'])->group(fu
 
     Route::apiResource('services', ServiceController::class);
     Route::apiResource('professionals', ProfessionalController::class);
+    Route::get('/professionals/{professional}/time-blocks', [ProfessionalTimeBlockController::class, 'index']);
+    Route::post('/professionals/{professional}/time-blocks', [ProfessionalTimeBlockController::class, 'store']);
+    Route::delete('/professionals/{professional}/time-blocks/{timeBlock}', [ProfessionalTimeBlockController::class, 'destroy']);
     Route::apiResource('appointments', AppointmentController::class);
     Route::apiResource('daily-service-entries', DailyServiceEntryController::class);
 
@@ -94,6 +99,8 @@ Route::middleware(['auth', TenantMiddleware::class, 'throttle:120,1'])->group(fu
     Route::get('/organization', [OrganizationController::class, 'show']);
     Route::post('/organization', [OrganizationController::class, 'update']);
     Route::post('/organization/switch', OrganizationSwitchController::class);
+    Route::get('/organization/business-hours', [BusinessHourController::class, 'index']);
+    Route::put('/organization/business-hours', [BusinessHourController::class, 'update']);
     Route::get('/organization/invitations', [OrganizationInvitationController::class, 'index']);
     Route::post('/organization/invitations', [OrganizationInvitationController::class, 'store']);
     Route::delete('/organization/invitations/{invitation}', [OrganizationInvitationController::class, 'destroy']);
