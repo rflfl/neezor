@@ -85,6 +85,8 @@ Route::middleware(['auth', TenantMiddleware::class, 'throttle:120,1'])->group(fu
     Route::post('/notifications/read-all', [NotificationController::class, 'markAllAsRead']);
 
     Route::get('/organization/users', [OrganizationUserController::class, 'index']);
+    Route::put('/organization/users/{user}', [OrganizationUserController::class, 'update']);
+    Route::delete('/organization/users/{user}', [OrganizationUserController::class, 'destroy']);
     Route::get('/organization/loyalty-settings', [OrganizationLoyaltySettingsController::class, 'show']);
     Route::put('/organization/loyalty-settings', [OrganizationLoyaltySettingsController::class, 'update']);
     Route::get('/organization', [OrganizationController::class, 'show']);
