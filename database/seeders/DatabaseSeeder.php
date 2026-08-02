@@ -3,9 +3,13 @@
 namespace Database\Seeders;
 
 use App\Models\Appointment;
+use App\Models\BusinessHour;
+use App\Models\CashTransaction;
 use App\Models\Customer;
 use App\Models\DailyServiceEntry;
 use App\Models\ExpenseCategory;
+use App\Models\LoyaltyPointTransaction;
+use App\Models\MonthlyExpense;
 use App\Models\Organization;
 use App\Models\Plan;
 use App\Models\Professional;
@@ -52,6 +56,30 @@ class DatabaseSeeder extends Seeder
 
         // Definir tenant atual para que factories preencham organization_id
         TenantManager::setCurrentTenant($organization);
+
+        // Habilitar fidelidade (histórico de pontos fica vazio na Ficha do Cliente sem isso)
+        $organization->update([
+            'loyalty_enabled' => true,
+            'loyalty_points_per_currency_unit' => 1.00,
+        ]);
+
+        // Horário de funcionamento — sem isso, AvailabilityChecker sempre retorna "salon_closed" e
+        // tanto o badge "fora do horário" da agenda interna quanto a lista de horários do
+        // agendamento público ficam sempre vazios/errados.
+        if (BusinessHour::count() === 0) {
+            foreach (range(0, 6) as $dayOfWeek) {
+                $isSunday = $dayOfWeek === Carbon::SUNDAY;
+                $isSaturday = $dayOfWeek === Carbon::SATURDAY;
+
+                BusinessHour::factory()->create([
+                    'day_of_week' => $dayOfWeek,
+                    'is_closed' => $isSunday,
+                    'opens_at' => $isSunday ? null : '09:00',
+                    'closes_at' => $isSunday ? null : ($isSaturday ? '13:00' : '19:00'),
+                ]);
+            }
+            $this->command->info('Horário de funcionamento configurado (seg-sex 9h-19h, sáb 9h-13h, dom fechado)');
+        }
 
         // Criar assinatura ativa para o plano da organization (exibida na pagina de billing)
         $plan = Plan::where('slug', $organization->plan)->firstOrFail();
@@ -181,6 +209,24 @@ class DatabaseSeeder extends Seeder
             }
         }
         $this->command->info("{$entries->count()} lancamentos diarios criados");
+
+        // Criar transacoes de caixa (entrada/saida/sangria/suprimento)
+        $transactions = CashTransaction::factory()->count(15)->create(['created_by' => $owner->id]);
+        $this->command->info("{$transactions->count()} transacoes de caixa criadas");
+
+        // Criar despesas mensais
+        $expenses = MonthlyExpense::factory()->count(10)->create();
+        $this->command->info("{$expenses->count()} despesas mensais criadas");
+
+        // Criar pontos de fidelidade (alguns clientes ja com saldo acumulado)
+        $loyaltyTransactions = collect();
+        foreach ($customers->random(8) as $customer) {
+            $loyaltyTransactions->push(LoyaltyPointTransaction::factory()->create([
+                'customer_id' => $customer->id,
+                'actor_id' => $owner->id,
+            ]));
+        }
+        $this->command->info("{$loyaltyTransactions->count()} transacoes de fidelidade criadas");
 
         $this->command->info('');
         $this->command->info('========================================');
