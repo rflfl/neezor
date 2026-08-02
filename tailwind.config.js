@@ -18,8 +18,84 @@ export default {
         extend: {
             fontFamily: {
                 sans: ['Inter Tight', 'Inter', ...defaultTheme.fontFamily.sans],
+                // Rebrand fonts (landing page redesign, see docs/technical/LANDING_REBRAND.md).
+                // Scoped to the Welcome.vue landing page for now — not the app-wide `sans`.
+                'rebrand-sans': ['DM Sans', ...defaultTheme.fontFamily.sans],
+                'rebrand-display': ['Gabarito', ...defaultTheme.fontFamily.sans],
+                'rebrand-mono': ['Chivo Mono', ...defaultTheme.fontFamily.mono],
             },
             colors: {
+                // Rebrand palette (landing page redesign, see docs/technical/LANDING_REBRAND.md).
+                // Scoped to the Welcome.vue landing page for now. TODO(rebrand): once the redesign
+                // is approved, propagate these hues app-wide and retire primary/gold/coral/teal
+                // below in their own scope/PR — do not mix the two systems ad hoc in the meantime.
+                rebrand: {
+                    sky: {
+                        DEFAULT: '#1bc1ff',
+                        50: '#EBF9FF',
+                        100: '#DDF6FF',
+                        200: '#AAE8FF',
+                        300: '#77DAFF',
+                        400: '#44CCFF',
+                        500: '#1BC1FF',
+                        600: '#00B0F1',
+                        700: '#008ABE',
+                        800: '#00658B',
+                        900: '#004058',
+                    },
+                    violet: {
+                        DEFAULT: '#743eff',
+                        50: '#F5F0FF',
+                        100: '#EBE0FF',
+                        200: '#DBCDFF',
+                        300: '#B69AFF',
+                        400: '#9167FF',
+                        500: '#743EFF',
+                        600: '#5715FF',
+                        700: '#3F00E1',
+                        800: '#3100AE',
+                        900: '#22007B',
+                    },
+                    magenta: {
+                        DEFAULT: '#f72c8a',
+                        50: '#FFF0F8',
+                        100: '#FEDCEF',
+                        200: '#FCB6D6',
+                        300: '#FA84BB',
+                        400: '#F853A0',
+                        500: '#F72C8A',
+                        600: '#F10975',
+                        700: '#C0075D',
+                        800: '#8F0545',
+                        900: '#5E042D',
+                    },
+                    lime: {
+                        DEFAULT: '#a9d204',
+                        50: '#F7FFD9',
+                        100: '#F0FEB9',
+                        200: '#DFFC69',
+                        300: '#D4FB37',
+                        400: '#C9FA05',
+                        500: '#A9D204',
+                        600: '#89AA03',
+                        700: '#617802',
+                        800: '#384601',
+                        900: '#181E01',
+                    },
+                    teal: {
+                        DEFAULT: '#15dbd5',
+                        50: '#D5FBFA',
+                        100: '#B9F8F6',
+                        200: '#8BF4F1',
+                        300: '#5CEFEB',
+                        400: '#2EEBE5',
+                        500: '#15DBD5',
+                        600: '#11B6B1',
+                        700: '#0D8784',
+                        800: '#095956',
+                        900: '#042A29',
+                    },
+                },
                 primary: {
                     DEFAULT: '#0D6772',
                     50: '#E6F3F4',
