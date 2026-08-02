@@ -20,11 +20,13 @@ Bem-vindo à documentação de suporte do **Neezor**, a plataforma de gestão pa
 12. [Transações de Caixa](#transacoes-de-caixa)
 13. [Pacotes de Serviços](#pacotes-de-servicos)
 14. [Empresa](#empresa)
-15. [Privacidade e LGPD](#privacidade-e-lgpd)
-16. [Programa de Fidelidade](#programa-de-fidelidade)
-17. [Comissões](#comissoes)
-18. [Relatórios](#relatorios)
-19. [Dúvidas Frequentes FAQ](#duvidas-frequentes)
+15. [Agendamento Online](#agendamento-online)
+16. [Assinatura e Plano](#assinatura-e-plano)
+17. [Privacidade e LGPD](#privacidade-e-lgpd)
+18. [Programa de Fidelidade](#programa-de-fidelidade)
+19. [Comissões](#comissoes)
+20. [Relatórios](#relatorios)
+21. [Dúvidas Frequentes FAQ](#duvidas-frequentes)
 
 ---
 
@@ -162,6 +164,8 @@ O atendimento fica registrado na agenda do dia com status **Agendado**.
 - **Encaixe**: adicione um atendimento em horário já ocupado (será exibido com alerta visual)
 - **Filtrar por profissional**: use o filtro lateral para ver apenas a agenda de uma profissional específica
 
+> Um atendimento fora do horário de funcionamento do salão ou de um [bloqueio de disponibilidade](#profissionais) da profissional exibe o alerta **"Fora do horário"** no card, para que a equipe reconfirme com a cliente.
+
 ### Dicas
 
 - Use a visualização semanal para planejar a semana toda de uma vez
@@ -232,6 +236,22 @@ Ao abrir o cadastro, o sistema mostra os relacionamentos da profissional:
 - **Lançamentos diários** recentes
 
 Você também pode conferir o **ranking de comissões** na área de **Relatórios**, filtrando pelo nome da profissional.
+
+### Bloqueios de Disponibilidade
+
+Além do [Horário de Funcionamento](#empresa) geral do salão, você pode bloquear horários específicos de uma profissional (ex: folga, consulta médica, férias, curso). Esses bloqueios impedem que a profissional apareça como disponível na agenda e no [agendamento online](#agendamento-online) naquele intervalo.
+
+1. Na lista de **Profissionais**, clique no ícone de bloqueio (relógio) na profissional desejada
+2. Clique em "Novo Bloqueio"
+3. Preencha:
+   - **Data**
+   - **Dia inteiro** (marque para bloquear o dia todo) ou informe **horário de início e fim** específicos
+   - **Motivo** (opcional, ex: "Férias", "Consulta médica")
+4. Salve
+
+> Um agendamento criado fora do horário de funcionamento do salão ou da disponibilidade da profissional (por exemplo, criado manualmente, apesar do bloqueio) exibe um alerta **"Fora do horário"** no card da agenda, para chamar atenção da equipe.
+
+Para remover um bloqueio antes da data, abra a lista de bloqueios da profissional e exclua o registro.
 
 ---
 
@@ -627,6 +647,81 @@ Apenas usuários com perfil **administrador** podem alterar os dados da empresa.
 2. Edite os campos desejados (CNPJ, telefone e CEP têm máscara automática)
 3. Para trocar a logo, clique em "Selecionar imagem"; para removê-la, clique em "Remover"
 4. Clique em "Salvar"
+
+### Horário de Funcionamento
+
+Ainda na tela **Empresa**, a seção **Horário de Funcionamento** define os dias e horários em que o salão atende. Esse horário é usado para sinalizar agendamentos fora do expediente (veja [Ações na Agenda](#agenda)) e para calcular os horários oferecidos no [agendamento online](#agendamento-online).
+
+1. Para cada dia da semana, marque a caixa para indicar que o salão **abre** naquele dia
+2. Se o dia estiver marcado, informe o **horário de abertura** e o **horário de fechamento**
+3. Dias desmarcados ficam marcados como "Fechado"
+4. Clique em "Salvar"
+
+> Apenas usuários **administradores** podem editar o horário de funcionamento; os demais perfis visualizam a tela somente leitura.
+
+### Equipe
+
+A seção **Equipe**, também na tela **Empresa**, lista todos os usuários com acesso ao salão e permite convidar novos membros.
+
+- **Lista de membros**: mostra nome, e-mail e papel (**Admin** ou **Atendente**) de cada usuário. Administradores podem trocar o papel de um membro ou removê-lo do salão.
+- **Convidar Membro**: informe o e-mail e o papel desejado (Admin ou Atendente) e clique em "Convidar". O convidado recebe um link de convite por e-mail; ao aceitar, é automaticamente vinculado ao salão.
+- **Convites Pendentes**: lista os convites ainda não aceitos, com a data de envio. Um administrador pode cancelar um convite pendente a qualquer momento.
+
+> Apenas administradores podem convidar, alterar papéis ou remover membros.
+
+---
+
+## Agendamento Online
+
+O **Agendamento Online** é uma página pública onde as clientes marcam horário sozinhas, sem precisar ligar ou falar com a recepção — ideal para divulgar nas redes sociais ou no WhatsApp do salão.
+
+### Onde Fica
+
+A página fica disponível em um link único do seu salão, no formato `neezor.com/agendar/nome-do-seu-salao`. Compartilhe esse link com suas clientes (rede social, WhatsApp, Google Meu Negócio, etc.).
+
+### Como a Cliente Agenda
+
+1. A cliente acessa o link do salão e vê o nome/logo do salão, os **serviços ativos** e as **profissionais ativas**
+2. Escolhe o **serviço** e a **profissional**
+3. Escolhe uma **data**; o sistema mostra apenas os **horários realmente disponíveis**, considerando o [horário de funcionamento](#empresa), os agendamentos já existentes e os [bloqueios de disponibilidade](#profissionais) da profissional
+4. Preenche **nome** e **telefone** para identificação
+5. Confirma o agendamento
+
+### O Que Acontece no Sistema
+
+- Um novo agendamento é criado automaticamente na **Agenda** do salão, com status **Agendado**
+- Se já existir uma cliente cadastrada com o telefone informado, o agendamento é vinculado a ela; caso contrário, um novo cadastro de cliente é criado
+- A cliente registra o consentimento de uso dos seus dados (LGPD) ao confirmar o agendamento
+
+> A página de agendamento online é pública e não exige login — apenas os serviços e profissionais **ativos** aparecem para a cliente.
+
+---
+
+## Assinatura e Plano
+
+A tela **Assinatura**, acessível pelo menu **Conta** → **Assinatura** (rota `/billing`), mostra o plano contratado pelo salão e permite gerenciar a assinatura.
+
+### O Que Você Encontra
+
+- **Status da assinatura**: Em trial, Ativa, Pagamento pendente, Cancelada ou Suspensa
+- **Uso atual x limites do plano**: barras de uso para clientes, profissionais, usuários e serviços cadastrados em relação aos limites do plano contratado
+- **Plano vigente** e **planos disponíveis** para upgrade/downgrade
+- **Histórico de cobranças/mudanças de plano**
+
+### Trocar de Plano
+
+1. Acesse **Assinatura** no menu **Conta**
+2. Clique em "Trocar de plano" (ou "Assinar", se ainda não houver assinatura ativa)
+3. Escolha o novo plano
+4. Confirme a mudança
+
+> Uma troca de plano pode ser aplicada imediatamente ou agendada para o início do próximo ciclo, dependendo do tipo de mudança (upgrade ou downgrade). O sistema informa a data em que a mudança entra em vigor.
+
+### Cancelamento
+
+Ao solicitar o cancelamento, a assinatura continua ativa até o fim do período já pago; a tela mostra a **data limite** e permite reverter o cancelamento agendado antes que ele ocorra.
+
+> Em caso de dúvidas sobre cobrança ou pagamento, entre em contato pelo **suporte@neezor.com.br**.
 
 ---
 
@@ -1050,6 +1145,39 @@ R: Apenas usuários com perfil **administrador**. Outros perfis podem visualizar
 
 **P: Qual o tamanho máximo da logo?**
 R: 2MB, nos formatos JPG, PNG ou WEBP.
+
+### Equipe e Horário de Funcionamento
+
+**P: Como convido outra pessoa para acessar o salão?**
+R: Na tela **Empresa**, seção **Equipe**, informe o e-mail e o papel (Admin ou Atendente) e clique em "Convidar". A pessoa recebe um link de convite por e-mail.
+
+**P: Qual a diferença entre os papéis Admin e Atendente?**
+R: Administradores têm acesso completo, incluindo edição de dados da empresa, horário de funcionamento, equipe e assinatura. Atendentes operam a agenda, o caixa e os lançamentos, mas não alteram configurações administrativas.
+
+**P: Para que serve o Horário de Funcionamento?**
+R: Ele define os dias e horários em que o salão atende, usado para calcular os horários oferecidos no agendamento online e para sinalizar agendamentos fora do expediente na agenda.
+
+### Agendamento Online
+
+**P: Onde encontro o link de agendamento online do meu salão?**
+R: O link segue o formato `neezor.com/agendar/nome-do-seu-salao`, baseado no identificador do seu salão. Compartilhe esse link com suas clientes.
+
+**P: A cliente precisa ter cadastro para agendar online?**
+R: Não. Se o telefone informado já pertencer a uma cliente cadastrada, o agendamento é vinculado a ela; caso contrário, um novo cadastro é criado automaticamente.
+
+**P: Quais horários aparecem disponíveis para a cliente escolher?**
+R: Apenas os horários dentro do horário de funcionamento do salão, sem conflito com outros agendamentos e sem bloqueios de disponibilidade da profissional escolhida.
+
+### Assinatura e Plano
+
+**P: Onde vejo o plano contratado e os limites do meu salão?**
+R: Em **Assinatura** (menu Conta), você vê o status da assinatura, o uso atual (clientes, profissionais, usuários, serviços) comparado aos limites do plano, e o histórico de cobranças.
+
+**P: Posso trocar de plano a qualquer momento?**
+R: Sim. Em **Assinatura**, clique em "Trocar de plano". A mudança pode valer imediatamente ou a partir do próximo ciclo, dependendo se é upgrade ou downgrade.
+
+**P: O que acontece se eu cancelar a assinatura?**
+R: A assinatura continua ativa até o fim do período já pago. A tela **Assinatura** mostra a data limite e permite reverter o cancelamento antes que ele ocorra.
 
 ### Programa de Fidelidade
 
