@@ -37,9 +37,9 @@ Route::middleware([
         return Inertia::render('Customers');
     })->name('customers');
 
-    Route::get('/clientes/{id}', function (Customer $customer) {
+    Route::get('/clientes/{customer}', function (Customer $customer) {
         return Inertia::render('Customer', ['customer' => $customer]);
-    })->name('customer.show')->where('id', '[0-9]+');
+    })->name('customer.show')->where('customer', '[0-9]+');
 
     Route::get('/servicos', function () {
         return Inertia::render('Services');

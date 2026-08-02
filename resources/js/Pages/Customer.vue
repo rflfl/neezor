@@ -508,6 +508,10 @@ function goBack() {
           <p>Nenhum histórico ainda</p>
         </div>
       </div>
+
+      <div v-else class="bg-white dark:bg-zinc-900 rounded-2xl p-6 border border-border/50 text-center text-muted">
+        <p>Não foi possível carregar os dados do cliente.</p>
+      </div>
     </div>
   </AppLayout>
 </template>
