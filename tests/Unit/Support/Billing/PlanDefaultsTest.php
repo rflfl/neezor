@@ -10,7 +10,7 @@ class PlanDefaultsTest extends TestCase
     public function test_basic_launch_defaults_match_documented_values(): void
     {
         $this->assertSame([
-            'price_cents' => 7900,
+            'price_cents' => 5990,
             'trial_days' => 14,
             'features' => [
                 'max_customers' => 100,
@@ -24,7 +24,7 @@ class PlanDefaultsTest extends TestCase
     public function test_pro_launch_defaults_match_documented_values(): void
     {
         $this->assertSame([
-            'price_cents' => 19900,
+            'price_cents' => 14990,
             'trial_days' => 14,
             'features' => [
                 'max_customers' => 1000,
@@ -38,7 +38,7 @@ class PlanDefaultsTest extends TestCase
     public function test_enterprise_launch_defaults_match_documented_values(): void
     {
         $this->assertSame([
-            'price_cents' => 49900,
+            'price_cents' => 44990,
             'trial_days' => 14,
             'features' => [
                 'max_customers' => 50000,

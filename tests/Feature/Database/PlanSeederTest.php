@@ -28,7 +28,7 @@ class PlanSeederTest extends TestCase
 
         $basic = Plan::where('slug', 'basic')->first();
 
-        $this->assertSame(7900, $basic->price_cents);
+        $this->assertSame(5990, $basic->price_cents);
         $this->assertSame(14, $basic->trial_days);
         $this->assertSame(100, $basic->features->max_customers);
         $this->assertSame(5, $basic->features->max_professionals);
@@ -42,7 +42,7 @@ class PlanSeederTest extends TestCase
 
         $pro = Plan::where('slug', 'pro')->first();
 
-        $this->assertSame(19900, $pro->price_cents);
+        $this->assertSame(14990, $pro->price_cents);
         $this->assertSame(14, $pro->trial_days);
         $this->assertSame(1000, $pro->features->max_customers);
         $this->assertSame(25, $pro->features->max_professionals);
@@ -56,7 +56,7 @@ class PlanSeederTest extends TestCase
 
         $enterprise = Plan::where('slug', 'enterprise')->first();
 
-        $this->assertSame(49900, $enterprise->price_cents);
+        $this->assertSame(44990, $enterprise->price_cents);
         $this->assertSame(14, $enterprise->trial_days);
         $this->assertSame(50000, $enterprise->features->max_customers);
         $this->assertSame(200, $enterprise->features->max_professionals);
@@ -72,7 +72,7 @@ class PlanSeederTest extends TestCase
         $this->assertSame(3, Plan::count());
 
         $basic = Plan::where('slug', 'basic')->first();
-        $this->assertSame(7900, $basic->price_cents);
+        $this->assertSame(5990, $basic->price_cents);
         $this->assertSame(14, $basic->trial_days);
         $this->assertSame(100, $basic->features->max_customers);
     }

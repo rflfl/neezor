@@ -5,7 +5,7 @@ namespace App\Support\Billing;
 final class PlanDefaults
 {
     public const BASIC = [
-        'price_cents' => 7900,
+        'price_cents' => 5990,
         'trial_days' => 14,
         'features' => [
             'max_customers' => 100,
@@ -16,7 +16,7 @@ final class PlanDefaults
     ];
 
     public const PRO = [
-        'price_cents' => 19900,
+        'price_cents' => 14990,
         'trial_days' => 14,
         'features' => [
             'max_customers' => 1000,
@@ -27,7 +27,7 @@ final class PlanDefaults
     ];
 
     public const ENTERPRISE = [
-        'price_cents' => 49900,
+        'price_cents' => 44990,
         'trial_days' => 14,
         'features' => [
             'max_customers' => 50000,
