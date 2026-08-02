@@ -6,6 +6,7 @@ use App\Http\Controllers\PublicBookingController;
 use App\Http\Controllers\SupportController;
 use App\Http\Middleware\TenantMiddleware;
 use App\Models\Customer;
+use App\Models\Plan;
 use Illuminate\Foundation\Application;
 use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
@@ -16,6 +17,14 @@ Route::get('/', function () {
         'canRegister' => Route::has('register'),
         'laravelVersion' => Application::VERSION,
         'phpVersion' => PHP_VERSION,
+        'plans' => Plan::active()->orderBy('price_cents')->get()->map(fn (Plan $plan) => [
+            'slug' => $plan->slug,
+            'name' => $plan->name,
+            'description' => $plan->description,
+            'price_cents' => $plan->price_cents,
+            'trial_days' => $plan->trial_days,
+            'max_professionals' => $plan->features['max_professionals'] ?? null,
+        ]),
     ]);
 })->name('welcome');
 

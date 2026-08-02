@@ -1,11 +1,34 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, onUnmounted, watch } from 'vue';
-import { Head } from '@inertiajs/vue3';
-import { PhArrowRight, PhCalendarCheck, PhUsers, PhChartLineUp, PhCoins, PhScissors, PhCheckCircle, PhStar, PhQuotes, PhCaretDown } from '@phosphor-icons/vue';
-import { Link } from '@inertiajs/vue3';
+import { Head, Link } from '@inertiajs/vue3';
+import { PhArrowRight, PhCheckCircle, PhStar, PhQuotes, PhCaretDown } from '@phosphor-icons/vue';
+
+interface Plan {
+  slug: string;
+  name: string;
+  description: string;
+  price_cents: number;
+  trial_days: number;
+  max_professionals: number | null;
+}
+
+const props = defineProps<{
+  canLogin: boolean;
+  canRegister: boolean;
+  plans: Plan[];
+}>();
+
+function formatPrice(cents: number): string {
+  return (cents / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+}
 
 const isScrolled = ref(false);
 const jsonLdScript = ref<HTMLScriptElement | null>(null);
+
+const cheapestPlanPrice = computed(() => {
+  if (!props.plans.length) return '0';
+  return (props.plans[0].price_cents / 100).toFixed(2);
+});
 
 // SEO + Schema
 const jsonLd = computed(() => ({
@@ -17,7 +40,7 @@ const jsonLd = computed(() => ({
   'operatingSystem': 'Web',
   'offers': {
     '@type': 'Offer',
-    'price': '0',
+    'price': cheapestPlanPrice.value,
     'priceCurrency': 'BRL',
   },
   'aggregateRating': {
@@ -40,10 +63,6 @@ onMounted(() => {
 });
 
 // Keep the JSON-LD script element in sync with the `jsonLd` computed.
-// The script is created once in onMounted (above) and removed in
-// onUnmounted; the watch ensures that any reactive change to `jsonLd`
-// (FAQ items, pricing, schema.org updates) is reflected in the
-// structured data the search engine sees, not just the visible HTML.
 watch(
   jsonLd,
   (newValue) => {
@@ -105,53 +124,47 @@ const testimonials = [
   {
     name: 'Renata Oliveira',
     role: 'Dono, Beleza em Foco',
-    text: 'Meu faturamento aumentou 23% desde que comecei a usar. Não por mágica — é que finalmente conseguia enxergar os dados e tomar decisão real.',
+    text: 'Meu faturamento aumentou desde que comecei a usar. Não por mágica — é que finalmente conseguia enxergar os dados e tomar decisão real.',
   },
 ];
 
 // Features
 const features = [
   {
-    icon: PhCalendarCheck,
+    image: '/images/landing/feature-agenda.webp',
     title: 'Agenda Inteligente',
-    description: 'Visualize por dia, profissional ou serviço. Encaixe clientes no instante. Sem confusão nem agendamentos conflitantes.',
-    color: 'text-teal-400',
-    bg: 'bg-teal-500/10',
+    description: 'Visualize por dia, semana ou profissional. Encaixe clientes na hora. Sem conflitos de horário, sem bagunça.',
+    bg: 'bg-rebrand-sky-50',
   },
   {
-    icon: PhUsers,
+    image: '/images/landing/feature-clientes.webp',
     title: 'Clientes em Foco',
-    description: 'Histórico completo: últimos serviços, preferências, aniversário. Dados organizados para você oferecer um atendimento cada vez melhor.',
-    color: 'text-gold-400',
-    bg: 'bg-gold-500/10',
+    description: 'Histórico completo: últimos serviços, preferências e aniversário. Ofereça um atendimento cada vez mais personalizado.',
+    bg: 'bg-rebrand-violet-50',
   },
   {
-    icon: PhCoins,
+    image: '/images/landing/feature-comissoes.webp',
     title: 'Comissões Corretas',
-    description: 'Cadastre o percentual por profissional e pronto. O Neezor calcula quanto cada uma ganhou — sem erro, sem planilha, sem discussão.',
-    color: 'text-coral-400',
-    bg: 'bg-coral-500/10',
+    description: 'Cadastre o percentual por profissional e pronto. O Neezor calcula automaticamente, sem erro, sem planilha, sem discussão.',
+    bg: 'bg-rebrand-magenta-50',
   },
   {
-    icon: PhChartLineUp,
+    image: '/images/landing/feature-lucro.webp',
     title: 'Lucro Real',
-    description: 'Quanto entrou, quanto pagou de comissão, quanto ficou pro salão. Relatórios mensais que mostram se você está crescendo ou só fazendo volume.',
-    color: 'text-primary-400',
-    bg: 'bg-primary-500/10',
+    description: 'Quanto entrou, quanto foi em comissão, quanto ficou pro salão. Relatórios mensais claros para você crescer de verdade.',
+    bg: 'bg-rebrand-lime-50',
   },
   {
-    icon: PhScissors,
-    title: 'Serviços e Preços',
-    description: 'Catálogo completo com valores, duração e comissão. Atualize preços em um clique. Suas profissionais sempre sabem quanto cobrar.',
-    color: 'text-teal-400',
-    bg: 'bg-teal-500/10',
+    image: '/images/landing/feature-servicos.webp',
+    title: 'Catálogo de Serviços',
+    description: 'Cadastre os seus serviços com valor, duração e comissão. Atualize preços em um clique apenas.',
+    bg: 'bg-rebrand-teal-50',
   },
   {
-    icon: PhArrowRight,
-    title: 'Lançamento Rápido',
-    description: 'Registre atendimentos em 3 segundos. Ideal para salões movimentados onde cada minuto conta. Sem complicação.',
-    color: 'text-gold-400',
-    bg: 'bg-gold-500/10',
+    image: '/images/landing/feature-lancamento.webp',
+    title: 'Lançamento em 3 Segundos',
+    description: 'Registre atendimentos rapidamente. Ideal para salões movimentados onde cada minuto é precioso.',
+    bg: 'bg-rebrand-sky-50',
   },
 ];
 
@@ -159,21 +172,25 @@ const features = [
 const steps = [
   {
     number: '01',
-    title: 'Cadastre em 2 minutos',
-    description: 'Crie sua conta, adicione seus serviços e profissionais. Não precisa de treinamento — a interface é intuitive.',
+    title: 'Crie sua conta e personalize',
+    description: 'Cadastre o salão, seus serviços, preços e profissionais. Escolha as cores e adicione o logo — o sistema já fica com a cara do seu negócio.',
   },
   {
     number: '02',
-    title: 'Use no dia a dia',
-    description: 'Lance atendimentos, abra e feche o caixa, acompanhe a agenda. Tudo no seu ritmo, sem pressão.',
+    title: 'Compartilhe seu link de agendamento',
+    description: 'Cole o link no Instagram, WhatsApp ou no seu site. Clientes agendam sozinhos, 24 horas por dia, sem depender de você responder.',
   },
   {
     number: '03',
-    title: 'Veja seu lucro crescer',
-    description: 'Sem planilhas, sem erro de comissão, sem perda de dados. Tome decisões com informação real.',
+    title: 'Automatize lembretes e cobranças',
+    description: 'Configure os lembretes automáticos e aceite pagamentos online. O sistema reduz faltas e garante que você receba antes.',
+  },
+  {
+    number: '04',
+    title: 'Acompanhe e escale',
+    description: 'Com os dashboards e relatórios, entenda o que funciona no seu negócio e tome decisões mais inteligentes para crescer.',
   },
 ];
-
 </script>
 
 <template>
@@ -187,35 +204,41 @@ const steps = [
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content="Neezor — Sistema para Salão de Beleza" />
     <meta name="twitter:description" content="Agenda, caixa, comissões e clientes em um só lugar." />
+
+    <!-- Rebrand fonts (scoped to this page — see docs/technical/LANDING_REBRAND.md) -->
+    <link rel="preconnect" href="https://fonts.bunny.net">
+    <link href="https://fonts.bunny.net/css?family=dm-sans:400,500,600,700&display=swap" rel="stylesheet" />
+    <link href="https://fonts.bunny.net/css?family=gabarito:600,700,800,900&display=swap" rel="stylesheet" />
   </Head>
 
-  <div class="min-h-screen bg-gradient-to-b from-[#020617] via-[#0b1220] to-[#020617] text-slate-100 overflow-x-hidden font-['Figtree']">
+  <div class="min-h-screen bg-white text-slate-700 overflow-x-hidden font-rebrand-sans">
     <!-- Navbar -->
     <nav
       class="fixed top-0 left-0 right-0 z-50 transition-all duration-300"
-      :class="isScrolled ? 'bg-slate-950/80 backdrop-blur-xl border-b border-white/5 py-3' : 'bg-transparent py-5'"
+      :class="isScrolled ? 'bg-white/80 backdrop-blur-xl border-b border-slate-200 py-3 shadow-sm' : 'bg-transparent py-5'"
     >
       <div class="max-w-7xl mx-auto px-6 flex items-center justify-between">
         <div class="flex items-center gap-3">
-          <img src="/images/neezor.svg" alt="Neezor" class="h-10 w-auto" />
-          <span class="text-xl font-bold tracking-tight text-white">Neezor</span>
+          <img src="/images/neezor.svg" alt="Neezor" class="h-9 w-auto" />
+          <span class="font-rebrand-display text-xl font-bold tracking-tight text-slate-900">Neezor</span>
         </div>
-        <div class="hidden md:flex items-center gap-8 text-sm font-medium text-slate-300">
-          <a href="#recursos" class="hover:text-gold-400 transition-colors">Recursos</a>
-          <a href="#como-funciona" class="hover:text-gold-400 transition-colors">Como Funciona</a>
-          <a href="#depoimentos" class="hover:text-gold-400 transition-colors">Depoimentos</a>
-          <a href="#faq" class="hover:text-gold-400 transition-colors">FAQ</a>
+        <div class="hidden md:flex items-center gap-8 text-sm font-medium text-slate-600">
+          <a href="#solucoes" class="hover:text-rebrand-violet-600 transition-colors">Soluções</a>
+          <a href="#como-funciona" class="hover:text-rebrand-violet-600 transition-colors">Como Funciona</a>
+          <a href="#precos" class="hover:text-rebrand-violet-600 transition-colors">Preços</a>
+          <a href="#depoimentos" class="hover:text-rebrand-violet-600 transition-colors">Depoimentos</a>
+          <a href="#faq" class="hover:text-rebrand-violet-600 transition-colors">FAQ</a>
         </div>
         <div class="flex items-center gap-3">
           <Link
             href="/login"
-            class="hidden sm:inline-flex text-sm font-medium text-slate-300 hover:text-white transition-colors"
+            class="hidden sm:inline-flex text-sm font-medium text-slate-600 hover:text-slate-900 transition-colors"
           >
             Entrar
           </Link>
           <Link
             href="/register"
-            class="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-semibold text-white rounded-full bg-gradient-to-r from-primary to-coral hover:from-primary-400 hover:to-coral-400 transition-all shadow-lg shadow-primary-500/25 hover:shadow-primary-500/40 hover:-translate-y-0.5"
+            class="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-semibold text-white rounded-full bg-gradient-to-r from-rebrand-violet to-rebrand-magenta hover:from-rebrand-violet-600 hover:to-rebrand-magenta-600 transition-all shadow-lg shadow-rebrand-violet-500/25 hover:shadow-rebrand-violet-500/40 hover:-translate-y-0.5"
           >
             Começar Grátis
             <PhArrowRight class="w-4 h-4" />
@@ -225,109 +248,97 @@ const steps = [
     </nav>
 
     <!-- Hero Section -->
-    <section class="relative pt-32 pb-20 md:pt-48 md:pb-32 overflow-hidden">
-      <!-- Background blobs -->
+    <section class="relative pt-32 pb-20 md:pt-44 md:pb-28 overflow-hidden">
       <div class="absolute inset-0 overflow-hidden pointer-events-none">
-        <div class="absolute -top-40 -right-40 w-[600px] h-[600px] rounded-full bg-primary-500/10 blur-[120px]" />
-        <div class="absolute top-20 -left-20 w-[500px] h-[500px] rounded-full bg-gold-500/10 blur-[100px]" />
-        <div class="absolute bottom-0 right-1/4 w-[400px] h-[400px] rounded-full bg-coral-500/5 blur-[100px]" />
+        <div class="absolute -top-32 -right-32 w-[550px] h-[550px] rounded-full bg-rebrand-sky-200/40 blur-[120px]" />
+        <div class="absolute top-40 -left-32 w-[500px] h-[500px] rounded-full bg-rebrand-magenta-100/50 blur-[100px]" />
+        <div class="absolute bottom-0 right-1/4 w-[400px] h-[400px] rounded-full bg-rebrand-lime-100/40 blur-[100px]" />
       </div>
 
       <div class="relative max-w-7xl mx-auto px-6">
         <div class="max-w-4xl mx-auto text-center">
-          <div class="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-white/5 border border-white/10 text-sm text-primary-300 mb-8 animate-fade-in">
+          <div class="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-white border border-slate-200 shadow-sm text-sm text-rebrand-violet-700 mb-8 animate-fade-in">
             <span class="relative flex h-2 w-2">
-              <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-coral-400 opacity-75"></span>
-              <span class="relative inline-flex rounded-full h-2 w-2 bg-coral-500"></span>
+              <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-rebrand-magenta-400 opacity-75"></span>
+              <span class="relative inline-flex rounded-full h-2 w-2 bg-rebrand-magenta-500"></span>
             </span>
             Novo — Teste grátis por 14 dias
           </div>
 
-          <h1 class="font-['Playfair_Display'] text-5xl md:text-7xl lg:text-8xl font-bold leading-[1.1] tracking-tight mb-8">
-            <span class="text-white">
-              Gestão completa
-            </span>
-            <br />
-            <span class="bg-gradient-to-r from-primary-300 via-gold to-coral-400 bg-clip-text text-transparent">
-              sem complicação.
+          <h1 class="font-rebrand-display text-5xl md:text-7xl lg:text-8xl font-bold leading-[1.1] tracking-tight mb-8 text-slate-900">
+            Gerencie seu salão com
+            <span class="bg-gradient-to-r from-rebrand-sky-500 via-rebrand-violet-500 to-rebrand-magenta-500 bg-clip-text text-transparent">
+              inteligência e elegância
             </span>
           </h1>
 
-          <p class="text-lg md:text-xl text-slate-400 max-w-2xl mx-auto mb-10 leading-relaxed">
-            Agenda, caixa, comissões e clientes — sem planilhas, sem erro, sem dor de cabeça.
-            A ferramenta que salões inteligentes escolhem para crescer.
+          <p class="text-lg md:text-xl text-slate-600 max-w-2xl mx-auto mb-10 leading-relaxed">
+            Agendamentos automáticos, controle de comissões e relatórios financeiros, tudo em um só lugar.
+            O sistema que salões de beleza brasileiros escolhem para crescer.
           </p>
 
           <div class="flex flex-col sm:flex-row items-center justify-center gap-4">
             <Link
               href="/register"
-              class="group inline-flex items-center gap-2 px-8 py-4 text-base font-semibold text-white rounded-full bg-gradient-to-r from-primary to-coral hover:from-primary-400 hover:to-coral-400 transition-all shadow-xl shadow-primary-500/25 hover:shadow-primary-500/50 hover:-translate-y-1"
+              class="group inline-flex items-center gap-2 px-8 py-4 text-base font-semibold text-white rounded-full bg-gradient-to-r from-rebrand-violet to-rebrand-magenta hover:from-rebrand-violet-600 hover:to-rebrand-magenta-600 transition-all shadow-xl shadow-rebrand-violet-500/25 hover:shadow-rebrand-violet-500/40 hover:-translate-y-1"
             >
-              Começar Grátis
+              Começar agora
               <PhArrowRight class="w-5 h-5 group-hover:translate-x-1 transition-transform" />
             </Link>
             <a
-              href="#como-funciona"
-              class="inline-flex items-center gap-2 px-8 py-4 text-base font-semibold text-slate-300 rounded-full border border-white/10 hover:border-white/20 hover:bg-white/5 transition-all"
+              href="#solucoes"
+              class="inline-flex items-center gap-2 px-8 py-4 text-base font-semibold text-slate-700 rounded-full border border-slate-200 hover:border-slate-300 hover:bg-slate-50 transition-all"
             >
-              Ver Como Funciona
+              Ver Detalhes
             </a>
           </div>
 
-          <div class="mt-16 flex items-center justify-center gap-8 text-slate-500 text-sm">
+          <div class="mt-16 flex items-center justify-center gap-8 text-slate-500 text-sm flex-wrap">
             <div class="flex items-center gap-2">
-              <PhCheckCircle class="w-4 h-4 text-teal-400" />
+              <PhCheckCircle class="w-4 h-4 text-rebrand-teal-500" />
               <span>Sem cartão</span>
             </div>
             <div class="flex items-center gap-2">
-              <PhCheckCircle class="w-4 h-4 text-teal-400" />
+              <PhCheckCircle class="w-4 h-4 text-rebrand-teal-500" />
               <span>Setup em 2 min</span>
             </div>
             <div class="flex items-center gap-2">
-              <PhCheckCircle class="w-4 h-4 text-teal-400" />
+              <PhCheckCircle class="w-4 h-4 text-rebrand-teal-500" />
               <span>Cancele quando quiser</span>
             </div>
           </div>
         </div>
-      </div>
-    </section>
 
-    <!-- Stats Band -->
-    <section class="relative border-y border-white/5 bg-gradient-to-b from-white/[0.03] via-white/[0.01] to-transparent">
-      <div class="max-w-7xl mx-auto px-6 py-12">
-        <div class="grid grid-cols-2 md:grid-cols-4 gap-8 text-center">
-          <div>
-            <div class="font-['Playfair_Display'] text-3xl md:text-4xl font-bold bg-gradient-to-r from-primary-400 to-gold bg-clip-text text-transparent">500+</div>
-            <div class="text-sm text-slate-400 mt-1">Salões ativos</div>
-          </div>
-          <div>
-            <div class="font-['Playfair_Display'] text-3xl md:text-4xl font-bold bg-gradient-to-r from-gold to-coral-400 bg-clip-text text-transparent">50k+</div>
-            <div class="text-sm text-slate-400 mt-1">Atendimentos/mês</div>
-          </div>
-          <div>
-            <div class="font-['Playfair_Display'] text-3xl md:text-4xl font-bold bg-gradient-to-r from-teal-400 to-primary bg-clip-text text-transparent">4.9</div>
-            <div class="text-sm text-slate-400 mt-1">Nota média</div>
-          </div>
-          <div>
-            <div class="font-['Playfair_Display'] text-3xl md:text-4xl font-bold bg-gradient-to-r from-gold to-teal-400 bg-clip-text text-transparent">98%</div>
-            <div class="text-sm text-slate-400 mt-1">Recomendam</div>
+        <div class="relative mt-16 md:mt-20 max-w-4xl mx-auto">
+          <div class="absolute -inset-4 bg-gradient-to-br from-rebrand-sky-200/40 via-rebrand-violet-200/40 to-rebrand-magenta-200/40 rounded-[2rem] blur-2xl -z-10" />
+          <img
+            src="/images/landing/hero-mockup.webp"
+            alt="Painel do Neezor mostrando agenda, caixa e relatórios"
+            class="w-full rounded-3xl border border-slate-200 shadow-2xl shadow-slate-900/10"
+          />
+          <div class="absolute -bottom-6 -left-6 hidden sm:flex items-center gap-3 bg-white rounded-2xl border border-slate-200 shadow-xl px-4 py-3">
+            <img src="/images/landing/brand-mark.webp" alt="" class="w-10 h-10" />
+            <div>
+              <div class="text-sm font-bold text-slate-900">Neezor</div>
+              <div class="text-xs text-slate-500">Gestão para Salão de Estética e Beleza</div>
+            </div>
           </div>
         </div>
       </div>
     </section>
 
     <!-- Features Section -->
-    <section id="recursos" class="py-24 md:py-32 relative">
-      <div class="absolute top-1/2 left-0 w-[300px] h-[300px] rounded-full bg-gold-500/5 blur-[120px] pointer-events-none" />
-      
+    <section id="solucoes" class="py-24 md:py-32 relative">
       <div class="max-w-7xl mx-auto px-6 relative">
         <div class="text-center max-w-2xl mx-auto mb-16">
-          <span class="text-gold-400 text-sm font-semibold tracking-wider uppercase">Recursos</span>
-          <h2 class="font-['Playfair_Display'] text-4xl md:text-5xl font-bold text-white mt-3 mb-4">
-            Tudo que seu salão precisa
+          <span class="text-rebrand-violet-600 text-sm font-semibold tracking-wider uppercase">Soluções</span>
+          <h2 class="font-rebrand-display text-4xl md:text-5xl font-bold text-slate-900 mt-3 mb-4">
+            Tudo que seu
+            <span class="bg-gradient-to-r from-rebrand-sky-500 to-rebrand-violet-500 bg-clip-text text-transparent">salão</span>
+            precisa para crescer
           </h2>
-          <p class="text-slate-400 text-lg">
-            Ferramentas pensadas para o dia a dia de quem vive a beleza. Simples, rápido e bonito.
+          <p class="text-slate-600 text-lg">
+            Do agendamento ao fechamento de caixa. O Neezor centraliza a operação completa do seu negócio de beleza.
           </p>
         </div>
 
@@ -335,66 +346,126 @@ const steps = [
           <div
             v-for="(feature, i) in features"
             :key="i"
-            class="group relative p-8 rounded-3xl bg-slate-900/40 border border-white/5 hover:border-white/10 hover:bg-slate-900/60 transition-all duration-300 hover:-translate-y-1"
+            class="group relative p-8 rounded-3xl bg-white border border-slate-200 hover:border-slate-300 hover:shadow-xl hover:shadow-slate-900/5 transition-all duration-300 hover:-translate-y-1"
           >
-            <div class="w-12 h-12 rounded-2xl flex items-center justify-center mb-6" :class="feature.bg">
-              <component :is="feature.icon" class="w-6 h-6" :class="feature.color" weight="duotone" />
+            <div class="w-16 h-16 rounded-2xl flex items-center justify-center mb-6" :class="feature.bg">
+              <img :src="feature.image" :alt="feature.title" class="w-10 h-10 object-contain" />
             </div>
-            <h3 class="text-xl font-semibold text-white mb-3">{{ feature.title }}</h3>
-            <p class="text-slate-400 leading-relaxed">{{ feature.description }}</p>
-            <div class="absolute inset-0 rounded-3xl bg-gradient-to-br from-white/5 to-transparent opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none" />
+            <h3 class="text-xl font-semibold text-slate-900 mb-3">{{ feature.title }}</h3>
+            <p class="text-slate-600 leading-relaxed">{{ feature.description }}</p>
           </div>
         </div>
       </div>
     </section>
 
     <!-- How it Works -->
-    <section id="como-funciona" class="py-24 md:py-32 relative overflow-hidden">
-      <div class="absolute top-0 right-0 w-[400px] h-[400px] rounded-full bg-primary-500/5 blur-[120px] pointer-events-none" />
-      
+    <section id="como-funciona" class="py-24 md:py-32 relative bg-slate-50/70 border-y border-slate-100">
       <div class="max-w-7xl mx-auto px-6 relative">
-        <div class="text-center max-w-2xl mx-auto mb-20">
-          <span class="text-gold-400 text-sm font-semibold tracking-wider uppercase">Como Funciona</span>
-          <h2 class="font-['Playfair_Display'] text-4xl md:text-5xl font-bold text-white mt-3 mb-4">
-            Comece em 3 passos
+        <div class="text-center max-w-2xl mx-auto mb-16">
+          <span class="text-rebrand-violet-600 text-sm font-semibold tracking-wider uppercase">Como Funciona</span>
+          <h2 class="font-rebrand-display text-4xl md:text-5xl font-bold text-slate-900 mt-3 mb-4">
+            Comece em quatro etapas simples
           </h2>
-          <p class="text-slate-400 text-lg">
-            Deixe a planilha de lado. O Neezor foi feito por quem entende a rotina de um salão de beleza.
+          <p class="text-slate-600 text-lg">
+            Deixe a planilha de lado. O Neezor foi feito por quem entende a rotina de um salão.
           </p>
         </div>
 
-        <div class="grid grid-cols-1 md:grid-cols-3 gap-8 md:gap-12 relative">
-          <!-- Connecting line for desktop -->
-          <div class="hidden md:block absolute top-24 left-[16%] right-[16%] h-px bg-gradient-to-r from-primary-500/30 via-gold-500/30 to-coral-500/30" />
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-12 lg:gap-16 items-center">
+          <img
+            src="/images/landing/steps-illustration.webp"
+            alt=""
+            class="w-full max-w-md mx-auto lg:mx-0"
+          />
 
-          <div
-            v-for="(step, i) in steps"
-            :key="i"
-            class="relative text-center"
-          >
-            <div class="relative inline-flex items-center justify-center w-20 h-20 rounded-3xl bg-slate-900 border border-white/10 mb-6 z-10">
-              <span class="font-['Playfair_Display'] text-2xl font-bold bg-gradient-to-br from-primary-400 to-gold bg-clip-text text-transparent">{{ step.number }}</span>
-              <div class="absolute inset-0 rounded-3xl bg-gradient-to-br from-primary-500/10 to-gold-500/10 opacity-0 hover:opacity-100 transition-opacity" />
+          <div class="space-y-8">
+            <div v-for="(step, i) in steps" :key="i" class="flex gap-5">
+              <div class="flex-shrink-0 w-12 h-12 rounded-2xl bg-white border border-slate-200 shadow-sm flex items-center justify-center">
+                <span class="font-rebrand-display text-lg font-bold bg-gradient-to-br from-rebrand-sky-500 to-rebrand-magenta-500 bg-clip-text text-transparent">{{ step.number }}</span>
+              </div>
+              <div>
+                <h3 class="text-lg font-semibold text-slate-900 mb-1">{{ step.title }}</h3>
+                <p class="text-slate-600 leading-relaxed">{{ step.description }}</p>
+              </div>
             </div>
-            <h3 class="text-xl font-semibold text-white mb-3">{{ step.title }}</h3>
-            <p class="text-slate-400 leading-relaxed max-w-xs mx-auto">{{ step.description }}</p>
+          </div>
+        </div>
+
+        <div class="text-center mt-16">
+          <Link
+            href="/register"
+            class="inline-flex items-center gap-2 px-8 py-4 text-base font-semibold text-white rounded-full bg-gradient-to-r from-rebrand-violet to-rebrand-magenta hover:from-rebrand-violet-600 hover:to-rebrand-magenta-600 transition-all shadow-lg shadow-rebrand-violet-500/25 hover:-translate-y-0.5"
+          >
+            Teste gratuitamente
+          </Link>
+        </div>
+      </div>
+    </section>
+
+    <!-- Pricing -->
+    <section id="precos" class="py-24 md:py-32 relative">
+      <img src="/images/landing/pricing-divider.webp" alt="" class="mx-auto w-full max-w-md opacity-60 mb-12" />
+
+      <div class="max-w-7xl mx-auto px-6 relative">
+        <div class="text-center max-w-2xl mx-auto mb-16">
+          <span class="text-rebrand-violet-600 text-sm font-semibold tracking-wider uppercase">Preços</span>
+          <h2 class="font-rebrand-display text-4xl md:text-5xl font-bold text-slate-900 mt-3 mb-4">
+            Invista no seu crescimento, sem surpresas
+          </h2>
+          <p class="text-slate-600 text-lg">
+            Escolha o plano do tamanho do seu salão hoje. Sem taxa de adesão, sem letras miúdas — e você
+            pode trocar de plano quando crescer.
+          </p>
+        </div>
+
+        <div v-if="plans.length" class="grid grid-cols-1 md:grid-cols-3 gap-6 max-w-5xl mx-auto">
+          <div
+            v-for="plan in plans"
+            :key="plan.slug"
+            class="relative rounded-3xl border p-8 flex flex-col"
+            :class="plan.slug === 'pro'
+              ? 'border-rebrand-violet-300 bg-gradient-to-b from-rebrand-violet-50 to-white shadow-xl shadow-rebrand-violet-500/10 md:-translate-y-2'
+              : 'border-slate-200 bg-white'"
+          >
+            <div
+              v-if="plan.slug === 'pro'"
+              class="absolute -top-3 left-1/2 -translate-x-1/2 px-4 py-1 rounded-full bg-gradient-to-r from-rebrand-violet to-rebrand-magenta text-white text-xs font-semibold whitespace-nowrap"
+            >
+              Mais popular
+            </div>
+            <h3 class="text-lg font-semibold text-slate-900">{{ plan.name }}</h3>
+            <p class="text-sm text-slate-500 mt-1 mb-6">{{ plan.description }}</p>
+            <div class="mb-2">
+              <span class="font-rebrand-display text-4xl font-bold text-slate-900">{{ formatPrice(plan.price_cents) }}</span>
+              <span class="text-slate-500">/mês</span>
+            </div>
+            <p v-if="plan.max_professionals" class="text-sm text-slate-600 mb-8">
+              Inclui até {{ plan.max_professionals }} profissionais
+            </p>
+            <Link
+              href="/register"
+              class="mt-auto inline-flex items-center justify-center gap-2 px-6 py-3 rounded-full text-sm font-semibold transition-all"
+              :class="plan.slug === 'pro'
+                ? 'text-white bg-gradient-to-r from-rebrand-violet to-rebrand-magenta hover:from-rebrand-violet-600 hover:to-rebrand-magenta-600 shadow-lg shadow-rebrand-violet-500/25'
+                : 'text-slate-900 border border-slate-200 hover:border-slate-300 hover:bg-slate-50'"
+            >
+              Testar por {{ plan.trial_days }} dias
+            </Link>
           </div>
         </div>
       </div>
     </section>
 
     <!-- Testimonials -->
-    <section id="depoimentos" class="py-24 md:py-32 relative border-y border-white/5 bg-gradient-to-b from-white/[0.03] via-white/[0.01] to-transparent">
-      <div class="absolute bottom-0 left-1/4 w-[300px] h-[300px] rounded-full bg-coral-500/5 blur-[120px] pointer-events-none" />
-      
+    <section id="depoimentos" class="py-24 md:py-32 relative bg-slate-50/70 border-y border-slate-100">
       <div class="max-w-7xl mx-auto px-6 relative">
         <div class="text-center max-w-2xl mx-auto mb-16">
-          <span class="text-gold-400 text-sm font-semibold tracking-wider uppercase">Depoimentos</span>
-          <h2 class="font-['Playfair_Display'] text-4xl md:text-5xl font-bold text-white mt-3 mb-4">
+          <span class="text-rebrand-violet-600 text-sm font-semibold tracking-wider uppercase">Depoimentos</span>
+          <h2 class="font-rebrand-display text-4xl md:text-5xl font-bold text-slate-900 mt-3 mb-4">
             O que dizem nossas clientes
           </h2>
-          <p class="text-slate-400 text-lg">
-            Salões de todos os tamanhos estão economizando horas de trabalho manual e aumentando o lucro com o Neezor.
+          <p class="text-slate-600 text-lg">
+            Salões de todos os tamanhos estão economizando horas de trabalho manual com o Neezor.
           </p>
         </div>
 
@@ -402,23 +473,23 @@ const steps = [
           <div
             v-for="(t, i) in testimonials"
             :key="i"
-            class="relative p-8 rounded-3xl bg-slate-900/40 border border-white/5 hover:border-white/10 transition-all duration-300 hover:-translate-y-1"
+            class="relative p-8 rounded-3xl bg-white border border-slate-200 hover:border-slate-300 hover:shadow-lg transition-all duration-300 hover:-translate-y-1"
           >
-            <PhQuotes class="w-8 h-8 text-gold-500/30 mb-4" weight="fill" />
-            <p class="text-slate-300 leading-relaxed mb-6 italic font-['Playfair_Display'] text-lg">
+            <PhQuotes class="w-8 h-8 text-rebrand-violet-200 mb-4" weight="fill" />
+            <p class="text-slate-700 leading-relaxed mb-6 italic font-rebrand-display text-lg">
               "{{ t.text }}"
             </p>
             <div class="flex items-center gap-3">
-              <div class="w-10 h-10 rounded-full bg-gradient-to-br from-primary-500 to-coral-500 flex items-center justify-center text-white text-sm font-bold">
+              <div class="w-10 h-10 rounded-full bg-gradient-to-br from-rebrand-violet to-rebrand-magenta flex items-center justify-center text-white text-sm font-bold">
                 {{ t.name.split(' ').map(n => n[0]).join('') }}
               </div>
               <div>
-                <div class="text-white font-medium text-sm">{{ t.name }}</div>
+                <div class="text-slate-900 font-medium text-sm">{{ t.name }}</div>
                 <div class="text-slate-500 text-xs">{{ t.role }}</div>
               </div>
             </div>
             <div class="flex gap-1 mt-4">
-              <PhStar v-for="s in 5" :key="s" class="w-4 h-4 text-gold-400" weight="fill" />
+              <PhStar v-for="s in 5" :key="s" class="w-4 h-4 text-rebrand-lime-500" weight="fill" />
             </div>
           </div>
         </div>
@@ -429,11 +500,11 @@ const steps = [
     <section id="faq" class="py-24 md:py-32 relative">
       <div class="max-w-3xl mx-auto px-6">
         <div class="text-center mb-16">
-          <span class="text-gold-400 text-sm font-semibold tracking-wider uppercase">Dúvidas</span>
-          <h2 class="font-['Playfair_Display'] text-4xl md:text-5xl font-bold text-white mt-3 mb-4">
+          <span class="text-rebrand-violet-600 text-sm font-semibold tracking-wider uppercase">Dúvidas</span>
+          <h2 class="font-rebrand-display text-4xl md:text-5xl font-bold text-slate-900 mt-3 mb-4">
             Perguntas Frequentes
           </h2>
-          <p class="text-slate-400 text-lg">
+          <p class="text-slate-600 text-lg">
             Tudo que você precisa saber antes de começar.
           </p>
         </div>
@@ -442,14 +513,14 @@ const steps = [
           <div
             v-for="(item, i) in faqItems"
             :key="i"
-            class="rounded-2xl border border-white/5 bg-slate-900/40 overflow-hidden transition-all duration-300"
-            :class="activeFaq === i ? 'border-white/10 bg-slate-900/60' : 'hover:border-white/10'"
+            class="rounded-2xl border bg-white overflow-hidden transition-all duration-300"
+            :class="activeFaq === i ? 'border-rebrand-violet-200 shadow-sm' : 'border-slate-200 hover:border-slate-300'"
           >
             <button
               @click="toggleFaq(i)"
               class="w-full flex items-center justify-between p-6 text-left"
             >
-              <span class="font-medium text-white pr-4">{{ item.question }}</span>
+              <span class="font-medium text-slate-900 pr-4">{{ item.question }}</span>
               <PhCaretDown
                 class="w-5 h-5 text-slate-400 flex-shrink-0 transition-transform duration-300"
                 :class="activeFaq === i ? 'rotate-180' : ''"
@@ -459,7 +530,7 @@ const steps = [
               class="overflow-hidden transition-all duration-300"
               :class="activeFaq === i ? 'max-h-96' : 'max-h-0'"
             >
-              <p class="px-6 pb-6 text-slate-400 leading-relaxed">{{ item.answer }}</p>
+              <p class="px-6 pb-6 text-slate-600 leading-relaxed">{{ item.answer }}</p>
             </div>
           </div>
         </div>
@@ -467,41 +538,49 @@ const steps = [
     </section>
 
     <!-- Final CTA -->
-    <section class="py-24 md:py-32 relative overflow-hidden">
-      <div class="absolute inset-0 bg-gradient-to-br from-primary-500/10 via-gold-500/10 to-coral-500/10 pointer-events-none" />
-      <div class="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[600px] h-[600px] rounded-full bg-primary-500/10 blur-[120px] pointer-events-none" />
-      
+    <section class="relative overflow-hidden py-24 md:py-32 bg-gradient-to-br from-rebrand-sky-50 via-rebrand-violet-50 to-rebrand-magenta-50">
+      <img
+        src="/images/landing/cta-divider.webp"
+        alt=""
+        class="absolute top-8 left-1/2 -translate-x-1/2 w-full max-w-3xl opacity-70 pointer-events-none"
+      />
+
       <div class="relative max-w-4xl mx-auto px-6 text-center">
-        <h2 class="font-['Playfair_Display'] text-4xl md:text-6xl font-bold text-white mb-6">
+        <h2 class="font-rebrand-display text-4xl md:text-6xl font-bold text-slate-900 mb-6">
           Chega de perder dinheiro
-          <span class="bg-gradient-to-r from-primary-300 via-gold to-coral-400 bg-clip-text text-transparent">
+          <span class="bg-gradient-to-r from-rebrand-sky-500 via-rebrand-violet-500 to-rebrand-magenta-500 bg-clip-text text-transparent">
             com planilha.
           </span>
         </h2>
-        <p class="text-lg md:text-xl text-slate-400 mb-10 max-w-2xl mx-auto">
-          Salões que usam o Neezor economizam 10 horas por mês em trabalho manual e aumentam o lucro em média 18%. 
-          Sua concorrente já está usando.
+        <p class="text-lg md:text-xl text-slate-600 mb-10 max-w-2xl mx-auto">
+          14 dias grátis, sem cartão, sem complicação. Configure em 30 minutos e veja a diferença no primeiro dia.
         </p>
         <div class="flex flex-col sm:flex-row items-center justify-center gap-4">
           <Link
             href="/register"
-            class="group inline-flex items-center gap-2 px-10 py-4 text-lg font-semibold text-white rounded-full bg-gradient-to-r from-primary to-coral hover:from-primary-400 hover:to-coral-400 transition-all shadow-2xl shadow-primary-500/30 hover:shadow-primary-500/60 hover:-translate-y-1"
+            class="group inline-flex items-center gap-2 px-10 py-4 text-lg font-semibold text-white rounded-full bg-gradient-to-r from-rebrand-violet to-rebrand-magenta hover:from-rebrand-violet-600 hover:to-rebrand-magenta-600 transition-all shadow-2xl shadow-rebrand-violet-500/30 hover:-translate-y-1"
           >
-            Começar Agora — É Grátis
+            Quero testar o Neezor
             <PhArrowRight class="w-5 h-5 group-hover:translate-x-1 transition-transform" />
           </Link>
+          <a
+            href="#como-funciona"
+            class="inline-flex items-center gap-2 px-10 py-4 text-lg font-semibold text-slate-700 rounded-full border border-slate-300 hover:bg-white transition-all"
+          >
+            Ver Demonstração
+          </a>
         </div>
-        <div class="mt-8 flex items-center justify-center gap-8 text-slate-500 text-sm">
+        <div class="mt-8 flex items-center justify-center gap-8 text-slate-500 text-sm flex-wrap">
           <div class="flex items-center gap-2">
-            <PhCheckCircle class="w-4 h-4 text-teal-400" />
+            <PhCheckCircle class="w-4 h-4 text-rebrand-teal-500" />
             <span>14 dias grátis</span>
           </div>
           <div class="flex items-center gap-2">
-            <PhCheckCircle class="w-4 h-4 text-teal-400" />
+            <PhCheckCircle class="w-4 h-4 text-rebrand-teal-500" />
             <span>Sem cartão</span>
           </div>
           <div class="flex items-center gap-2">
-            <PhCheckCircle class="w-4 h-4 text-teal-400" />
+            <PhCheckCircle class="w-4 h-4 text-rebrand-teal-500" />
             <span>Cancelamento fácil</span>
           </div>
         </div>
@@ -509,17 +588,17 @@ const steps = [
     </section>
 
     <!-- Footer -->
-    <footer class="border-t border-white/5 py-12 bg-transparent">
+    <footer class="border-t border-slate-200 py-12 bg-white">
       <div class="max-w-7xl mx-auto px-6">
         <div class="flex flex-col md:flex-row items-center justify-between gap-6">
           <div class="flex items-center gap-3">
             <img src="/images/neezor.svg" alt="Neezor" class="h-9 w-auto" />
-            <span class="text-lg font-bold text-white">Neezor</span>
+            <span class="text-lg font-bold text-slate-900">Neezor</span>
           </div>
           <div class="flex items-center gap-6 text-sm text-slate-500">
-            <a href="#" class="hover:text-slate-300 transition-colors">Contato</a>
+            <a href="#faq" class="hover:text-slate-700 transition-colors">Entrar em Contato com a Neezor</a>
           </div>
-          <p class="text-sm text-slate-600">&copy; {{ new Date().getFullYear() }} Neezor. Todos os direitos reservados.</p>
+          <p class="text-sm text-slate-400">&copy; {{ new Date().getFullYear() }} Neezor. Todos os direitos reservados.</p>
         </div>
       </div>
     </footer>
