@@ -23,7 +23,7 @@ return new class extends Migration
             $table->timestamps();
             $table->softDeletes();
 
-            $table->index(['organization_id', 'professional_id', 'date']);
+            $table->index(['organization_id', 'professional_id', 'date'], 'prof_time_blocks_org_prof_date_idx');
         });
     }
 
