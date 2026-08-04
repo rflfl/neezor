@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { ref, computed, onMounted, onUnmounted, watch } from 'vue';
-import { Head, Link } from '@inertiajs/vue3';
+import { ref, computed, onMounted, onUnmounted } from 'vue';
+import { Link } from '@inertiajs/vue3';
 
 interface Plan {
   slug: string;
@@ -11,10 +11,16 @@ interface Plan {
   max_professionals: number | null;
 }
 
+interface FaqItem {
+  question: string;
+  answer: string;
+}
+
 const props = defineProps<{
   canLogin: boolean;
   canRegister: boolean;
   plans: Plan[];
+  faqItems: FaqItem[];
 }>();
 
 const featuredPlan = computed<Plan | null>(() => props.plans[0] ?? null);
@@ -23,53 +29,6 @@ const featuredPrice = computed(() => {
   if (!featuredPlan.value) return { integer: '0', cents: '00' };
   const [integer, cents] = (featuredPlan.value.price_cents / 100).toFixed(2).split('.');
   return { integer, cents };
-});
-
-// SEO + Schema
-const jsonLdScript = ref<HTMLScriptElement | null>(null);
-
-const cheapestPlanPrice = computed(() => {
-  if (!props.plans.length) return '0';
-  return (props.plans[0].price_cents / 100).toFixed(2);
-});
-
-const jsonLd = computed(() => ({
-  '@context': 'https://schema.org',
-  '@type': 'SoftwareApplication',
-  'name': 'Neezor',
-  'applicationCategory': 'BusinessApplication',
-  'description': 'Neezor é o sistema completo para gestão de salão de beleza. Controle agenda, clientes, caixa, comissões e lucro mensal em uma plataforma simples e moderna.',
-  'operatingSystem': 'Web',
-  'offers': {
-    '@type': 'Offer',
-    'price': cheapestPlanPrice.value,
-    'priceCurrency': 'BRL',
-  },
-}));
-
-onMounted(() => {
-  const script = document.createElement('script');
-  script.type = 'application/ld+json';
-  script.textContent = JSON.stringify(jsonLd.value);
-  document.head.appendChild(script);
-  jsonLdScript.value = script;
-});
-
-watch(
-  jsonLd,
-  (newValue) => {
-    if (jsonLdScript.value) {
-      jsonLdScript.value.textContent = JSON.stringify(newValue);
-    }
-  },
-  { deep: true },
-);
-
-onUnmounted(() => {
-  if (jsonLdScript.value) {
-    document.head.removeChild(jsonLdScript.value);
-    jsonLdScript.value = null;
-  }
 });
 
 // Header scroll state
@@ -105,55 +64,15 @@ const activeFaq = ref<number | null>(null);
 function toggleFaq(index: number) {
   activeFaq.value = activeFaq.value === index ? null : index;
 }
-
-const faqItems = [
-  {
-    question: 'Quanto tempo leva para começar?',
-    answer: 'Menos de 30 minutos. Você cria sua conta, cadastra seus serviços e profissionais e já pode compartilhar seu link de agendamento.',
-  },
-  {
-    question: 'Preciso pagar para testar?',
-    answer: 'Não. O teste é totalmente gratuito e não pede cartão de crédito. Você só paga se decidir continuar.',
-  },
-  {
-    question: 'O Neezor calcula as comissões automaticamente?',
-    answer: 'Sim. Basta cadastrar o percentual de cada profissional e o sistema calcula tudo sozinho a cada atendimento lançado.',
-  },
-  {
-    question: 'Funciona no celular?',
-    answer: 'Sim, o Neezor funciona direto no navegador do seu celular, tablet ou computador — sem precisar instalar nada.',
-  },
-  {
-    question: 'Meus dados estão seguros?',
-    answer: 'Sim. Seus dados e os de seus clientes ficam armazenados com criptografia e backups automáticos diários.',
-  },
-];
 </script>
 
 <template>
-  <Head>
-    <title>Neezor — Sistema para Salão de Beleza: Agenda, Caixa e Comissões</title>
-    <meta name="description" content="Neezor é o sistema completo para gestão de salão de beleza. Controle agenda online, caixa diário, comissões automáticas, clientes e lucro mensal. Teste grátis." />
-    <meta name="keywords" content="sistema para salão de beleza, gestão de salão, agenda de salão, controle de comissões, caixa de salão, software para cabeleireiro" />
-    <meta property="og:title" content="Neezor — Sistema para Salão de Beleza" />
-    <meta property="og:description" content="Agenda, caixa, comissões e clientes em um só lugar. Feito para salões que querem crescer." />
-    <meta property="og:type" content="website" />
-    <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:title" content="Neezor — Sistema para Salão de Beleza" />
-    <meta name="twitter:description" content="Agenda, caixa, comissões e clientes em um só lugar." />
-
-    <link rel="preconnect" href="https://fonts.bunny.net" />
-    <link href="https://fonts.bunny.net/css?family=dm-sans:400,500,600,700&display=swap" rel="stylesheet" />
-    <link href="https://fonts.bunny.net/css?family=gabarito:600,700,800,900&display=swap" rel="stylesheet" />
-    <link href="https://fonts.bunny.net/css?family=chivo-mono:500,600,700&display=swap" rel="stylesheet" />
-  </Head>
-
   <div class="lp-root">
     <!-- ================= HEADER ================= -->
     <header class="site-header" :class="{ scrolled: isScrolled }">
       <div class="container header-inner">
         <a href="#inicio" class="logo" @click="scrollToSection($event, 'inicio')">
-          <img src="/images/landing/logo-header.webp" alt="Neezor" class="logo-mark" />
+          <img src="/images/landing/logo-header.webp" alt="Neezor" class="logo-mark" width="716" height="714" loading="eager" />
           <span class="logo-text">
             <strong>Neezor</strong>
             <small>Gestão para Salão de Estética e Beleza</small>
@@ -208,7 +127,7 @@ const faqItems = [
 
         <div class="hero-visual">
           <div class="glow-ring"></div>
-          <img src="/images/landing/demo-sistema.webp" alt="Painel do sistema Neezor em laptop e celular" class="demo-image" />
+          <img src="/images/landing/demo-sistema.webp" alt="Painel do sistema Neezor em laptop e celular" class="demo-image" width="2048" height="1635" loading="eager" fetchpriority="high" />
         </div>
       </div>
 
@@ -306,7 +225,7 @@ const faqItems = [
 
         <div class="steps-grid">
           <div class="steps-visual">
-            <img src="/images/landing/mobile.webp" alt="Telas do aplicativo Neezor em dois celulares" class="steps-image" />
+            <img src="/images/landing/mobile.webp" alt="Telas do aplicativo Neezor em dois celulares" class="steps-image" width="1200" height="1255" loading="lazy" />
           </div>
 
           <ol class="steps-list">
@@ -359,7 +278,7 @@ const faqItems = [
           <span class="pricing-tick pricing-tick--top"></span>
 
           <div class="pricing-card-head">
-            <img src="/images/landing/logo-header.webp" alt="Neezor" class="pricing-logo" />
+            <img src="/images/landing/logo-header.webp" alt="Neezor" class="pricing-logo" width="716" height="714" loading="lazy" />
             <span class="logo-text">
               <strong>Neezor</strong>
               <small>Gestão para Salão de Estética e Beleza</small>
@@ -396,7 +315,7 @@ const faqItems = [
         <h2>Perguntas <span class="text-highlight">Frequentes</span></h2>
 
         <div class="faq-list">
-          <div v-for="(item, i) in faqItems" :key="i" class="faq-item" :class="{ open: activeFaq === i }">
+          <div v-for="(item, i) in props.faqItems" :key="i" class="faq-item" :class="{ open: activeFaq === i }">
             <button class="faq-question" @click="toggleFaq(i)">
               {{ item.question }}
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6" /></svg>
@@ -427,7 +346,7 @@ const faqItems = [
 
         <footer class="site-footer">
           <div class="footer-brand">
-            <img src="/images/landing/logo-header.webp" alt="Neezor" class="footer-logo" />
+            <img src="/images/landing/logo-header.webp" alt="Neezor" class="footer-logo" width="716" height="714" loading="lazy" />
             <span>Neezor</span>
           </div>
           <p>Entrar em Contato com a Neezor</p>

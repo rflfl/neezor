@@ -9,15 +9,52 @@ use App\Models\Customer;
 use App\Models\Plan;
 use Illuminate\Foundation\Application;
 use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Facades\View;
 use Inertia\Inertia;
 
 Route::get('/', function () {
+    $plans = Plan::active()->orderBy('price_cents')->get();
+    $faqItems = config('landing.faq');
+
+    // Rendered without Inertia SSR, so crawlers/social bots that don't execute JS
+    // only ever see what's in the initial HTML — share the SEO-critical data
+    // (JSON-LD, trial length) with the blade view instead of relying on Vue's <Head>.
+    View::share('landingTrialDays', $plans->first()?->trial_days ?? 14);
+    View::share('landingSchema', [
+        '@context' => 'https://schema.org',
+        '@graph' => [
+            [
+                '@type' => 'SoftwareApplication',
+                'name' => 'Neezor',
+                'applicationCategory' => 'BusinessApplication',
+                'description' => 'Neezor é o sistema completo para gestão de salão de beleza. Controle agenda, clientes, caixa, comissões e lucro mensal em uma plataforma simples e moderna.',
+                'operatingSystem' => 'Web',
+                'offers' => $plans->first() ? [
+                    '@type' => 'Offer',
+                    'price' => number_format($plans->first()->price_cents / 100, 2, '.', ''),
+                    'priceCurrency' => 'BRL',
+                ] : null,
+            ],
+            [
+                '@type' => 'FAQPage',
+                'mainEntity' => collect($faqItems)->map(fn (array $item) => [
+                    '@type' => 'Question',
+                    'name' => $item['question'],
+                    'acceptedAnswer' => [
+                        '@type' => 'Answer',
+                        'text' => $item['answer'],
+                    ],
+                ])->values()->all(),
+            ],
+        ],
+    ]);
+
     return Inertia::render('Welcome', [
         'canLogin' => Route::has('login'),
         'canRegister' => Route::has('register'),
         'laravelVersion' => Application::VERSION,
         'phpVersion' => PHP_VERSION,
-        'plans' => Plan::active()->orderBy('price_cents')->get()->map(fn (Plan $plan) => [
+        'plans' => $plans->map(fn (Plan $plan) => [
             'slug' => $plan->slug,
             'name' => $plan->name,
             'description' => $plan->description,
@@ -25,8 +62,21 @@ Route::get('/', function () {
             'trial_days' => $plan->trial_days,
             'max_professionals' => $plan->features['max_professionals'] ?? null,
         ]),
+        'faqItems' => $faqItems,
     ]);
 })->name('welcome');
+
+Route::get('/sitemap.xml', function () {
+    $urls = [
+        ['loc' => url('/'), 'changefreq' => 'weekly', 'priority' => '1.0'],
+        ['loc' => url('/register'), 'changefreq' => 'monthly', 'priority' => '0.5'],
+        ['loc' => url('/login'), 'changefreq' => 'monthly', 'priority' => '0.3'],
+    ];
+
+    return response()
+        ->view('sitemap', ['urls' => $urls])
+        ->header('Content-Type', 'application/xml');
+})->name('sitemap');
 
 Route::middleware([
     'auth:sanctum',

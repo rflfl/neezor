@@ -1,2 +1,21 @@
 User-agent: *
-Disallow:
+Disallow: /dashboard
+Disallow: /agenda
+Disallow: /clientes
+Disallow: /servicos
+Disallow: /categorias-servicos
+Disallow: /categorias-despesas
+Disallow: /profissionais
+Disallow: /lancamentos
+Disallow: /relatorios
+Disallow: /billing
+Disallow: /suporte
+Disallow: /settings
+Disallow: /empresa
+Disallow: /meus-dados
+Disallow: /consent-required
+Disallow: /admin
+Disallow: /convite
+Disallow: /api
+
+Sitemap: https://neezor.app.br/sitemap.xml
