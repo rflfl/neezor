@@ -49,14 +49,15 @@ class Task16SmokeTest extends TestCase
         echo "basic plan trial_days: {$basic->trial_days}\n";
 
         $action = app(CreateNewUser::class);
-        $email = 'signup_' . Str::random(8) . '@neezor.com';
+        $email = 'signup_'.Str::random(8).'@neezor.com';
         $user = $action->create([
             'name' => 'Sign Up Smoke',
-            'salon_name' => 'Smoke Salão ' . Str::random(6),
+            'salon_name' => 'Smoke Salão '.Str::random(6),
             'email' => $email,
             'password' => 'password',
             'password_confirmation' => 'password',
             'terms' => true,
+            'form_rendered_at' => (int) round(microtime(true) * 1000) - 3000,
         ]);
 
         $sub = Subscription::withoutGlobalScope('organization')
@@ -97,7 +98,7 @@ class Task16SmokeTest extends TestCase
         ]);
 
         echo "HTTP status: {$response->status()}\n";
-        echo "Response body: " . substr($response->getContent(), 0, 400) . "\n";
+        echo 'Response body: '.substr($response->getContent(), 0, 400)."\n";
 
         $response->assertStatus(422)
             ->assertJson([
@@ -137,7 +138,7 @@ class Task16SmokeTest extends TestCase
         auth()->login($super);
         $entitlement = PlanEntitlement::for($org);
         $canAdd = $entitlement->canAdd('customers');
-        echo "PlanEntitlement::canAdd(customers) for super-admin: " . ($canAdd ? 'true' : 'false') . "\n";
+        echo 'PlanEntitlement::canAdd(customers) for super-admin: '.($canAdd ? 'true' : 'false')."\n";
         $this->assertTrue($canAdd, 'super-admin must bypass cap');
 
         $response = $this->actingAs($super)->postJson('/api/customers', [
@@ -176,7 +177,7 @@ class Task16SmokeTest extends TestCase
 
         $exit = Artisan::call('subscriptions:expire-trials');
         echo "Command exit code: {$exit}\n";
-        echo "Command output: " . trim(Artisan::output()) . "\n";
+        echo 'Command output: '.trim(Artisan::output())."\n";
 
         $sub->refresh();
         $org->refresh();
@@ -219,10 +220,10 @@ class Task16SmokeTest extends TestCase
         echo "Audit log row:\n";
         echo "  id: {$log->id}\n";
         echo "  action: {$log->action}\n";
-        echo "  actor_id: " . var_export($log->actor_id, true) . "\n";
+        echo '  actor_id: '.var_export($log->actor_id, true)."\n";
         echo "  target_type: {$log->target_type}\n";
         echo "  target_id: {$log->target_id}\n";
-        echo "  metadata: " . json_encode($log->metadata, JSON_PRETTY_PRINT) . "\n";
+        echo '  metadata: '.json_encode($log->metadata, JSON_PRETTY_PRINT)."\n";
 
         $this->assertNull($log->actor_id, 'actor_id must be null');
         $this->assertTrue($log->metadata['system'] ?? false, 'metadata.system must be true');

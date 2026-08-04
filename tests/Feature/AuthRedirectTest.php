@@ -78,6 +78,7 @@ class AuthRedirectTest extends TestCase
             'password' => 'password',
             'password_confirmation' => 'password',
             'terms' => Jetstream::hasTermsAndPrivacyPolicyFeature(),
+            'form_rendered_at' => (int) round(microtime(true) * 1000) - 3000,
         ]);
 
         $response->assertRedirect(route('dashboard', absolute: false));

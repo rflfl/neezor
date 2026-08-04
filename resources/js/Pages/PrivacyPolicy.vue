@@ -1,10 +1,13 @@
 <script setup>
 import { Head } from '@inertiajs/vue3';
 import AuthenticationCardLogo from '@/Components/AuthenticationCardLogo.vue';
+import { useCookieConsent } from '@/composables/useCookieConsent';
 
 defineProps({
     policy: String,
 });
+
+const { openPreferences } = useCookieConsent();
 </script>
 
 <template>
@@ -18,6 +21,14 @@ defineProps({
                 </div>
 
                 <div class="w-full sm:max-w-2xl mt-6 p-6 bg-white shadow-md overflow-hidden sm:rounded-lg prose" v-html="policy" />
+
+                <button
+                    type="button"
+                    @click="openPreferences"
+                    class="mt-4 mb-6 text-sm text-primary underline hover:text-primary-400"
+                >
+                    Gerenciar preferências de cookies
+                </button>
             </div>
         </div>
     </div>

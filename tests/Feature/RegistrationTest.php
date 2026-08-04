@@ -13,6 +13,7 @@ use App\Models\User;
 use Database\Seeders\PlanSeeder;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Laravel\Fortify\Features;
 use Laravel\Jetstream\Jetstream;
@@ -28,6 +29,11 @@ class RegistrationTest extends TestCase
         $this->seed(PlanSeeder::class);
         Config::create(['key' => 'terms_version', 'value' => '1.0.0']);
         Config::create(['key' => 'policy_version', 'value' => '1.0.0']);
+    }
+
+    private function safeFormRenderedAt(): int
+    {
+        return (int) round(microtime(true) * 1000) - 3000;
     }
 
     public function test_registration_screen_can_be_rendered(): void
@@ -65,10 +71,224 @@ class RegistrationTest extends TestCase
             'password' => 'password',
             'password_confirmation' => 'password',
             'terms' => Jetstream::hasTermsAndPrivacyPolicyFeature(),
+            'form_rendered_at' => $this->safeFormRenderedAt(),
         ]);
 
         $this->assertAuthenticated();
         $response->assertRedirect(route('dashboard', absolute: false));
+    }
+
+    public function test_registration_fails_when_honeypot_field_is_filled(): void
+    {
+        if (! Features::enabled(Features::registration())) {
+            $this->markTestSkipped('Registration support is not enabled.');
+        }
+
+        $response = $this->post('/register', [
+            'name' => 'Bot User',
+            'salon_name' => 'Salão Bot',
+            'email' => 'bot@example.com',
+            'password' => 'password',
+            'password_confirmation' => 'password',
+            'terms' => Jetstream::hasTermsAndPrivacyPolicyFeature(),
+            'form_rendered_at' => $this->safeFormRenderedAt(),
+            'website' => 'http://spam.example.com',
+        ]);
+
+        $response->assertSessionHasErrors('website');
+        $this->assertGuest();
+        $this->assertDatabaseMissing('users', ['email' => 'bot@example.com']);
+    }
+
+    public function test_registration_fails_when_submitted_too_fast(): void
+    {
+        if (! Features::enabled(Features::registration())) {
+            $this->markTestSkipped('Registration support is not enabled.');
+        }
+
+        $response = $this->post('/register', [
+            'name' => 'Fast Bot',
+            'salon_name' => 'Salão Fast',
+            'email' => 'fastbot@example.com',
+            'password' => 'password',
+            'password_confirmation' => 'password',
+            'terms' => Jetstream::hasTermsAndPrivacyPolicyFeature(),
+            'form_rendered_at' => (int) round(microtime(true) * 1000),
+        ]);
+
+        $response->assertSessionHasErrors('email');
+        $this->assertGuest();
+        $this->assertDatabaseMissing('users', ['email' => 'fastbot@example.com']);
+    }
+
+    public function test_registration_fails_when_form_rendered_at_is_missing(): void
+    {
+        if (! Features::enabled(Features::registration())) {
+            $this->markTestSkipped('Registration support is not enabled.');
+        }
+
+        $response = $this->post('/register', [
+            'name' => 'No Timestamp',
+            'salon_name' => 'Salão Sem Timestamp',
+            'email' => 'notimestamp@example.com',
+            'password' => 'password',
+            'password_confirmation' => 'password',
+            'terms' => Jetstream::hasTermsAndPrivacyPolicyFeature(),
+        ]);
+
+        $response->assertSessionHasErrors('email');
+        $this->assertGuest();
+        $this->assertDatabaseMissing('users', ['email' => 'notimestamp@example.com']);
+    }
+
+    public function test_registration_is_rate_limited_per_ip(): void
+    {
+        if (! Features::enabled(Features::registration())) {
+            $this->markTestSkipped('Registration support is not enabled.');
+        }
+
+        for ($i = 0; $i < 3; $i++) {
+            $this->post('/register', [
+                'name' => "User {$i}",
+                'salon_name' => "Salão {$i}",
+                'email' => "user{$i}@example.com",
+                'password' => 'password',
+                'password_confirmation' => 'password',
+                'terms' => Jetstream::hasTermsAndPrivacyPolicyFeature(),
+                'form_rendered_at' => $this->safeFormRenderedAt(),
+            ]);
+        }
+
+        $response = $this->post('/register', [
+            'name' => 'Blocked User',
+            'salon_name' => 'Salão Bloqueado',
+            'email' => 'blocked@example.com',
+            'password' => 'password',
+            'password_confirmation' => 'password',
+            'terms' => Jetstream::hasTermsAndPrivacyPolicyFeature(),
+            'form_rendered_at' => $this->safeFormRenderedAt(),
+        ]);
+
+        $response->assertStatus(429);
+        $this->assertDatabaseMissing('users', ['email' => 'blocked@example.com']);
+    }
+
+    public function test_registration_fails_when_recaptcha_score_is_too_low(): void
+    {
+        if (! Features::enabled(Features::registration())) {
+            $this->markTestSkipped('Registration support is not enabled.');
+        }
+
+        config(['services.recaptcha.secret_key' => 'fake-secret']);
+        Http::fake([
+            'https://www.google.com/recaptcha/api/siteverify' => Http::response([
+                'success' => true,
+                'action' => 'register',
+                'score' => 0.1,
+            ]),
+        ]);
+
+        $response = $this->post('/register', [
+            'name' => 'Low Score Bot',
+            'salon_name' => 'Salão Low Score',
+            'email' => 'lowscore@example.com',
+            'password' => 'password',
+            'password_confirmation' => 'password',
+            'terms' => Jetstream::hasTermsAndPrivacyPolicyFeature(),
+            'form_rendered_at' => $this->safeFormRenderedAt(),
+            'recaptcha_token' => 'some-token',
+        ]);
+
+        $response->assertSessionHasErrors('email');
+        $this->assertGuest();
+        $this->assertDatabaseMissing('users', ['email' => 'lowscore@example.com']);
+    }
+
+    public function test_registration_fails_when_recaptcha_action_mismatches(): void
+    {
+        if (! Features::enabled(Features::registration())) {
+            $this->markTestSkipped('Registration support is not enabled.');
+        }
+
+        config(['services.recaptcha.secret_key' => 'fake-secret']);
+        Http::fake([
+            'https://www.google.com/recaptcha/api/siteverify' => Http::response([
+                'success' => true,
+                'action' => 'login',
+                'score' => 0.9,
+            ]),
+        ]);
+
+        $response = $this->post('/register', [
+            'name' => 'Wrong Action',
+            'salon_name' => 'Salão Wrong Action',
+            'email' => 'wrongaction@example.com',
+            'password' => 'password',
+            'password_confirmation' => 'password',
+            'terms' => Jetstream::hasTermsAndPrivacyPolicyFeature(),
+            'form_rendered_at' => $this->safeFormRenderedAt(),
+            'recaptcha_token' => 'some-token',
+        ]);
+
+        $response->assertSessionHasErrors('email');
+        $this->assertGuest();
+        $this->assertDatabaseMissing('users', ['email' => 'wrongaction@example.com']);
+    }
+
+    public function test_registration_fails_when_recaptcha_token_is_missing(): void
+    {
+        if (! Features::enabled(Features::registration())) {
+            $this->markTestSkipped('Registration support is not enabled.');
+        }
+
+        config(['services.recaptcha.secret_key' => 'fake-secret']);
+        Http::fake();
+
+        $response = $this->post('/register', [
+            'name' => 'No Token',
+            'salon_name' => 'Salão No Token',
+            'email' => 'notoken@example.com',
+            'password' => 'password',
+            'password_confirmation' => 'password',
+            'terms' => Jetstream::hasTermsAndPrivacyPolicyFeature(),
+            'form_rendered_at' => $this->safeFormRenderedAt(),
+        ]);
+
+        $response->assertSessionHasErrors('email');
+        $this->assertGuest();
+        $this->assertDatabaseMissing('users', ['email' => 'notoken@example.com']);
+        Http::assertNothingSent();
+    }
+
+    public function test_registration_succeeds_when_recaptcha_passes(): void
+    {
+        if (! Features::enabled(Features::registration())) {
+            $this->markTestSkipped('Registration support is not enabled.');
+        }
+
+        config(['services.recaptcha.secret_key' => 'fake-secret']);
+        Http::fake([
+            'https://www.google.com/recaptcha/api/siteverify' => Http::response([
+                'success' => true,
+                'action' => 'register',
+                'score' => 0.9,
+            ]),
+        ]);
+
+        $response = $this->post('/register', [
+            'name' => 'Good Human',
+            'salon_name' => 'Salão Bom Humano',
+            'email' => 'goodhuman@example.com',
+            'password' => 'password',
+            'password_confirmation' => 'password',
+            'terms' => Jetstream::hasTermsAndPrivacyPolicyFeature(),
+            'form_rendered_at' => $this->safeFormRenderedAt(),
+            'recaptcha_token' => 'some-token',
+        ]);
+
+        $this->assertAuthenticated();
+        $response->assertRedirect(route('dashboard', absolute: false));
+        $this->assertDatabaseHas('users', ['email' => 'goodhuman@example.com']);
     }
 
     public function test_registration_creates_two_consent_logs_with_correct_fields(): void
@@ -84,6 +304,7 @@ class RegistrationTest extends TestCase
             'password' => 'password',
             'password_confirmation' => 'password',
             'terms' => Jetstream::hasTermsAndPrivacyPolicyFeature(),
+            'form_rendered_at' => $this->safeFormRenderedAt(),
         ]);
 
         $this->assertAuthenticated();
@@ -132,6 +353,7 @@ class RegistrationTest extends TestCase
             'password' => 'password',
             'password_confirmation' => 'password',
             'terms' => Jetstream::hasTermsAndPrivacyPolicyFeature(),
+            'form_rendered_at' => $this->safeFormRenderedAt(),
         ]);
 
         $this->assertAuthenticated();
@@ -150,6 +372,7 @@ class RegistrationTest extends TestCase
             'password' => 'password',
             'password_confirmation' => 'password',
             'terms' => Jetstream::hasTermsAndPrivacyPolicyFeature(),
+            'form_rendered_at' => $this->safeFormRenderedAt(),
         ]);
 
         $user = User::where('email', 'dono@example.com')->first();
@@ -188,6 +411,7 @@ class RegistrationTest extends TestCase
             'password' => 'password',
             'password_confirmation' => 'password',
             'terms' => Jetstream::hasTermsAndPrivacyPolicyFeature(),
+            'form_rendered_at' => $this->safeFormRenderedAt(),
         ]);
 
         $user = User::where('email', 'outro@example.com')->first();
@@ -209,6 +433,7 @@ class RegistrationTest extends TestCase
             'password' => 'password',
             'password_confirmation' => 'password',
             'terms' => Jetstream::hasTermsAndPrivacyPolicyFeature(),
+            'form_rendered_at' => $this->safeFormRenderedAt(),
         ]);
 
         $response->assertSessionHasErrors('salon_name');
@@ -229,6 +454,7 @@ class RegistrationTest extends TestCase
             'password' => 'password',
             'password_confirmation' => 'password',
             'terms' => Jetstream::hasTermsAndPrivacyPolicyFeature(),
+            'form_rendered_at' => $this->safeFormRenderedAt(),
         ]);
 
         $user = User::where('email', 'com-categorias@example.com')->first();
@@ -260,6 +486,7 @@ class RegistrationTest extends TestCase
             'password' => 'password',
             'password_confirmation' => 'password',
             'terms' => Jetstream::hasTermsAndPrivacyPolicyFeature(),
+            'form_rendered_at' => $this->safeFormRenderedAt(),
         ]);
 
         $user = User::where('email', 'assinante@example.com')->first();
@@ -301,6 +528,7 @@ class RegistrationTest extends TestCase
             'password' => 'password',
             'password_confirmation' => 'password',
             'terms' => Jetstream::hasTermsAndPrivacyPolicyFeature(),
+            'form_rendered_at' => $this->safeFormRenderedAt(),
         ]);
 
         $user = User::where('email', 'admin-teste@example.com')->first();
@@ -332,6 +560,7 @@ class RegistrationTest extends TestCase
             'password' => 'password',
             'password_confirmation' => 'password',
             'terms' => Jetstream::hasTermsAndPrivacyPolicyFeature(),
+            'form_rendered_at' => $this->safeFormRenderedAt(),
         ]);
     }
 
@@ -350,6 +579,7 @@ class RegistrationTest extends TestCase
             'password' => 'password',
             'password_confirmation' => 'password',
             'terms' => Jetstream::hasTermsAndPrivacyPolicyFeature(),
+            'form_rendered_at' => $this->safeFormRenderedAt(),
         ]);
 
         $user = User::where('email', 'trial-7@example.com')->first();
@@ -383,6 +613,7 @@ class RegistrationTest extends TestCase
             'password' => 'password',
             'password_confirmation' => 'password',
             'terms' => Jetstream::hasTermsAndPrivacyPolicyFeature(),
+            'form_rendered_at' => $this->safeFormRenderedAt(),
         ]);
 
         $user = User::where('email', 'trial-30@example.com')->first();
@@ -418,6 +649,7 @@ class RegistrationTest extends TestCase
             'password' => 'password',
             'password_confirmation' => 'password',
             'terms' => Jetstream::hasTermsAndPrivacyPolicyFeature(),
+            'form_rendered_at' => $this->safeFormRenderedAt(),
         ]);
 
         $user = User::where('email', 'trial-default@example.com')->first();
@@ -449,6 +681,7 @@ class RegistrationTest extends TestCase
             'password' => 'password',
             'password_confirmation' => 'password',
             'terms' => Jetstream::hasTermsAndPrivacyPolicyFeature(),
+            'form_rendered_at' => $this->safeFormRenderedAt(),
         ]);
 
         $user = User::where('email', 'audit@example.com')->first();
