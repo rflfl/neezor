@@ -26,7 +26,10 @@
  *     [ ] Status badge on the right (color matches statusColors map)
  *     [ ] Session badge "N/M" with teal-600 accent when series_id + session_number are present (smaller text-xs in chip)
  *     [ ] Red conflict badge with PhWarningCircle icon when has_conflict is true on a series appointment
+ *     [ ] Amber "Fora do horário" badge with PhWarningCircle icon when outside_availability is
+ *         true, on ANY appointment (not restricted to series, unlike the conflict badge)
  *     [ ] Tapping the conflict badge opens the edit modal with the date field focused
+ *     [ ] Tapping the outside-availability badge opens the edit modal too
  *     [ ] Tapping the whole card emits `click` (parent opens detail modal)
  *     [ ] No status action buttons visible in the chip
  *
@@ -38,7 +41,10 @@
  *     [ ] Status badge in the top-right cluster
  *     [ ] Session badge "N/M" with teal-600 accent when series_id + session_number are present (normal text in full)
  *     [ ] Red conflict badge with PhWarningCircle icon when has_conflict is true on a series appointment
+ *     [ ] Amber "Fora do horário" badge with PhWarningCircle icon when outside_availability is
+ *         true, on ANY appointment (not restricted to series, unlike the conflict badge)
  *     [ ] Tapping the conflict badge opens the edit modal with the date field focused
+ *     [ ] Tapping the outside-availability badge opens the edit modal too
  *     [ ] "Lançamento gerado" pill when status=completed AND dailyServiceEntry present
  *     [ ] PhPencil and PhTrash icon buttons in the top-right cluster
  *     [ ] Status action row (Confirmar / Iniciar / Finalizar / Faltou / Cancelar / Finalizar e Cobrar)
@@ -115,6 +121,12 @@ const sessionBadge = computed(() => {
 
 const hasConflict = computed(
   () => isSeriesAppointment.value && props.appointment.has_conflict === true,
+);
+
+// Unlike hasConflict, this is NOT restricted to series appointments — it applies to any
+// appointment that falls outside business hours or a professional's availability.
+const outsideAvailability = computed(
+  () => props.appointment.outside_availability === true,
 );
 
 const sessionAriaLabel = computed(() => {
@@ -219,6 +231,18 @@ function onFinalize(event: Event, apt: Appointment): void {
         <PhWarningCircle class="w-3 h-3" weight="fill" />
         Conflito
       </button>
+      <button
+        v-if="outsideAvailability"
+        type="button"
+        data-testid="outside-availability-badge-chip"
+        aria-live="polite"
+        :aria-label="`Fora do horário disponível — ${appointment.customer?.name}`"
+        @click.stop="onEdit($event, appointment)"
+        class="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full text-[10px] font-medium bg-warning/10 text-warning cursor-pointer hover:bg-warning/20 focus:outline-none focus-visible:ring-2 focus-visible:ring-warning/30"
+      >
+        <PhWarningCircle class="w-3 h-3" />
+        Fora do horário
+      </button>
       <span
         :class="getStatusClass(appointment.status)"
         class="px-2 py-1 rounded-full text-xs font-medium"
@@ -280,6 +304,18 @@ function onFinalize(event: Event, apt: Appointment): void {
         >
           <PhWarningCircle class="w-3 h-3" weight="fill" />
           Conflito
+        </button>
+        <button
+          v-if="outsideAvailability"
+          type="button"
+          data-testid="outside-availability-badge-full"
+          aria-live="polite"
+          :aria-label="`Fora do horário disponível — ${appointment.customer?.name}`"
+          @click.stop="onEdit($event, appointment)"
+          class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium bg-warning/10 text-warning cursor-pointer hover:bg-warning/20 focus:outline-none focus-visible:ring-2 focus-visible:ring-warning/30"
+        >
+          <PhWarningCircle class="w-3 h-3" />
+          Fora do horário
         </button>
         <span
           :class="getStatusClass(appointment.status)"

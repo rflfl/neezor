@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref, computed, onMounted } from 'vue';
 import { Head } from '@inertiajs/vue3';
-import { PhBuildings, PhCheck, PhMapPin, PhImage, PhTrash } from '@phosphor-icons/vue';
+import { PhBuildings, PhCheck, PhClock, PhMapPin, PhImage, PhTrash, PhUsers } from '@phosphor-icons/vue';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import { useApi } from '@/composables/useApi';
 import { useMask } from '@/composables/useMask';
@@ -16,7 +16,7 @@ const props = defineProps<{
 
 const isAdmin = computed(() => props.auth.user.role === 'admin');
 
-const { get: apiGet, post: apiPost } = useApi();
+const { get: apiGet, post: apiPost, put: apiPut, delete: apiDelete } = useApi();
 const { maskCnpj, maskPhone, maskCustom, unmask } = useMask();
 
 interface OrganizationData {
@@ -34,6 +34,29 @@ interface OrganizationData {
   address_state: string | null;
 }
 
+interface OrganizationMember {
+  id: number;
+  name: string;
+  email: string;
+  role: 'admin' | 'attendant';
+}
+
+interface OrganizationInvitation {
+  id: number;
+  email: string;
+  role: 'admin' | 'attendant';
+  created_at: string;
+}
+
+interface BusinessHourDay {
+  day_of_week: number;
+  is_closed: boolean;
+  opens_at: string | null;
+  closes_at: string | null;
+}
+
+const dayOfWeekLabels = ['Domingo', 'Segunda-feira', 'Terça-feira', 'Quarta-feira', 'Quinta-feira', 'Sexta-feira', 'Sábado'];
+
 const loading = ref(true);
 const saving = ref(false);
 const saved = ref(false);
@@ -43,6 +66,18 @@ const logoPreview = ref<string | null>(null);
 const logoFile = ref<File | null>(null);
 const removeLogoFlag = ref(false);
 const logoInput = ref<HTMLInputElement | null>(null);
+
+const members = ref<OrganizationMember[]>([]);
+const memberError = ref<string | null>(null);
+const invitations = ref<OrganizationInvitation[]>([]);
+const inviteForm = ref({ email: '', role: 'attendant' as 'admin' | 'attendant' });
+const inviteErrors = ref<Record<string, string>>({});
+const inviting = ref(false);
+
+const businessHours = ref<BusinessHourDay[]>([]);
+const businessHoursSaving = ref(false);
+const businessHoursSaved = ref(false);
+const businessHoursError = ref<string | null>(null);
 
 const form = ref<OrganizationData>({
   name: '',
@@ -68,6 +103,105 @@ onMounted(async () => {
     loading.value = false;
   }
 });
+
+const fetchMembers = async () => {
+  members.value = await apiGet<OrganizationMember[]>('/organization/users');
+};
+
+const fetchInvitations = async () => {
+  invitations.value = await apiGet<OrganizationInvitation[]>('/organization/invitations');
+};
+
+onMounted(() => {
+  fetchMembers();
+  fetchInvitations();
+  fetchBusinessHours();
+});
+
+const fetchBusinessHours = async () => {
+  businessHours.value = await apiGet<BusinessHourDay[]>('/organization/business-hours');
+};
+
+const saveBusinessHours = async () => {
+  businessHoursSaving.value = true;
+  businessHoursSaved.value = false;
+  businessHoursError.value = null;
+  try {
+    businessHours.value = await apiPut<BusinessHourDay[]>('/organization/business-hours', {
+      days: businessHours.value,
+    });
+    businessHoursSaved.value = true;
+    setTimeout(() => (businessHoursSaved.value = false), 3000);
+  } catch (e: any) {
+    if (e?.response?.status === 422) {
+      const errors = e.response.data.errors || {};
+      const firstKey = Object.keys(errors)[0];
+      businessHoursError.value = firstKey ? errors[firstKey][0] : 'Não foi possível salvar o horário de funcionamento.';
+    } else {
+      businessHoursError.value = 'Não foi possível salvar o horário de funcionamento.';
+    }
+  } finally {
+    businessHoursSaving.value = false;
+  }
+};
+
+const changeMemberRole = async (member: OrganizationMember, role: 'admin' | 'attendant') => {
+  const previousRole = member.role;
+  memberError.value = null;
+  try {
+    await apiPut(`/organization/users/${member.id}`, { role });
+    await fetchMembers();
+  } catch (e: any) {
+    member.role = previousRole;
+    memberError.value = e?.response?.data?.message || 'Não foi possível alterar o papel deste membro.';
+  }
+};
+
+const removeMember = async (member: OrganizationMember) => {
+  if (!confirm(`Tem certeza que deseja remover ${member.name} da equipe?`)) return;
+  memberError.value = null;
+  try {
+    await apiDelete(`/organization/users/${member.id}`);
+    await fetchMembers();
+  } catch (e: any) {
+    memberError.value = e?.response?.data?.message || 'Não foi possível remover este membro.';
+  }
+};
+
+const sendInvitation = async () => {
+  inviting.value = true;
+  inviteErrors.value = {};
+  try {
+    await apiPost('/organization/invitations', inviteForm.value);
+    inviteForm.value = { email: '', role: 'attendant' };
+    await fetchInvitations();
+  } catch (e: any) {
+    if (e?.response?.status === 422) {
+      const data = e.response.data;
+      if (data.errors) {
+        const fieldErrors: Record<string, string> = {};
+        for (const [key, messages] of Object.entries<string[]>(data.errors)) {
+          fieldErrors[key] = messages[0];
+        }
+        inviteErrors.value = fieldErrors;
+      } else if (data.message) {
+        inviteErrors.value = { email: data.message };
+      }
+    }
+  } finally {
+    inviting.value = false;
+  }
+};
+
+const cancelInvitation = async (invitation: OrganizationInvitation) => {
+  if (!confirm(`Cancelar o convite enviado para ${invitation.email}?`)) return;
+  try {
+    await apiDelete(`/organization/invitations/${invitation.id}`);
+    await fetchInvitations();
+  } catch (e: any) {
+    memberError.value = e?.response?.data?.message || 'Não foi possível cancelar este convite.';
+  }
+};
 
 const selectLogo = () => logoInput.value?.click();
 
@@ -344,6 +478,184 @@ const save = async () => {
             <span v-if="saving">Salvando...</span>
             <span v-else>Salvar</span>
           </button>
+        </div>
+
+        <!-- Business Hours -->
+        <div class="bg-white dark:bg-zinc-900 rounded-2xl border border-border/50 shadow-sm mt-6">
+          <div class="p-6 border-b border-border/50">
+            <div class="flex items-center gap-2">
+              <PhClock class="w-5 h-5 text-primary" />
+              <h2 class="text-lg font-semibold text-text dark:text-white">Horário de Funcionamento</h2>
+            </div>
+          </div>
+          <div class="p-6 space-y-4">
+            <p v-if="businessHoursError" class="text-sm text-danger bg-danger/5 border border-danger/20 rounded-lg px-4 py-2">
+              {{ businessHoursError }}
+            </p>
+
+            <div
+              v-for="day in businessHours"
+              :key="day.day_of_week"
+              class="flex flex-col sm:flex-row sm:items-center gap-3 py-2 border-b border-border/50 last:border-b-0"
+            >
+              <label class="flex items-center gap-2 w-full sm:w-48 shrink-0">
+                <input
+                  type="checkbox"
+                  :checked="!day.is_closed"
+                  :disabled="!isAdmin"
+                  @change="day.is_closed = !($event.target as HTMLInputElement).checked"
+                  class="w-4 h-4 rounded border-border text-primary focus:ring-primary/20"
+                />
+                <span class="text-sm font-medium text-text dark:text-white">{{ dayOfWeekLabels[day.day_of_week] }}</span>
+              </label>
+
+              <div v-if="!day.is_closed" class="flex items-center gap-2">
+                <input
+                  v-model="day.opens_at"
+                  type="time"
+                  :disabled="!isAdmin"
+                  class="px-3 py-1.5 rounded-lg border border-border/50 bg-surface dark:bg-zinc-800 text-text dark:text-white text-sm focus:ring-2 focus:ring-primary focus:border-transparent outline-none disabled:opacity-60"
+                />
+                <span class="text-sm text-muted">até</span>
+                <input
+                  v-model="day.closes_at"
+                  type="time"
+                  :disabled="!isAdmin"
+                  class="px-3 py-1.5 rounded-lg border border-border/50 bg-surface dark:bg-zinc-800 text-text dark:text-white text-sm focus:ring-2 focus:ring-primary focus:border-transparent outline-none disabled:opacity-60"
+                />
+              </div>
+              <span v-else class="text-sm text-muted">Fechado</span>
+            </div>
+
+            <div v-if="isAdmin" class="flex items-center justify-end gap-3 pt-2">
+              <span v-if="businessHoursSaved" class="text-sm text-success">Salvo!</span>
+              <button
+                @click="saveBusinessHours"
+                :disabled="businessHoursSaving"
+                class="inline-flex items-center gap-2 px-4 py-2 bg-primary text-white rounded-lg hover:bg-primary/90 transition-colors disabled:opacity-50"
+              >
+                <PhCheck v-if="!businessHoursSaving" class="w-4 h-4" />
+                <span v-if="businessHoursSaving">Salvando...</span>
+                <span v-else>Salvar</span>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Team -->
+        <div class="bg-white dark:bg-zinc-900 rounded-2xl border border-border/50 shadow-sm mt-6">
+          <div class="p-6 border-b border-border/50">
+            <div class="flex items-center gap-2">
+              <PhUsers class="w-5 h-5 text-primary" />
+              <h2 class="text-lg font-semibold text-text dark:text-white">Equipe</h2>
+            </div>
+          </div>
+          <div class="p-6 space-y-6">
+            <p v-if="memberError" class="text-sm text-danger bg-danger/5 border border-danger/20 rounded-lg px-4 py-2">
+              {{ memberError }}
+            </p>
+
+            <!-- Member list -->
+            <div class="space-y-2">
+              <div
+                v-for="member in members"
+                :key="member.id"
+                class="flex items-center justify-between gap-4 px-4 py-3 rounded-lg border border-border/50"
+              >
+                <div class="min-w-0">
+                  <p class="text-sm font-medium text-text dark:text-white truncate">{{ member.name }}</p>
+                  <p class="text-sm text-muted truncate">{{ member.email }}</p>
+                </div>
+                <div class="flex items-center gap-2 shrink-0">
+                  <select
+                    v-if="isAdmin"
+                    :value="member.role"
+                    @change="changeMemberRole(member, ($event.target as HTMLSelectElement).value as 'admin' | 'attendant')"
+                    class="px-3 py-1.5 rounded-lg border border-border/50 bg-surface dark:bg-zinc-800 text-text dark:text-white text-sm focus:ring-2 focus:ring-primary focus:border-transparent outline-none"
+                  >
+                    <option value="admin">Admin</option>
+                    <option value="attendant">Atendente</option>
+                  </select>
+                  <span v-else class="text-sm text-muted">
+                    {{ member.role === 'admin' ? 'Admin' : 'Atendente' }}
+                  </span>
+                  <button
+                    v-if="isAdmin"
+                    @click="removeMember(member)"
+                    class="p-2 text-muted hover:text-danger transition-colors"
+                    title="Remover"
+                  >
+                    <PhTrash class="w-4 h-4" />
+                  </button>
+                </div>
+              </div>
+              <p v-if="members.length === 0" class="text-sm text-muted">Nenhum membro encontrado.</p>
+            </div>
+
+            <template v-if="isAdmin">
+              <!-- Invite form -->
+              <div class="pt-4 border-t border-border/50">
+                <h3 class="text-sm font-medium text-text dark:text-white mb-3">Convidar Membro</h3>
+                <div class="grid grid-cols-1 sm:grid-cols-[1fr_auto_auto] gap-3 items-start">
+                  <div>
+                    <input
+                      v-model="inviteForm.email"
+                      type="email"
+                      placeholder="email@exemplo.com"
+                      class="w-full px-4 py-2 rounded-lg border border-border/50 bg-surface dark:bg-zinc-800 text-text dark:text-white focus:ring-2 focus:ring-primary focus:border-transparent outline-none"
+                    />
+                    <p v-if="inviteErrors.email" class="mt-1 text-sm text-danger">{{ inviteErrors.email }}</p>
+                  </div>
+                  <div>
+                    <select
+                      v-model="inviteForm.role"
+                      class="px-4 py-2 rounded-lg border border-border/50 bg-surface dark:bg-zinc-800 text-text dark:text-white focus:ring-2 focus:ring-primary focus:border-transparent outline-none"
+                    >
+                      <option value="admin">Admin</option>
+                      <option value="attendant">Atendente</option>
+                    </select>
+                    <p v-if="inviteErrors.role" class="mt-1 text-sm text-danger">{{ inviteErrors.role }}</p>
+                  </div>
+                  <button
+                    @click="sendInvitation"
+                    :disabled="inviting"
+                    class="inline-flex items-center justify-center gap-2 px-4 py-2 bg-primary text-white rounded-lg hover:bg-primary/90 transition-colors disabled:opacity-50"
+                  >
+                    <span v-if="inviting">Enviando...</span>
+                    <span v-else>Convidar</span>
+                  </button>
+                </div>
+              </div>
+
+              <!-- Pending invitations -->
+              <div class="pt-4 border-t border-border/50">
+                <h3 class="text-sm font-medium text-text dark:text-white mb-3">Convites Pendentes</h3>
+                <div class="space-y-2">
+                  <div
+                    v-for="invitation in invitations"
+                    :key="invitation.id"
+                    class="flex items-center justify-between gap-4 px-4 py-3 rounded-lg border border-border/50"
+                  >
+                    <div class="min-w-0">
+                      <p class="text-sm font-medium text-text dark:text-white truncate">{{ invitation.email }}</p>
+                      <p class="text-sm text-muted">
+                        {{ invitation.role === 'admin' ? 'Admin' : 'Atendente' }} · enviado em
+                        {{ new Date(invitation.created_at).toLocaleDateString('pt-BR') }}
+                      </p>
+                    </div>
+                    <button
+                      @click="cancelInvitation(invitation)"
+                      class="p-2 text-muted hover:text-danger transition-colors shrink-0"
+                      title="Cancelar convite"
+                    >
+                      <PhTrash class="w-4 h-4" />
+                    </button>
+                  </div>
+                  <p v-if="invitations.length === 0" class="text-sm text-muted">Nenhum convite pendente.</p>
+                </div>
+              </div>
+            </template>
+          </div>
         </div>
       </div>
     </div>

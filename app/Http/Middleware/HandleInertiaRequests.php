@@ -94,6 +94,10 @@ class HandleInertiaRequests extends Middleware
                     'role' => $user->getRoleForOrganization($tenant),
                     'organization_id' => $tenant?->id,
                     'is_super_admin' => $user->isSuperAdmin(),
+                    'organizations' => $user->organizations()
+                        ->select('organizations.id', 'organizations.name')
+                        ->orderBy('organizations.name')
+                        ->get(),
                 ] : null,
                 'organization' => $tenant ? [
                     'id' => $tenant->id,

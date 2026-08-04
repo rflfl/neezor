@@ -31,6 +31,7 @@ export interface Appointment {
   session_number?: number | null;
   sessions_total?: number | null;
   has_conflict?: boolean;
+  outside_availability?: boolean;
   is_first_session?: boolean;
 }
 

@@ -183,6 +183,72 @@ desconto em R$ num atendimento futuro. Ver
 - Pendente: exercitar o fluxo completo visualmente num browser (mesmo padrão dos itens anteriores
   sem ferramenta de browser disponível)
 
+## v0.7.1 — Cash Reconciliation 🟢
+
+Shipped em 2026-08-01 (branch `feature/cash-reconciliation`, ainda não mergeada em `develop`).
+Reintroduz a "conferência de faturamento" pedida pelo cliente após a remoção do módulo de Caixa
+(v0.5.3) — sem reviver a sessão abrir/fechar que travava lançamentos. Ver
+`.specs/features/cash-reconciliation/spec.md` e AD-010 em `STATE.md`.
+
+- `cash_reconciliations`: registro imutável (`expected_amount` calculado + `counted_amount`
+  informado + `difference_amount`), sem rota de update/delete — mesmo padrão de
+  `loyalty_point_transactions`
+- `POST/GET /api/cash-reconciliations` — qualquer membro da organização cria/vê
+- Nova aba "Conferência" em `/relatorios`
+- Garantia testada explicitamente: criar uma conferência nunca bloqueia, e nunca é bloqueada por,
+  lançamentos de `CashTransaction`/`DailyServiceEntry`
+
+## v0.7.2 — Organization User Management 🟢
+
+Shipped em 2026-08-01 (branch `feature/organization-user-management`, ainda não mergeada em
+`develop`). Primeiro item da sequência priorizada da análise de PO desta sessão. `OrganizationUserController`
+era só-leitura — agora o admin convida por e-mail, promove/rebaixa e remove membros, e usuários com
+mais de uma organização podem trocar de contexto ativo. Ver
+`.specs/features/organization-user-management/{spec,design,tasks}.md` e AD-011 em `STATE.md`.
+
+- `organization_invitations`: token opaco (hash sha256, expira em 7 dias), aceite cobre os 3
+  cenários (conta nova / conta existente logada / conta existente deslogada)
+- `PUT/DELETE /api/organization/users/{id}` — troca de role e remoção, com guarda de último-admin
+- Achado corrigido no processo: `UserCurrentOrganizationFinder` checava só o status da organização,
+  não se o usuário ainda pertencia a ela — inofensivo até esta feature tornar remoção alcançável;
+  corrigido junto (limpa `current_organization_id` na remoção)
+- Seletor de organização no header (`POST /api/organization/switch`) — adicionado depois do escopo
+  original a pedido do usuário, por ser a primeira feature a tornar multi-organização alcançável
+- **Correções de documentação encontradas no processo**: o scheduler de lembretes de agendamento já
+  estava ligado (`routes/console.php`), e e-mail transacional já funciona (`AppointmentConfirmation`,
+  `MonthlyReport`) — o item "E-mails transacionais (Resend)" abaixo estava desatualizado, removido daqui
+
+## v0.8.0 — Professional Availability 🟢
+
+Shipped em 2026-08-01 (branch `feature/professional-availability`, ainda não mergeada em
+`develop`). Segundo item da sequência priorizada de PO (invite/gestão de usuários → disponibilidade
+do profissional → agendamento público). Ver
+`.specs/features/professional-availability/{spec,design,tasks}.md` e AD-012 em `STATE.md`.
+
+- `business_hours` (grade semanal do salão, admin-only) + `professional_time_blocks` (folgas
+  pontuais, qualquer membro pode gerenciar)
+- `AvailabilityChecker`: serviço reutilizável de disponibilidade — pensado desde já para o
+  agendamento público (próximo item) reusar como bloqueio rígido; nesta feature é só informativo
+  (`outside_availability` na agenda interna, nunca bloqueia)
+- Corrigido de brinde um bug real: `has_conflict` só detectava `starts_at` idêntico, não
+  sobreposição real de horário (`Appointment::computeHasConflict`)
+
+## v0.9.0 — Public Booking 🟢
+
+Shipped em 2026-08-01 (branch `feature/public-booking`, ainda não mergeada em `develop`). Terceiro
+e último item da sequência priorizada de PO desta sessão (invite/gestão de usuários →
+disponibilidade do profissional → agendamento público — sequência completa). Ver
+`.specs/features/public-booking/{spec,design,tasks}.md` e AD-013 em `STATE.md`.
+
+- `GET /agendar/{slug}` (link público por organização, sem login) — serviço → profissional →
+  horário real disponível → dados do cliente + consentimento LGPD → confirmação
+- `AvailabilityChecker` (AD-012) finalmente usado como **bloqueio rígido** — revalidado no momento
+  da confirmação, não só na listagem, cobrindo condição de corrida
+- `AppointmentCreated` reaproveitado de graça: e-mail de confirmação + notificação de admin já
+  disparam sem código novo
+- Refactor de brinde: `buildServiceSnapshot` (cálculo de comissão/`ends_at`) virou trait
+  compartilhada entre a agenda interna e o agendamento público, evitando a fórmula divergir
+
 ## Backlog
 
 ### v0.6.0 — Customer engagement
@@ -190,7 +256,6 @@ desconto em R$ num atendimento futuro. Ver
 
 ### v1.0.0 — Polish & scale
 - Real-time (Laravel Reverb) para agenda partilhada
-- E-mails transacionais (Resend)
 - API pública para integrações
 
 ## Cross-cutting

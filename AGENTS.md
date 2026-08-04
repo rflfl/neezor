@@ -144,6 +144,10 @@ Console cross-tenant em `/admin/*` para o founder. **Promoção apenas via CLI**
 
 ## Pendências conhecidas
 
-- Real-time (Laravel Reverb) — não implementado
-- E-mails transacionais (Resend) — não implementado
-- Relatórios em PDF — não implementado
+- Real-time (Laravel Reverb) — não implementado (sem `Broadcast::`/`ShouldBroadcast` no código; `BROADCAST_CONNECTION` default é `log`)
+
+E-mails transacionais (Resend) e relatórios em PDF **já estão implementados** — não são mais
+pendências. Ver `app/Mail/` (confirmação/status de agendamento disparam via listener de evento,
+lembretes e relatório mensal são agendados em `routes/console.php`) e
+`ReportsController::pdf()` (`GET /reports/pdf`, via `barryvdh/laravel-dompdf`). Esta lista estava
+desatualizada até 2026-08-01 — confirme no código antes de confiar cegamente nela.

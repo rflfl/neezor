@@ -1,11 +1,202 @@
 # State
 
-**Last Updated:** 2026-07-21T15:00:00-03:00
-**Current Work:** Shipped v0.7.0 Loyalty Points Program (T1-T11 all done). See AD-009.
+**Last Updated:** 2026-08-02T01:00:00-03:00
+**Current Work:** Shipped Public Booking (self-scheduling link at `/agendar/{slug}`) on branch
+`feature/public-booking` (not yet merged to `develop`). See AD-013. Third and last item of this
+session's PO priority sequence (invite/manage users [AD-011] → professional availability [AD-012]
+→ public booking [AD-013]) — sequence complete.
 
 ---
 
 ## Recent Decisions (Last 60 days)
+
+### AD-013: Public Booking — self-scheduling link, AvailabilityChecker as a hard block (2026-08-01)
+
+**Decision:** Built the public self-scheduling flow the whole session's PO sequence was leading
+to: `GET /agendar/{slug}` (Inertia, no auth) shows the org + active services + active
+professionals; `GET /api/public/{slug}/availability` lists real open slots via a new
+`AvailableSlotFinder` service (generates candidates stepped by the service's `duration_minutes`
+from `opens_at`, filters through `AvailabilityChecker::isAvailable()`); `POST
+/api/public/{slug}/appointments` **revalidates availability at write time** (the hard block AD-012
+was built for — advisory-only there, rejecting here) before creating anything. Full spec/design/
+tasks at `.specs/features/public-booking/{spec,design,tasks}.md`.
+**Key reuse, not rebuild:** `AppointmentCreated`'s two existing listeners
+(`SendAppointmentConfirmation`, `NotifyAdminsOfNewAppointment`) fire on the public-created
+appointment with zero new code — confirmed via a dedicated test
+(`test_store_queues_confirmation_email_and_admin_notification`).
+**Two research findings that shaped the design, both flagged in spec.md before writing any code:**
+1. `AppointmentPolicy::create()` requires an authenticated `User` — unusable for an anonymous
+   flow. `PublicBookingController` resolves the `Organization` by slug and calls
+   `TenantManager::setCurrentTenant()` manually, unlike `OrganizationInvitationAcceptController`
+   (AD-011) which deliberately avoids setting tenant since it looks up by token *across*
+   organizations — here the org is already known from the slug, so setting tenant up front is the
+   right call, not the wrong one.
+2. `ConsentLog` (existing LGPD consent ledger) is `user_id NOT NULL` — can't capture consent from
+   a `Customer`, who never has an account. Built a separate `customer_consents` table rather than
+   retrofitting a legally-sensitive table already in production with nullable dual-FKs.
+**Refactor along the way:** `AppointmentController::buildServiceSnapshot()` (private, computes
+`ends_at` + commission split from a `Service`) was extracted into a `BuildsAppointmentSnapshot`
+trait so `PublicBookingController` doesn't duplicate — and risk silently diverging from — that
+formula. Pure extraction, verified via the full existing `AppointmentController` test suite (173
+tests) staying green with zero changes.
+**Process note:** first fully "no surprises" feature of the three built this session — no
+mid-execution scope corrections, no flaky-test investigation, no dependency the Design phase
+missed. Likely because it's the one built with the most upstream groundwork already in place
+(AvailabilityChecker, BusinessHour, ProfessionalTimeBlock all shipped in AD-012 specifically to
+make this straightforward). One near-miss caught before it became a bug: hardcoded a fixed past
+date ('2026-06-09') in test fixtures copied from AD-012's AvailabilityChecker tests, which don't
+care about past/future — but this feature's `after_or_equal:today` validation does. Caught
+immediately by the RED/GREEN cycle (tests failed with a validation error, not a logic bug), fixed
+by computing a dynamic future Tuesday instead.
+**Impact:** New table `customer_consents`, new `AvailableSlotFinder`/`BuildsAppointmentSnapshot`,
+new `PublicBookingController`, new `PublicBooking/Show.vue` (4-step wizard: service → professional
+→ date/slot → customer info + consent). `composer run test`: 1573 passed, 8 skipped, 0 failed.
+**Pending:** not yet merged to `develop`; visual browser walkthrough still pending (same recurring
+gap as AD-009 through AD-012 — worth actually addressing at some point rather than repeating the
+same caveat five times).
+
+### AD-012: Professional Availability — business hours + time blocks, advisory-only for now (2026-08-01)
+
+**Decision:** Built salon-wide weekly business hours (`business_hours`, 7 rows/org, admin-only
+write) and per-professional one-off time blocks (`professional_time_blocks`, whole-day or a
+specific window, any org member can manage — reuses `ProfessionalPolicy::update()`, no new Policy
+class), combined into a new `AvailabilityChecker` service (`isAvailable()`/`unavailabilityReason()`
+returning `salon_closed`|`outside_business_hours`|`professional_blocked`|`professional_booked`|
+`null`) and a batch `Collection::loadAvailability()` macro mirroring the existing `loadHasConflict`
+N+1-avoidance pattern. Wired into `AppointmentController` as a new `outside_availability` field —
+**advisory only**, never blocks create/update, exactly like the existing `has_conflict` badge. Full
+spec/design/tasks at `.specs/features/professional-availability/{spec,design,tasks}.md`.
+**Key finding, fixed along the way (G4):** `Appointment::computeHasConflict()` (and the
+`loadHasConflict` macro) compared `starts_at` for exact equality, not real interval overlap — two
+series appointments at 10:00-11:00 and 10:30-11:30 for the same professional genuinely overlap but
+weren't flagged. Fixed to `o.starts_at < this.ends_at AND o.ends_at > this.starts_at`, scope
+unchanged (still series-only — `outside_availability` is the new, broader, non-series-scoped
+concept; `AvailabilityChecker` does its own overlap check rather than calling
+`computeHasConflict()`, deliberately not reusing the series-scoped one).
+**Process notes:**
+1. Fixing the overlap math required a prerequisite fix to `AppointmentFactory`: `ends_at` was
+   computed from the factory's own internally-random `starts_at` in `definition()`, so a test
+   overriding only `starts_at` left `ends_at` stale — invisible under the old exact-match bug,
+   would have made every new overlap test flaky. Fixed via `afterMaking()` recomputing `ends_at`
+   from the final attributes (commit `27ed4f23`).
+2. A *second*, subtler flake surfaced during the T12 full-suite gate: `loadHasConflict`'s
+   `$seriesAppointments` filter excludes candidates by their **own** status
+   (`cancelled`/`no_show`), separately from `computeHasConflict()`'s filtering of the *other*
+   appointment's status — an existing, undocumented distinction. Two appointments in a new bulk
+   test didn't pin an explicit `status`, so `AppointmentFactory`'s random default occasionally
+   excluded one from evaluation (~40% failure rate). The first full-suite occurrence was wrongly
+   written off as unrelated noise in the `loadAvailability` commit message; it recurred on the next
+   full run, was actually investigated this time, and traced to the real cause (commit `cd551c8a`).
+   **Lesson for next time:** a test failure that "doesn't reproduce in isolation" but occurs in a
+   full-suite run is not evidence of harmless flakiness — it's evidence the reproduction attempt
+   was too shallow (isolated runs happened to get lucky too, on the first attempt). Rerun several
+   times, isolated, before writing anything off.
+3. T9/T10/T11 (frontend) were delegated to 3 parallel sub-agents, same pattern as the previous two
+   features — but all three failed mid-task on the session's usage limit before committing
+   anything (one left a single harmless uncommitted import-line edit, discarded). Finished all
+   three directly instead; same deliverables, same gate checks. Worth remembering: parallel
+   sub-agent delegation consumes from the same session budget as direct work, and a long session
+   with two prior full-feature builds already behind it may not have budget left for a third
+   round of delegation — check budget/time-of-day before assuming sub-agents are "free" parallelism.
+**Impact:** New tables `business_hours`/`professional_time_blocks`, new
+`AvailabilityChecker` service, new `BusinessHourController`/`ProfessionalTimeBlockController`,
+`outside_availability` wired into `AppointmentController` (index/show/update/storeSeries) and
+`AppointmentCard.vue` (new amber badge, unlike the red conflict badge not restricted to series
+appointments), new "Horário de Funcionamento" section in `Organization.vue`, new time-block modal
+in `Professionals.vue`. `composer run test`: 1554 passed, 8 skipped, 0 failed.
+**Pending:** not yet merged to `develop`; visual browser walkthrough still pending (same recurring
+gap as AD-009/AD-010/AD-011).
+
+### AD-011: Organization User Management — invite by email, roles, removal, org switcher (2026-08-01)
+
+**Decision:** Built full team management for the multi-tenant app: `OrganizationUserController`
+was previously read-only (`index()` only — no way to invite, promote/demote, or remove anyone).
+Added invite-by-email (`OrganizationInvitation` model, opaque 64-char token hashed with SHA-256,
+7-day expiry, same shape as `ImpersonationToken` but with an accept/revoke ledger instead of
+single-use — mirrors that precedent rather than reinventing it), a public accept flow covering 3
+scenarios (new account, existing account already logged in as the invited email, existing account
+not logged in — the last one sets `session('url.intended')` by hand since the accept route isn't
+behind the `auth` middleware that would normally do that), role change + removal with a last-admin
+guard, and — because this is the first feature to make multi-org membership actually reachable — an
+organization switcher (header dropdown + `POST /api/organization/switch`, only rendered when a user
+belongs to more than one org). Full spec/design/tasks at
+`.specs/features/organization-user-management/{spec,design,tasks}.md`.
+**Key technical finding:** `UserCurrentOrganizationFinder` resolves `current_organization_id` by
+checking only the target organization's `status`, never whether the user still belongs to it. This
+was harmless before (nothing could remove a user from an org), but member removal is exactly the
+feature that makes it reachable — fixed by clearing/reassigning `current_organization_id` on
+removal (ORGU-03, tested).
+**Key technical decision:** invitation lookups (`OrganizationInvitation::where('token_hash', ...)`)
+explicitly call `->withoutGlobalScope('organization')`. The `BelongsToOrganization` trait's scope is
+a no-op with no tenant set, which is true for a real guest request in production — but
+`Tests\TestCase::setUp()` always pre-sets a default tenant for test convenience, so tests silently
+failed to find invitations belonging to a *different* test-created org until the scope was
+explicitly bypassed. Worth remembering for any future public/guest-facing controller that queries a
+`BelongsToOrganization` model by something other than the current tenant.
+**Corrections made mid-session:** two claims from earlier in this session's PO analysis turned out
+to be wrong on closer inspection — the appointment-reminder scheduler was already wired in
+`routes/console.php` (Laravel 11+ moved scheduling there from `app/Console/Kernel.php`, which is
+what an earlier grep had checked instead), and transactional e-mail is more built-out than
+`CLAUDE.md`'s "Known Gaps" section suggests (`AppointmentConfirmation` already fires via event
+listener, `MonthlyReport` is already scheduled). Neither `CLAUDE.md` nor `AGENTS.md` has been
+corrected yet — flagged here so it isn't lost.
+**Scope decision made mid-conversation, not upfront:** the org-switcher (ORGU-06) wasn't in the
+original spec — it was added after the user pushed back on treating "no way to switch active org"
+as pre-existing/out-of-scope, correctly pointing out that this feature is what makes the gap
+reachable for the first time. Bundled as a P2 story in the same spec rather than a separate feature,
+since it's small (one endpoint, one dropdown) and tightly coupled to ORGU-02/03.
+**Process note:** same branch-hygiene mistake as AD-010 happened again — the first commit
+(spec+design+tasks docs) landed on `develop` before the feature branch was created, caught and
+moved with `git branch` + `git reset --hard origin/develop` before any further work (safe only
+because nothing had been pushed). Also found during Tasks execution: T3 (`store()`, invite
+creation) needs `URL::temporarySignedRoute('invitations.show', ...)`, and that named route is only
+defined in T4 — a real dependency the Design phase missed by scoping T3 as depending only on
+T1/T2. Executed T4 before T3 to resolve it; tasks.md updated to record this rather than silently
+reordering.
+**Impact:** New table `organization_invitations`, new model/policy-free (uses the same inline
+`abort_if(!$user->isAdmin(...))` guard as `OrganizationController::update()`, no dedicated Policy
+class) controllers (`OrganizationInvitationController`, `OrganizationInvitationAcceptController`,
+`OrganizationSwitchController`), extended `OrganizationUserController` (update/destroy),
+`auth.user.organizations` added to Inertia shared props, new `Equipe` section in `Organization.vue`,
+new public `Pages/Invitations/Accept.vue`, new org-switcher dropdown in `AppLayout.vue`.
+`composer run test`: 1516 passed, 8 skipped, 0 failed. Frontend tasks (T7/T8/T9) were delegated to 3
+parallel sub-agents (genuinely disjoint `.vue` files, no shared-file risk) with fully self-contained
+prompts (exact API contracts, exact files to read for visual precedent, exact gate-check and commit
+instructions); all three passed gate checks and were spot-checked by hand afterward rather than
+trusted blindly.
+**Pending:** not yet merged to `develop`; visual browser walkthrough still pending (same recurring
+gap as AD-009/AD-010).
+
+### AD-010: Cash Reconciliation — brought back "conferência" without reviving the CashRegister session gate (2026-08-01)
+
+**Decision:** Client asked for the ability to reconcile revenue (expected vs. counted) that was
+lost when `CashRegister` was removed (`remove-cash-register-session`, PR #55) — but the removal's
+whole point was that the open/close session gate blocked writes for zero benefit. Built a narrower
+replacement instead of reviving the session concept: a new `cash_reconciliations` table — one
+immutable snapshot row per reconciliation (`expected_amount` calculated from paid
+`DailyServiceEntry` + `CashTransaction` in a date range, `counted_amount` entered manually,
+`difference_amount` derived), created via `POST /api/cash-reconciliations` with **no update/delete
+route at all** (`apiResource(...)->only(['index','store'])`) — same append-only-ledger pattern as
+`loyalty_point_transactions`/`audit_logs`, no soft deletes. Scope = total revenue across all
+payment methods (not just physical cash — the client's original pain was never about counting
+cash drawers). Any org member can create/view (matches `CashTransactionPolicy`). UI: new
+"Conferência" tab in `Reports.vue`, 6th tab alongside resumo/despesas/pagamentos/transacoes/
+desempenho.
+**Reason:** The non-negotiable constraint carried over from the removal spec — creating a
+reconciliation must never block, and must never be blocked by, any `CashTransaction`/
+`DailyServiceEntry` write. Explicitly tested (`test_creating_a_reconciliation_does_not_block_
+subsequent_cash_writes`).
+**Impact:** New table/model/policy/request/controller (`CashReconciliation*`), 2 new routes,
+10 new Feature tests (`tests/Feature/Api/CashReconciliationTest.php`). `composer run test`:
+1472 passed, 8 skipped, 0 failed. Full spec at `.specs/features/cash-reconciliation/spec.md`.
+**Process note:** Work started directly on `develop` by mistake (first commit landed there before
+being caught and moved) — the spec itself documented the intended branch
+(`feature/cash-reconciliation`) but the branch wasn't actually created first. Moved the commit
+after the fact with `git branch` + `git reset --hard origin/develop` (safe here only because
+nothing had been pushed yet). Lesson: create the feature branch as the very first step of Execute,
+before the first file write, not after.
+**Pending:** Not yet merged to `develop`; visual browser walkthrough still pending (same recurring
+gap as AD-009).
 
 ### AD-009: Loyalty Points Program — gross_amount becomes net to keep reports correct for free (2026-07-21)
 

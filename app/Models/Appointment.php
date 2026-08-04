@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Models\Concerns\BelongsToOrganization;
+use App\Services\AvailabilityChecker;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -32,7 +33,7 @@ class Appointment extends Model
         'daily_service_entry_id',
     ];
 
-    protected $appends = ['session_number', 'sessions_total', 'has_conflict', 'is_first_session'];
+    protected $appends = ['session_number', 'sessions_total', 'has_conflict', 'is_first_session', 'outside_availability'];
 
     protected $casts = [
         'appointment_date' => 'date',
@@ -159,12 +160,28 @@ class Appointment extends Model
         return $this->computeHasConflict();
     }
 
+    public function getOutsideAvailabilityAttribute(): bool
+    {
+        if (array_key_exists('outside_availability', $this->attributes) && $this->attributes['outside_availability'] !== null) {
+            return (bool) $this->attributes['outside_availability'];
+        }
+
+        return ! app(AvailabilityChecker::class)->isAvailable(
+            $this->professional,
+            $this->normalizeAppointmentDateStr(),
+            $this->normalizeStartsAtStr(),
+            $this->normalizeEndsAtStr(),
+            excludeAppointmentId: $this->id,
+        );
+    }
+
     public function computeHasConflict(): bool
     {
         return static::query()
             ->where('professional_id', $this->professional_id)
             ->whereDate('appointment_date', $this->normalizeAppointmentDateStr())
-            ->where('starts_at', $this->normalizeStartsAtStr())
+            ->where('starts_at', '<', $this->normalizeEndsAtStr())
+            ->where('ends_at', '>', $this->normalizeStartsAtStr())
             ->where('id', '!=', $this->id)
             ->whereNull('deleted_at')
             ->whereNotIn('status', ['cancelled', 'no_show'])
@@ -183,5 +200,12 @@ class Appointment extends Model
         return $this->starts_at instanceof \DateTimeInterface
             ? $this->starts_at->format('H:i')
             : (string) $this->starts_at;
+    }
+
+    private function normalizeEndsAtStr(): string
+    {
+        return $this->ends_at instanceof \DateTimeInterface
+            ? $this->ends_at->format('H:i')
+            : (string) $this->ends_at;
     }
 }

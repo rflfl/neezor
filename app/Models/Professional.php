@@ -39,4 +39,9 @@ class Professional extends Model
     {
         return $this->hasMany(DailyServiceEntry::class);
     }
+
+    public function timeBlocks()
+    {
+        return $this->hasMany(ProfessionalTimeBlock::class);
+    }
 }
