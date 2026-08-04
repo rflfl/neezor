@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, onUnmounted } from 'vue';
-import { Link } from '@inertiajs/vue3';
+import { Head, Link } from '@inertiajs/vue3';
 
 interface Plan {
   slug: string;
@@ -67,6 +67,9 @@ function toggleFaq(index: number) {
 </script>
 
 <template>
+  <Head>
+    <title>Neezor — Sistema para Salão de Beleza: Agenda, Caixa e Comissões</title>
+  </Head>
   <div class="lp-root">
     <!-- ================= HEADER ================= -->
     <header class="site-header" :class="{ scrolled: isScrolled }">
