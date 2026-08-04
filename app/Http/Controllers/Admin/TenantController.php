@@ -47,7 +47,7 @@ class TenantController extends Controller
                 });
             })
             ->withCount('users')
-            ->withExists(['users as has_owner' => fn ($q) => $q->wherePivot('role', 'admin')])
+            ->withExists(['users as has_owner' => fn ($q) => $q->where('organization_user.role', 'admin')])
             ->orderBy('created_at', 'desc')
             ->paginate(20);
 
