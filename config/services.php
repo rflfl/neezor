@@ -41,4 +41,8 @@ return [
         'min_score' => (float) env('RECAPTCHA_MIN_SCORE', 0.5),
     ],
 
+    'clarity' => [
+        'project_id' => env('VITE_CLARITY_PROJECT_ID'),
+    ],
+
 ];

@@ -37,12 +37,21 @@ class SecurityHeaders
         $recaptchaEnabled = (bool) config('services.recaptcha.site_key');
         $recaptchaOrigins = ' https://www.google.com https://www.gstatic.com';
 
+        // Microsoft Clarity (heatmaps/session recordings) only loads client-side
+        // after the user opts in via the cookie consent banner (useCookieConsent),
+        // but the CSP still needs to allow its origins whenever a project id is
+        // configured, otherwise the script load and beacon calls are blocked.
+        $clarityEnabled = (bool) config('services.clarity.project_id');
+        $clarityOrigins = ' https://www.clarity.ms https://*.clarity.ms';
+
         $scriptSrc = "'self' 'unsafe-inline' 'unsafe-eval' https://static.cloudflareinsights.com"
             .($isDev ? ' '.$viteHost : '')
-            .($recaptchaEnabled ? $recaptchaOrigins : '');
+            .($recaptchaEnabled ? $recaptchaOrigins : '')
+            .($clarityEnabled ? $clarityOrigins : '');
         $connectSrc = "'self' https://static.cloudflareinsights.com"
             .($isDev ? ' '.$viteWsHost.' '.$viteHost : '')
-            .($recaptchaEnabled ? ' https://www.google.com' : '');
+            .($recaptchaEnabled ? ' https://www.google.com' : '')
+            .($clarityEnabled ? $clarityOrigins : '');
         // reCAPTCHA v3 renders its badge/challenge in an iframe from google.com;
         // without an explicit frame-src it falls back to default-src 'self' and
         // the widget silently fails to load.
