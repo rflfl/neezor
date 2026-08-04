@@ -42,7 +42,7 @@ return new class extends Migration
             $table->foreignId('expense_category_id')->constrained('expense_categories')->cascadeOnDelete();
             $table->foreignId('monthly_expense_id')->constrained('monthly_expenses')->cascadeOnDelete();
             $table->timestamps();
-            $table->unique(['expense_category_id', 'monthly_expense_id'], 'expense_category_monthly_expense_unique');
+            $table->unique(['expense_category_id', 'monthly_expense_id'], 'expense_cat_monthly_expense_unique');
             $table->index('monthly_expense_id');
         });
     }
