@@ -9,6 +9,7 @@ use App\Models\User;
 use App\Multitenancy\OrganizationSlugService;
 use App\Services\Billing\BillingProvider;
 use App\Services\LegalService;
+use App\Services\RecaptchaVerifier;
 use App\Services\TenantManager;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -21,10 +22,18 @@ class CreateNewUser implements CreatesNewUsers
 {
     use PasswordValidationRules;
 
+    /**
+     * Anti-bot floor: real users take at least this long to fill the form
+     * (name, salon, email, password, confirmation). Headless-browser bots
+     * that fill and submit instantly land under this and get rejected.
+     */
+    private const MIN_SUBMIT_MS = 1000;
+
     public function __construct(
         protected LegalService $legalService,
         protected BillingProvider $billing,
         protected OrganizationSlugService $slugService,
+        protected RecaptchaVerifier $recaptcha,
     ) {}
 
     /**
@@ -34,7 +43,7 @@ class CreateNewUser implements CreatesNewUsers
      */
     public function create(array $input): User
     {
-        Validator::make($input, [
+        $validator = Validator::make($input, [
             'name' => ['required', 'string', 'max:255'],
             'salon_name' => ['required', 'string', 'max:255'],
             'phone' => ['nullable', 'string', 'max:20'],
@@ -42,9 +51,34 @@ class CreateNewUser implements CreatesNewUsers
             'email' => ['required', 'string', 'email', 'max:255', 'unique:users'],
             'password' => $this->passwordRules(),
             'terms' => Jetstream::hasTermsAndPrivacyPolicyFeature() ? ['accepted', 'required'] : '',
+            // Honeypot: hidden field real users never see or fill; bots that
+            // blindly populate every input in the form trip this.
+            'website' => ['prohibited'],
+            'form_rendered_at' => ['nullable', 'integer'],
+            'recaptcha_token' => ['nullable', 'string'],
         ], [
             'salon_name.required' => 'O nome do salão é obrigatório.',
-        ])->validate();
+        ]);
+
+        $validator->after(function ($validator) use ($input) {
+            if ($this->submittedTooFast($input)) {
+                $validator->errors()->add('email', 'Não foi possível completar o registro. Tente novamente.');
+
+                return;
+            }
+
+            $recaptchaOk = $this->recaptcha->verify(
+                $input['recaptcha_token'] ?? null,
+                'register',
+                request()->ip(),
+            );
+
+            if (! $recaptchaOk) {
+                $validator->errors()->add('email', 'Não foi possível completar o registro. Tente novamente.');
+            }
+        });
+
+        $validator->validate();
 
         return DB::transaction(function () use ($input) {
             $user = User::create([
@@ -83,5 +117,21 @@ class CreateNewUser implements CreatesNewUsers
 
             return $user->fresh();
         });
+    }
+
+    /**
+     * @param  array<string, mixed>  $input
+     */
+    private function submittedTooFast(array $input): bool
+    {
+        $renderedAt = $input['form_rendered_at'] ?? null;
+
+        if (! is_numeric($renderedAt)) {
+            return true;
+        }
+
+        $elapsedMs = (int) round(microtime(true) * 1000) - (int) $renderedAt;
+
+        return $elapsedMs < self::MIN_SUBMIT_MS;
     }
 }

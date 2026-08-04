@@ -107,6 +107,9 @@ class HandleInertiaRequests extends Middleware
             ],
             'impersonation' => $impersonation,
             'billing' => $billing,
+            'recaptcha' => [
+                'site_key' => config('services.recaptcha.site_key'),
+            ],
         ];
     }
 }

@@ -34,10 +34,19 @@ class SecurityHeaders
         // No *.asaas.com allowance: the browser never loads Asaas scripts or
         // connects to Asaas directly — card/subscribe data goes through our
         // own backend (see CardResumeNotSupportedException / STATE.md B-001).
+        $recaptchaEnabled = (bool) config('services.recaptcha.site_key');
+        $recaptchaOrigins = ' https://www.google.com https://www.gstatic.com';
+
         $scriptSrc = "'self' 'unsafe-inline' 'unsafe-eval' https://static.cloudflareinsights.com"
-            .($isDev ? ' '.$viteHost : '');
+            .($isDev ? ' '.$viteHost : '')
+            .($recaptchaEnabled ? $recaptchaOrigins : '');
         $connectSrc = "'self' https://static.cloudflareinsights.com"
-            .($isDev ? ' '.$viteWsHost.' '.$viteHost : '');
+            .($isDev ? ' '.$viteWsHost.' '.$viteHost : '')
+            .($recaptchaEnabled ? ' https://www.google.com' : '');
+        // reCAPTCHA v3 renders its badge/challenge in an iframe from google.com;
+        // without an explicit frame-src it falls back to default-src 'self' and
+        // the widget silently fails to load.
+        $frameSrc = $recaptchaEnabled ? "frame-src https://www.google.com; " : '';
 
         $csp = "default-src 'self'; "
              ."script-src {$scriptSrc}; "
@@ -45,6 +54,7 @@ class SecurityHeaders
              ."font-src 'self' https://fonts.bunny.net; "
              ."img-src 'self' data: https:; "
              ."connect-src {$connectSrc}; "
+             ."{$frameSrc}"
              ."worker-src 'self' blob:; "
              ."frame-ancestors 'none'; "
              ."base-uri 'self'; "

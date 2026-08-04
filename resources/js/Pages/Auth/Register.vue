@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { Head, Link, useForm } from '@inertiajs/vue3';
+import { Head, Link, useForm, usePage } from '@inertiajs/vue3';
 import { PhUser, PhEnvelope, PhLock, PhEye, PhEyeSlash, PhBuildings, PhPhone, PhIdentificationCard } from '@phosphor-icons/vue';
-import { ref } from 'vue';
+import { onMounted, ref } from 'vue';
 import AuthenticationCard from '@/Components/AuthenticationCard.vue';
 import AuthenticationCardLogo from '@/Components/AuthenticationCardLogo.vue';
 import InputError from '@/Components/InputError.vue';
@@ -9,6 +9,8 @@ import PrimaryButton from '@/Components/PrimaryButton.vue';
 import { useMask } from '@/composables/useMask';
 
 const { maskPhone, maskCpfCnpj, unmask } = useMask();
+
+const recaptchaSiteKey = (usePage().props.recaptcha as { site_key: string | null } | undefined)?.site_key ?? null;
 
 const form = useForm({
   name: '',
@@ -19,14 +21,55 @@ const form = useForm({
   password: '',
   password_confirmation: '',
   terms: false,
+  // Honeypot: legitimate users never see or fill this field.
+  website: '',
+  // Anti-bot: timestamp captured when the form mounts, checked server-side
+  // against how long the submission took.
+  form_rendered_at: Date.now(),
+  recaptcha_token: '',
 });
 
 const showPassword = ref(false);
 const showConfirmPassword = ref(false);
 
-const submit = () => {
+declare global {
+  interface Window {
+    grecaptcha?: {
+      ready: (cb: () => void) => void;
+      execute: (siteKey: string, options: { action: string }) => Promise<string>;
+    };
+  }
+}
+
+onMounted(() => {
+  if (!recaptchaSiteKey || document.getElementById('recaptcha-v3-script')) return;
+
+  const script = document.createElement('script');
+  script.id = 'recaptcha-v3-script';
+  script.src = `https://www.google.com/recaptcha/api.js?render=${recaptchaSiteKey}`;
+  document.head.appendChild(script);
+});
+
+const submitWithForm = () => {
   form.post(route('register'), {
     onFinish: () => form.reset('password', 'password_confirmation'),
+  });
+};
+
+const submit = () => {
+  if (!recaptchaSiteKey || !window.grecaptcha) {
+    submitWithForm();
+    return;
+  }
+
+  window.grecaptcha.ready(() => {
+    window
+      .grecaptcha!.execute(recaptchaSiteKey, { action: 'register' })
+      .then(token => {
+        form.recaptcha_token = token;
+        submitWithForm();
+      })
+      .catch(() => submitWithForm());
   });
 };
 </script>
@@ -40,6 +83,17 @@ const submit = () => {
     </template>
 
     <form @submit.prevent="submit" class="space-y-5">
+      <div class="absolute -left-[9999px] w-px h-px overflow-hidden" aria-hidden="true">
+        <label for="website">Deixe este campo em branco</label>
+        <input
+          id="website"
+          v-model="form.website"
+          type="text"
+          tabindex="-1"
+          autocomplete="off"
+        />
+      </div>
+
       <div>
         <label class="block text-sm font-medium text-text dark:text-white mb-2">Nome</label>
         <div class="relative">
