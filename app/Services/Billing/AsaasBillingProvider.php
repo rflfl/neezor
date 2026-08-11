@@ -648,14 +648,29 @@ class AsaasBillingProvider implements BillingProvider
     }
 
     /**
-     * Resolve the {@see AsaasClient} singleton. The constructor injection
-     * keeps the seam testable (a Mockery mock can be passed in); the
-     * `app()->make` fallback preserves the production behavior registered
-     * by the {@see BillingServiceProvider}.
+     * Resolve the {@see AsaasClient} to use for outbound calls. The
+     * constructor injection keeps the seam testable (a Mockery mock can be
+     * passed in). Otherwise, build a client from the DB-backed
+     * {@see BillingSetting} (admin console), falling back to `.env`/config
+     * for any field not yet configured there — see
+     * {@see AsaasClient::fromBillingSetting()}.
+     *
+     * This is resolved lazily, on first actual use, rather than via the
+     * `AsaasClient::class` container singleton: Laravel's console kernel
+     * eagerly instantiates every registered Artisan command (several of
+     * which type-hint this provider) on every `php artisan` invocation, so
+     * a DB-touching container binding would run a query before migrations
+     * or the DB connection are even ready.
      */
     private function asaasClient(): AsaasClient
     {
-        return $this->asaasClient ?? app(AsaasClient::class);
+        if ($this->asaasClient !== null) {
+            return $this->asaasClient;
+        }
+
+        $settings = app(BillingSettingsRepository::class);
+
+        return AsaasClient::fromBillingSetting($settings->get());
     }
 
     /**

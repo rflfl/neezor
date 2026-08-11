@@ -52,19 +52,35 @@ class AsaasClient
         );
     }
 
+    /**
+     * Builds a client from the DB-backed {@see BillingSetting} singleton,
+     * falling back to `.env`/config values for any field the admin console
+     * hasn't explicitly configured yet (`updated_by_user_id === null` means
+     * the settings row is still at its migration default, never saved via
+     * the admin panel).
+     */
     public static function fromBillingSetting(BillingSetting $setting): self
     {
-        $sandbox = (bool) $setting->sandbox;
-        $baseUrl = $sandbox
-            ? (string) config('billing.asaas.base_url_sandbox', 'https://sandbox.asaas.com/api/v3')
-            : (string) config('billing.asaas.base_url_production', 'https://api.asaas.com/v3');
+        $config = config('billing.asaas', []);
 
-        $timeout = (int) config('billing.asaas.timeout', 15);
-        $maxRetries = (int) config('billing.asaas.retry_attempts', 3);
+        $sandbox = $setting->updated_by_user_id !== null
+            ? (bool) $setting->sandbox
+            : (bool) ($config['sandbox'] ?? true);
+
+        $baseUrl = $sandbox
+            ? (string) ($config['base_url_sandbox'] ?? 'https://sandbox.asaas.com/api/v3')
+            : (string) ($config['base_url_production'] ?? 'https://api.asaas.com/v3');
+
+        $timeout = (int) ($config['timeout'] ?? 15);
+        $maxRetries = (int) ($config['retry_attempts'] ?? 3);
+
+        $accessToken = $setting->api_key !== ''
+            ? $setting->api_key
+            : (string) ($config['api_key'] ?? '');
 
         return new self(
             baseUrl: $baseUrl,
-            accessToken: $setting->api_key,
+            accessToken: $accessToken,
             timeout: $timeout,
             maxRetries: $maxRetries,
         );
