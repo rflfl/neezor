@@ -5,6 +5,31 @@
 
 ---
 
+## [0.6.2] — 2026-08-14
+
+### Commit principal
+Exposição do link de agendamento online (`/agendar/{slug}`) na tela **Empresa**, com botão de
+copiar. O recurso de agendamento público em si (`PublicBookingController`, rota `/agendar/{slug}`,
+`resources/js/Pages/PublicBooking/Show.vue`) já existia desde 01/08/2026 mas nunca foi registrado
+neste changelog; até esta versão, o único jeito de obter o link era o usuário montá-lo manualmente
+a partir do nome do salão (documentado no FAQ de `support.md`), sem nenhuma superfície na UI
+autenticada.
+
+### Status do Projeto
+**Fase:** Manutenção pós-v0.6.1
+**Branch:** `develop`
+**Testes:** suíte completa passando, incluindo novo teste `test_get_returns_public_booking_url`
+
+### Funcionalidades Implementadas Nesta Versão
+
+| Mudança | Ação |
+|---|---|
+| API retorna `booking_url` | `OrganizationController::present()` (`app/Http/Controllers/Api/OrganizationController.php`) inclui `booking_url` (via `route('public-booking.show', $organization->slug)`) no payload de `GET /api/organization`. Campo somente leitura — não presente em `UpdateOrganizationRequest::rules()`, então não pode ser alterado via `POST /api/organization`. |
+| Card "Link de Agendamento Online" | `resources/js/Pages/Organization.vue` — novo card entre "Dados Gerais" e "Endereço" com o link em campo somente-leitura e botão "Copiar link" (`navigator.clipboard`), visível para admin e atendente. |
+| Documentação de suporte atualizada | `resources/markdown/support.md`, seções "Agendamento Online" e FAQ correspondente, para refletir que o link agora é copiável na tela Empresa em vez de precisar ser montado manualmente. |
+
+---
+
 ## [0.6.1] — 2026-07-21
 
 ### Commit principal

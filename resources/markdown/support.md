@@ -677,7 +677,7 @@ O **Agendamento Online** é uma página pública onde as clientes marcam horári
 
 ### Onde Fica
 
-A página fica disponível em um link único do seu salão, no formato `neezor.com/agendar/nome-do-seu-salao`. Compartilhe esse link com suas clientes (rede social, WhatsApp, Google Meu Negócio, etc.).
+A página fica disponível em um link único do seu salão, no formato `neezor.com/agendar/nome-do-seu-salao`. Você encontra e copia esse link na tela **Empresa**, na seção **Link de Agendamento Online** — basta clicar em "Copiar link" e compartilhar com suas clientes (rede social, WhatsApp, Google Meu Negócio, etc.).
 
 ### Como a Cliente Agenda
 
@@ -1160,7 +1160,7 @@ R: Ele define os dias e horários em que o salão atende, usado para calcular os
 ### Agendamento Online
 
 **P: Onde encontro o link de agendamento online do meu salão?**
-R: O link segue o formato `neezor.com/agendar/nome-do-seu-salao`, baseado no identificador do seu salão. Compartilhe esse link com suas clientes.
+R: Na tela **Empresa**, seção **Link de Agendamento Online**, com um botão para copiar. O link segue o formato `neezor.com/agendar/nome-do-seu-salao`, baseado no identificador do seu salão.
 
 **P: A cliente precisa ter cadastro para agendar online?**
 R: Não. Se o telefone informado já pertencer a uma cliente cadastrada, o agendamento é vinculado a ela; caso contrário, um novo cadastro é criado automaticamente.

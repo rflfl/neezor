@@ -52,6 +52,7 @@ class OrganizationController extends Controller
             'phone' => $organization->phone,
             'email' => $organization->email,
             'logo_url' => $organization->logo_url,
+            'booking_url' => route('public-booking.show', $organization->slug),
             'address_zip_code' => $organization->address_zip_code,
             'address_street' => $organization->address_street,
             'address_number' => $organization->address_number,

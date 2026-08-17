@@ -33,6 +33,16 @@ class OrganizationApiTest extends TestCase
         ]);
     }
 
+    public function test_get_returns_public_booking_url(): void
+    {
+        $response = $this->actingAs(User::factory()->create())
+            ->getJson('/api/organization');
+
+        $response->assertOk()->assertJson([
+            'booking_url' => route('public-booking.show', $this->organization->slug),
+        ]);
+    }
+
     public function test_admin_can_update_organization_data(): void
     {
         $response = $this->actingAs(User::factory()->create())

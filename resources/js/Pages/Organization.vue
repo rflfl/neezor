@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref, computed, onMounted } from 'vue';
 import { Head } from '@inertiajs/vue3';
-import { PhBuildings, PhCheck, PhClock, PhMapPin, PhImage, PhTrash, PhUsers } from '@phosphor-icons/vue';
+import { PhBuildings, PhCheck, PhClock, PhCopy, PhLink, PhMapPin, PhImage, PhTrash, PhUsers } from '@phosphor-icons/vue';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import { useApi } from '@/composables/useApi';
 import { useMask } from '@/composables/useMask';
@@ -25,6 +25,7 @@ interface OrganizationData {
   phone: string | null;
   email: string | null;
   logo_url: string | null;
+  booking_url: string | null;
   address_zip_code: string | null;
   address_street: string | null;
   address_number: string | null;
@@ -85,6 +86,7 @@ const form = ref<OrganizationData>({
   phone: '',
   email: '',
   logo_url: null,
+  booking_url: null,
   address_zip_code: '',
   address_street: '',
   address_number: '',
@@ -225,6 +227,19 @@ const removeLogo = () => {
 };
 
 const displayedLogo = computed(() => logoPreview.value ?? (removeLogoFlag.value ? null : logoUrl.value));
+
+const bookingLinkCopied = ref(false);
+
+const copyBookingLink = async () => {
+  if (!form.value.booking_url) return;
+  try {
+    await navigator.clipboard.writeText(form.value.booking_url);
+    bookingLinkCopied.value = true;
+    setTimeout(() => (bookingLinkCopied.value = false), 2000);
+  } catch {
+    // clipboard unavailable; user can still select and copy the text manually
+  }
+};
 
 const onZipInput = (e: Event) => {
   form.value.address_zip_code = maskCustom((e.target as HTMLInputElement).value, '99999-999');
@@ -379,6 +394,38 @@ const save = async () => {
                 class="w-full px-4 py-2 rounded-lg border border-border/50 bg-surface dark:bg-zinc-800 text-text dark:text-white focus:ring-2 focus:ring-primary focus:border-transparent outline-none disabled:opacity-60"
               />
               <p v-if="errors.email" class="mt-1 text-sm text-danger">{{ errors.email }}</p>
+            </div>
+          </div>
+        </div>
+
+        <!-- Booking Link -->
+        <div class="bg-white dark:bg-zinc-900 rounded-2xl border border-border/50 shadow-sm mt-6">
+          <div class="p-6 border-b border-border/50">
+            <div class="flex items-center gap-2">
+              <PhLink class="w-5 h-5 text-primary" />
+              <h2 class="text-lg font-semibold text-text dark:text-white">Link de Agendamento Online</h2>
+            </div>
+          </div>
+          <div class="p-6 space-y-3">
+            <p class="text-sm text-muted">
+              Compartilhe este link com suas clientes (WhatsApp, redes sociais, Google Meu Negócio) para que elas agendem horário sozinhas, sem precisar ligar para o salão.
+            </p>
+            <div class="flex flex-col sm:flex-row gap-3">
+              <input
+                :value="form.booking_url"
+                type="text"
+                readonly
+                @click="($event.target as HTMLInputElement).select()"
+                class="w-full px-4 py-2 rounded-lg border border-border/50 bg-surface dark:bg-zinc-800 text-text dark:text-white text-sm outline-none"
+              />
+              <button
+                @click="copyBookingLink"
+                :disabled="!form.booking_url"
+                class="inline-flex items-center justify-center gap-2 px-4 py-2 border border-border/50 rounded-lg text-sm text-muted hover:text-primary hover:bg-primary/5 transition-colors disabled:opacity-50 shrink-0"
+              >
+                <PhCopy class="w-4 h-4" />
+                {{ bookingLinkCopied ? 'Copiado!' : 'Copiar link' }}
+              </button>
             </div>
           </div>
         </div>
