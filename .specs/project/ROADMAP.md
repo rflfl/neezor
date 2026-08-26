@@ -249,6 +249,33 @@ disponibilidade do profissional → agendamento público — sequência completa
 - Refactor de brinde: `buildServiceSnapshot` (cálculo de comissão/`ends_at`) virou trait
   compartilhada entre a agenda interna e o agendamento público, evitando a fórmula divergir
 
+## v0.10.0 — Dashboard Rebrand & Dark Mode 🟢
+
+Shipped em 2026-08-26 (branch `refactor/pente-fino-specs-pendentes`, ainda não mergeada em
+`develop`). Primeiro item de um "pente fino" de specs pendentes — fechou o TODO de
+`docs/technical/LANDING_REBRAND.md` ("propagar o rebrand da LP pro app"), aberto desde a
+reconstrução da landing page. Nota: `develop` acumulou ~15 commits entre v0.9.0 e este item
+(rebrand da própria LP, SEO, hardening de registro, analytics, bugfixes) sem entrada de roadmap
+própria — não retroativamente documentados aqui, ver `STATE.md`. Ver
+`.specs/features/dashboard-rebrand/{spec,design,tasks}.md` e AD-014 em `STATE.md`.
+
+- Paleta real do `Welcome.vue` (não os tokens `rebrand.*` obsoletos do doc original, que nunca
+  bateram com o que foi de fato lançado) formalizada em `tailwind.config.js` — `primary`/`gold`/
+  `teal` substituídos com a mesma nomenclatura (hex novo, escala 50-900 interpolada em HSL),
+  `coral` e `rebrand.*` removidos
+- `useTheme` (primeiro uso de `localStorage` no app) liga as 50 arquivos de classes `dark:`
+  que já existiam mas nunca tinham mecanismo de ativação (`darkMode: 'class'` configurado, zero
+  toggle) — botão no header do `AppLayout.vue`
+- Achado real durante verificação visual: manter os *nomes* dos tokens fez a maioria das telas
+  herdar a paleta nova sem nenhuma edição de código — `Button.vue` e o próprio toggle foram o
+  grosso do trabalho real, não os 46 arquivos que pareciam precisar de migração
+- Bug corrigido no processo: `primary.DEFAULT` apontando pro tom mais escuro quebrava todo
+  `bg-primary/10` (tints translúcidos) no dark mode; restaurada a convenção de DEFAULT no tom
+  médio da escala
+- Verificado visualmente via Playwright MCP (login real, Dashboard/Agenda/Clientes/
+  PrivacyPolicy nos dois temas, zero erros de console) — não é a mesma lacuna recorrente de "QA
+  visual pendente" das features anteriores
+
 ## Backlog
 
 ### v0.6.0 — Customer engagement
