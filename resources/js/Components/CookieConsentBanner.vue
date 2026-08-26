@@ -29,7 +29,7 @@ const { showBanner, accept, reject } = useCookieConsent();
         </button>
         <button
           @click="accept"
-          class="px-5 py-2 text-sm font-semibold text-white rounded-xl bg-gradient-to-r from-primary to-coral hover:from-primary-400 hover:to-coral-400 transition-all shadow-lg shadow-primary-500/25"
+          class="px-5 py-2 text-sm font-semibold text-white rounded-xl bg-gradient-to-r from-primary to-gold hover:from-primary-400 hover:to-gold-400 transition-all shadow-lg shadow-primary-500/25"
         >
           Aceitar
         </button>

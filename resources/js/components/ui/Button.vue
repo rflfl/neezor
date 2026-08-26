@@ -17,10 +17,11 @@ const props = withDefaults(defineProps<Props>(), {
 const variantClasses = {
   default: 'bg-primary text-white hover:bg-primary/90 shadow-sm',
   destructive: 'bg-danger text-white hover:bg-danger/90 shadow-sm',
-  outline: 'border-2 border-primary bg-transparent hover:bg-primary/10 text-primary',
-  secondary: 'bg-secondary text-text hover:bg-secondary/80',
-  ghost: 'hover:bg-secondary/50',
-  link: 'text-primary underline-offset-4 hover:underline',
+  outline:
+    'border-2 border-primary bg-transparent hover:bg-primary/10 text-primary dark:border-primary-200 dark:text-primary-200 dark:hover:bg-primary-200/10',
+  secondary: 'bg-secondary text-text hover:bg-secondary/80 dark:bg-zinc-800 dark:text-white dark:hover:bg-zinc-700',
+  ghost: 'hover:bg-secondary/50 dark:hover:bg-zinc-800/50',
+  link: 'text-primary underline-offset-4 hover:underline dark:text-primary-200',
 };
 
 const sizeClasses = {
