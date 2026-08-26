@@ -26,7 +26,7 @@ export default {
                 // anchors (script in .specs/features/dashboard-rebrand/tasks.md, T01) — not
                 // hand-picked. `coral` and the old `rebrand.*` placeholder namespace are retired.
                 primary: {
-                    DEFAULT: '#0C2622',
+                    DEFAULT: '#40937F',
                     50: '#EAF3F4',
                     100: '#E3EDE9',
                     200: '#BAD7CC',
