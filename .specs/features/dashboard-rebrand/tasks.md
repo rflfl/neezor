@@ -1,7 +1,18 @@
 # Dashboard Rebrand & Dark Mode Tasks
 
 **Design**: `.specs/features/dashboard-rebrand/design.md`
-**Status**: In Progress (P1 done: T01-T11 ✅, 2026-08-26)
+**Status**: Done (T01-T37 ✅, 2026-08-26)
+
+**P2/P3 execution notes**: Surveyed all 24 remaining files before delegating any work (`grep`
+for `dark:` count, `coral`, arbitrary hex per file) — found 22 of 24 needed zero changes (same
+free-inheritance effect as P1's T05-T10). Real work: T15/T19/T34 (coral→gold gradient fix, a
+live bug T01 introduced by retiring `coral` out from under 3 files' CTA gradients) and T27
+(PrivacyPolicy.vue — one of only 2 files with zero `dark:` coverage; added it, matching
+`AuthenticationCard.vue`'s convention). T35 (Welcome.vue) was a false positive — its `text-gold`/
+`text-teal` matches are the page's own local scoped CSS class names, not Tailwind's brand
+tokens. No sub-agents were spawned for T12-T35 — the survey made clear 24 parallel agents would
+mostly find nothing to do, so the 4 real-work files were done directly instead. T36/T37 verified
+via `grep` (zero `coral`/old-hex/`rebrand` matches app-wide) and `npm run build`.
 
 **P1 execution notes**:
 - T01 shipped `primary.DEFAULT` mapped to the darkest scale step (#0C2622). T11's browser

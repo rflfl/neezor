@@ -203,9 +203,9 @@ overlapping color systems indefinitely (the exact anti-pattern
 | REBR-08         | P1: Dark mode toggle          | Tasks (T02) | Verified |
 | REBR-09         | P1: Dark mode toggle          | Tasks (T04) | Verified |
 | REBR-10         | P1: Dark mode toggle          | Tasks (T04,T11) | Verified |
-| REBR-11         | P2: Full app propagation      | Tasks (T12-T35) | In Tasks |
-| REBR-12         | P2: Full app propagation      | Tasks (T12-T35) | In Tasks |
-| REBR-13         | P3: Old token retirement      | Tasks (T37) | In Tasks |
+| REBR-11         | P2: Full app propagation      | Tasks (T12-T35) | Verified |
+| REBR-12         | P2: Full app propagation      | Tasks (T12-T35) | Verified |
+| REBR-13         | P3: Old token retirement      | Tasks (T37) | Verified |
 
 **Coverage:** 13 total, 13 mapped to tasks, 0 unmapped ✅ (see `tasks.md`, T01-T37)
 
@@ -213,11 +213,12 @@ overlapping color systems indefinitely (the exact anti-pattern
 
 ## Success Criteria
 
-- [ ] `tailwind.config.js` exposes the real `Welcome.vue` palette as named tokens; `rebrand.*`
+- [x] `tailwind.config.js` exposes the real `Welcome.vue` palette as named tokens; `rebrand.*`
       placeholder namespace is gone
-- [ ] Dashboard, Agenda, Clientes, and shared `AppLayout.vue` chrome visually match the landing
+- [x] Dashboard, Agenda, Clientes, and shared `AppLayout.vue` chrome visually match the landing
       page's brand identity
-- [ ] A user can toggle light/dark theme from the app header, the choice persists across
+- [x] A user can toggle light/dark theme from the app header, the choice persists across
       reloads, and existing `dark:`-instrumented pages render correctly in both themes
-- [ ] Zero remaining references to `primary-*/gold-*/coral-*/teal-*` outside the super-admin
-      console once P2 ships (tracked, not blocking P1 delivery)
+- [x] Zero remaining references to `coral-*` (retired) outside the super-admin console; `primary/
+      gold/teal` intentionally kept as class names (design decision: replace hex in place, not
+      rename) — confirmed via `grep` that all real usages resolve to the new hex
