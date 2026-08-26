@@ -185,7 +185,7 @@ desconto em R$ num atendimento futuro. Ver
 
 ## v0.7.1 — Cash Reconciliation 🟢
 
-Shipped em 2026-08-01 (branch `feature/cash-reconciliation`, ainda não mergeada em `develop`).
+Shipped em 2026-08-01 (branch `feature/cash-reconciliation`, mergeada em `develop`).
 Reintroduz a "conferência de faturamento" pedida pelo cliente após a remoção do módulo de Caixa
 (v0.5.3) — sem reviver a sessão abrir/fechar que travava lançamentos. Ver
 `.specs/features/cash-reconciliation/spec.md` e AD-010 em `STATE.md`.
@@ -200,7 +200,7 @@ Reintroduz a "conferência de faturamento" pedida pelo cliente após a remoção
 
 ## v0.7.2 — Organization User Management 🟢
 
-Shipped em 2026-08-01 (branch `feature/organization-user-management`, ainda não mergeada em
+Shipped em 2026-08-01 (branch `feature/organization-user-management`, mergeada em
 `develop`). Primeiro item da sequência priorizada da análise de PO desta sessão. `OrganizationUserController`
 era só-leitura — agora o admin convida por e-mail, promove/rebaixa e remove membros, e usuários com
 mais de uma organização podem trocar de contexto ativo. Ver
@@ -220,7 +220,7 @@ mais de uma organização podem trocar de contexto ativo. Ver
 
 ## v0.8.0 — Professional Availability 🟢
 
-Shipped em 2026-08-01 (branch `feature/professional-availability`, ainda não mergeada em
+Shipped em 2026-08-01 (branch `feature/professional-availability`, mergeada em
 `develop`). Segundo item da sequência priorizada de PO (invite/gestão de usuários → disponibilidade
 do profissional → agendamento público). Ver
 `.specs/features/professional-availability/{spec,design,tasks}.md` e AD-012 em `STATE.md`.
@@ -235,7 +235,7 @@ do profissional → agendamento público). Ver
 
 ## v0.9.0 — Public Booking 🟢
 
-Shipped em 2026-08-01 (branch `feature/public-booking`, ainda não mergeada em `develop`). Terceiro
+Shipped em 2026-08-01 (branch `feature/public-booking`, mergeada em `develop`). Terceiro
 e último item da sequência priorizada de PO desta sessão (invite/gestão de usuários →
 disponibilidade do profissional → agendamento público — sequência completa). Ver
 `.specs/features/public-booking/{spec,design,tasks}.md` e AD-013 em `STATE.md`.

@@ -1,14 +1,57 @@
 # State
 
-**Last Updated:** 2026-08-02T01:00:00-03:00
-**Current Work:** Shipped Public Booking (self-scheduling link at `/agendar/{slug}`) on branch
-`feature/public-booking` (not yet merged to `develop`). See AD-013. Third and last item of this
-session's PO priority sequence (invite/manage users [AD-011] → professional availability [AD-012]
-→ public booking [AD-013]) — sequence complete.
+**Last Updated:** 2026-08-26T00:00:00-03:00
+**Current Work:** Spec-debt sweep ("pente fino") on branch `refactor/pente-fino-specs-pendentes`
+(from `develop`). First item — propagating the landing page rebrand palette to the logged-in app
+— has its P1 shipped (tokens + dark mode toggle + core pages; see AD-014). P2/P3 (remaining
+~24 files, old-token removal) not started. AD-011 through AD-013 (org user management, professional
+availability, public booking) were confirmed merged to `develop` today (`git merge-base
+--is-ancestor` for all four feature branches returns true) — this doc's four "not yet merged"
+notes below were stale and have been corrected. Note: `develop` has ~15 commits past v0.9.0
+(Public Booking) that ROADMAP.md never got entries for — landing page rebrand (3 commits, see
+`docs/technical/LANDING_REBRAND.md`), SEO meta tags, registration hardening (rate limit/honeypot/
+reCAPTCHA v3), Clarity analytics, favicon, phone settings persistence, and a handful of bugfixes
+(admin `/admin/tenants` 500, billing `api_key` source, daily-entries select lists). Not backfilled
+here — out of scope for this sweep unless the user asks — flagging so it isn't mistaken for
+already covered.
 
 ---
 
 ## Recent Decisions (Last 60 days)
+
+### AD-014: Dashboard Rebrand & Dark Mode — P1 shipped, palette reconciled against real LP colors (2026-08-26)
+
+**Decision:** Started the "pente fino" spec-debt sweep on branch `refactor/pente-fino-specs-pendentes`,
+first item being the never-started TODO in `docs/technical/LANDING_REBRAND.md` ("propagate the
+LP rebrand to the app"). Found that doc's own reference palette (`rebrand.*` tokens) was itself
+stale — the real, shipped `Welcome.vue` uses a different dark/gold palette entirely (hardcoded
+hex in a `<style scoped>` block, from a later rebuild). User decided: the real `Welcome.vue`
+palette is canonical, not the doc's `rebrand.*` tokens; connect the 50 files of already-written
+but never-wired `dark:` classes (found `darkMode: 'class'` configured with zero toggle
+mechanism) rather than defer it. Full spec/design/tasks at
+`.specs/features/dashboard-rebrand/{spec,design,tasks}.md`.
+**P1 shipped**: `tailwind.config.js`'s `primary`/`gold`/`teal` scales replaced in place (same
+class names, new hex, HSL-interpolated from `Welcome.vue`'s real CSS custom properties) —
+`coral` and the stale `rebrand.*` namespace retired. New `useTheme` composable (first
+`localStorage` usage in the app) wired into `AppLayout.vue`'s header as a `PhSun`/`PhMoon`
+toggle. `components/ui/Button.vue` got real `dark:` variants (had none). Verified visually via
+Playwright MCP against a real login session in both themes.
+**Key finding during T11 verification**: keeping token *names* in place while only swapping hex
+meant `Dashboard.vue`/`Appointments.vue`/`Customers.vue`/`Customer.vue`/`AppointmentCard.vue`/
+`NewAppointmentModal.vue` needed **zero code changes** — they inherited the new palette for
+free (several already had 20-30+ pre-existing `dark:` classes, unexpectedly complete). The one
+real bug found: T01 initially set `primary.DEFAULT` to the darkest scale step (near-black),
+which broke every `bg-primary/10`-style translucent tint in dark mode (dark tint on dark
+background = invisible) — old token set's DEFAULT always sat at the mid-tone step; fixed by
+restoring that convention (`fix(rebrand)` commit, see `tasks.md` P1 execution notes).
+**Also fixed as part of this sweep, unrelated to the rebrand itself**: `.specs/project/STATE.md`
+and `ROADMAP.md` had four features (`cash-reconciliation`, `organization-user-management`,
+`professional-availability`, `public-booking`) marked "not yet merged to develop" — confirmed via
+`git merge-base --is-ancestor` that all four were in fact merged; corrected.
+**Pending**: P2 (remaining ~24 non-admin files) and P3 (old-token removal) not started — see
+`tasks.md` T12-T37. `ROADMAP.md` also still doesn't have entries for ~15 commits past v0.9.0
+(landing rebrand itself, SEO meta, registration hardening, Clarity analytics, a few bugfixes) —
+flagged, not backfilled, out of scope for this feature.
 
 ### AD-013: Public Booking — self-scheduling link, AvailabilityChecker as a hard block (2026-08-01)
 
@@ -51,9 +94,9 @@ by computing a dynamic future Tuesday instead.
 **Impact:** New table `customer_consents`, new `AvailableSlotFinder`/`BuildsAppointmentSnapshot`,
 new `PublicBookingController`, new `PublicBooking/Show.vue` (4-step wizard: service → professional
 → date/slot → customer info + consent). `composer run test`: 1573 passed, 8 skipped, 0 failed.
-**Pending:** not yet merged to `develop`; visual browser walkthrough still pending (same recurring
-gap as AD-009 through AD-012 — worth actually addressing at some point rather than repeating the
-same caveat five times).
+**Pending:** merged to `develop` (confirmed 2026-08-26); visual browser walkthrough still pending
+(same recurring gap as AD-009 through AD-012 — worth actually addressing at some point rather than
+repeating the same caveat five times).
 
 ### AD-012: Professional Availability — business hours + time blocks, advisory-only for now (2026-08-01)
 
@@ -104,8 +147,8 @@ concept; `AvailabilityChecker` does its own overlap check rather than calling
 `AppointmentCard.vue` (new amber badge, unlike the red conflict badge not restricted to series
 appointments), new "Horário de Funcionamento" section in `Organization.vue`, new time-block modal
 in `Professionals.vue`. `composer run test`: 1554 passed, 8 skipped, 0 failed.
-**Pending:** not yet merged to `develop`; visual browser walkthrough still pending (same recurring
-gap as AD-009/AD-010/AD-011).
+**Pending:** merged to `develop` (confirmed 2026-08-26); visual browser walkthrough still pending
+(same recurring gap as AD-009/AD-010/AD-011).
 
 ### AD-011: Organization User Management — invite by email, roles, removal, org switcher (2026-08-01)
 
@@ -164,8 +207,8 @@ parallel sub-agents (genuinely disjoint `.vue` files, no shared-file risk) with 
 prompts (exact API contracts, exact files to read for visual precedent, exact gate-check and commit
 instructions); all three passed gate checks and were spot-checked by hand afterward rather than
 trusted blindly.
-**Pending:** not yet merged to `develop`; visual browser walkthrough still pending (same recurring
-gap as AD-009/AD-010).
+**Pending:** merged to `develop` (confirmed 2026-08-26); visual browser walkthrough still pending
+(same recurring gap as AD-009/AD-010).
 
 ### AD-010: Cash Reconciliation — brought back "conferência" without reviving the CashRegister session gate (2026-08-01)
 
