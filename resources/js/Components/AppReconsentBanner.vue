@@ -124,7 +124,7 @@ function dismissBanner() {
         <button
           @click="acceptTerms"
           :disabled="isSubmitting"
-          class="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-8 py-3 text-base font-semibold text-white rounded-xl bg-gradient-to-r from-primary to-coral hover:from-primary-400 hover:to-coral-400 transition-all shadow-lg shadow-primary-500/25 disabled:opacity-50"
+          class="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-8 py-3 text-base font-semibold text-white rounded-xl bg-gradient-to-r from-primary to-gold hover:from-primary-400 hover:to-gold-400 transition-all shadow-lg shadow-primary-500/25 disabled:opacity-50"
         >
           <PhCheck v-if="showSuccess" class="w-5 h-5" weight="bold" />
           {{ showSuccess ? 'Termos aceitos!' : 'Aceitar Termos' }}
