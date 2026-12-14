@@ -15,11 +15,12 @@ use Inertia\Inertia;
 Route::get('/', function () {
     $plans = Plan::active()->orderBy('price_cents')->get();
     $faqItems = config('landing.faq');
+    $trialDays = config('landing.trial_days');
 
     // Rendered without Inertia SSR, so crawlers/social bots that don't execute JS
     // only ever see what's in the initial HTML — share the SEO-critical data
     // (JSON-LD, trial length) with the blade view instead of relying on Vue's <Head>.
-    View::share('landingTrialDays', $plans->first()?->trial_days ?? 14);
+    View::share('landingTrialDays', $trialDays);
     View::share('landingSchema', [
         '@context' => 'https://schema.org',
         '@graph' => [
@@ -52,6 +53,7 @@ Route::get('/', function () {
     return Inertia::render('Welcome', [
         'canLogin' => Route::has('login'),
         'canRegister' => Route::has('register'),
+        'trialDays' => $trialDays,
         'laravelVersion' => Application::VERSION,
         'phpVersion' => PHP_VERSION,
         'plans' => $plans->map(fn (Plan $plan) => [
