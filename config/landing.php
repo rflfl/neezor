@@ -1,6 +1,8 @@
 <?php
 
 return [
+    'trial_days' => 7,
+
     'faq' => [
         [
             'question' => 'Quanto tempo leva para começar?',

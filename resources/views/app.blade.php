@@ -6,7 +6,7 @@
 
         @if (Route::currentRouteName() === 'welcome')
             <title inertia>Neezor — Sistema para Salão de Beleza: Agenda, Caixa e Comissões</title>
-            <meta name="description" content="Neezor: sistema para salão de beleza com agenda online, caixa diário, comissões automáticas e relatórios de lucro. Teste grátis por {{ $landingTrialDays ?? 14 }} dias, sem cartão.">
+            <meta name="description" content="Neezor: sistema para salão de beleza com agenda online, caixa diário, comissões automáticas e relatórios de lucro. Teste grátis por {{ $landingTrialDays ?? config('landing.trial_days') }} dias, sem cartão.">
             <meta name="robots" content="index, follow">
             <link rel="canonical" href="{{ url('/') }}">
 
@@ -44,10 +44,10 @@
         <link rel="apple-touch-icon" href="{{ asset('images/apple-touch-icon.png') }}">
 
         <!-- Fonts -->
-        <link rel="preconnect" href="https://fonts.bunny.net">
         @if (Route::currentRouteName() === 'welcome')
-            <link href="https://fonts.bunny.net/css?family=dm-sans:400,500,600,700|gabarito:600,700,800,900|chivo-mono:500,600,700&display=swap" rel="stylesheet" />
+            <link rel="stylesheet" href="{{ asset('fonts/landing/fonts.css') }}">
         @else
+            <link rel="preconnect" href="https://fonts.bunny.net">
             <link href="https://fonts.bunny.net/css?family=figtree:400,500,600&display=swap" rel="stylesheet" />
             <link href="https://fonts.bunny.net/css?family=playfair-display:400,500,600,700,800,900&display=swap" rel="stylesheet" />
         @endif
