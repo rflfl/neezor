@@ -64,3 +64,21 @@ Comando U criado: `python3 tests/Browser/activation/plans.py` (requer `npm run b
 | ACT-03 admin catálogo legado | mesmo arquivo:36 — `where('plans.data.0.features.max_customers', null)->where('plans.data.0.features.max_professionals', 5)` | normalizado sem mudar outro cap |
 
 B: assertions de UI, payload enviado e snapshot valores; não apenas chamada HTTP. C: 4 cenários browser e 2 integration novos ancorados ACT-03; D: PHPUnit/Inertia e browser real, imports casing correto. Regressão HTTP revelou acesso direto a chave max_users ausente; caps agora usam policy e coalescência, mantendo ausentes ilimitados. Admin Plans index é blob criado da versão HEAD com somente transformação feature; WT validada byte a byte contra mesma transformação da baseline do usuário, preservando handlers pré-existentes. F 1614 passed, 7 skips preexistentes; U 4/4; B imports/build exit 0; P/diff-check exit 0.
+
+## T05 — OpenSpout e adapter privado
+
+Hipóteses: API instalada 4.32.0 verificada no código vendor; fórmulas usam getValue, nunca getComputedValue. Arquivos: composer.json/lock, Domain/Imports/XlsxAdapter, testes XlsxAdapterTest/XlsxPrivateStorageTest. Sucesso: streaming primeira folha, números físicos, datas nativas e texto literal; close/finally e workspace privado eliminado em erro.
+
+D: `php composer.phar validate --strict`, `php composer.phar check-platform-reqs`, `php composer.phar audit` retornam 0; audit sem advisories. Constraint ^4.32 e lock v4.32.0, somente um pacote instalado/zero updates. PHP do projeto segue ^8.3; pacote declara ~8.3.0 || ~8.4.0 || ~8.5.0. CLI verificado 8.4.28; runtime 8.3 não instalado, não alegar execução nele.
+
+| A: critério / C: mapa reverso (Keep) | Assertion com evidência | Outcome |
+|---|---|---|
+| ACT-04 primeira folha/nome | `tests/Unit/Domain/Imports/XlsxAdapterTest.php:68` — `assertSame('Customers', $name)`; :69 rows exatas | segunda folha ignorada |
+| ACT-04 linhas físicas/vazias | mesmo arquivo:75 — `assertSame([1, 2, 3], array_keys($rows))`; :76 vazio; :77 `assertSame(['Third'], $rows[3])` | sem renumerar |
+| ACT-06 dados nunca executados | mesmo arquivo:83 — `assertSame('=1+1', $rows[1][0])` com cache 2 | expressão literal |
+| Design datas nativas | mesmo arquivo:89 `assertInstanceOf(DateTimeInterface::class, ...)`; :90 `assertSame('2000-02-29', ...format('Y-m-d'))` | data real, não serial |
+| Done when falha callback | mesmo arquivo:101 `assertSame(0700, fileperms(...) & 0777)`; :106 exception idêntica; :108 `assertSame([], glob(...))` | privado, falha propagada, cleanup |
+| Done when falha open | mesmo arquivo:121 `assertNotNull($exception)`; :122 `assertSame([], glob(...))` | falha sem temporário abandonado |
+| Design armazenamento default | `tests/Feature/Activation/XlsxPrivateStorageTest.php:29` — workspace em `app/private/imports/reader`, `assertSame(0700, ...)`; :32–33 rows exatas/workspace vazio | privado e limpo |
+
+B: saída e arquivos/permissões observados; close em finally inspecionado no adapter, não só mock chamado. C: 6 unit + 1 integração, +7 casos; D: PHPUnit/convenções locais. Ajustes de fixture aprovados: estilo Excel de data explícito e linha vazia assertada por conteúdo/posição, sem shape não especificado. Q 7/18, D exit0; F 1621 passed, 7 skips preexistentes, 6381 assertions; P/diff-check exit0. Sem desvio de requisito.

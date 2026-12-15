@@ -226,3 +226,4 @@ São mínimos de cenários com assertions de resultado, não contagem de testes 
 - T02: Done — migration somente max_customers e defaults do seeder; F/P passam (1602 passed, +7 casos). Evidências execution-b1.md.
 - T03: Done — persistência/requests/serialização/snapshot normalizados; F/P passam (1612 passed, +10 casos). Evidências execution-b1.md.
 - T04: Done — catálogo/portal/admin ilimitados, input removido, staging feature-only; U `python3 tests/Browser/activation/plans.py` 4/4; F1614/B/P passam (+2 PHPUnit). Evidências execution-b1.md.
+- T05: Done — OpenSpout ^4.32/lock4.32.0 e adapter privado, +7 casos; D/Q/F/P passam (1621 passed). Evidências execution-b1.md.
