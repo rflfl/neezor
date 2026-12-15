@@ -51,3 +51,29 @@ C — necessidade:
 B: reasons/values/key e banco integral, sem mocks. D: PHPUnit/DataProvider/RefreshDatabase conforme regras locais. Fixture recarregada antes do snapshot SQL, para comparar defaults persistidos, sem enfraquecer assertSame. +19 casos; Q19/131 passa. Sem alteração de regras manuais; sem desvio.
 
 T08 F repetido após fixture: 1656 passed, 7 skips preexistentes, 6582 assertions, exit 0. P/review exit0; adequação A–D aprovada.
+
+## T09 — serviço de importação
+
+Hipóteses: representação normalizada financeira em strings decimais, sem zero implícito; nome de exibição conserva caixa e acentos, chave ignora caixa/espaços. Paths: Domain/Services/ImportServiceNormalizer e testes Unit/Domain/Services/ImportServiceNormalizerTest, Feature/Activation/ImportServiceNormalizationTest. Sucesso ACT-07/08, sem categoria/fórmula alterada.
+
+A — suficiência:
+
+| Critério | Evidência / assertion | Outcome |
+|---|---|---|
+| Nome vazio/256; duração 4/481/fração/ausente | `tests/Unit/Domain/Services/ImportServiceNormalizerTest.php:38` `assertSame([$field => $code], $result['reasons'])`; :40 `assertNull(...)`; provider :15–20 | erro específico, ausência não vira zero |
+| Duração 5/480, nome/espaços | :53–55 `assertSame([], ...['reasons'])`, `assertSame([...], ...['values'])`, `assertSame('corte feminino', ...['key'])`; provider :46 | inteiro exato; nome Corte Feminino |
+| Preço ponto/vírgula/zero, negativo/milhar/3 casas/ausente/fórmula | :38,40,54; provider :21–25,46 | 1234.56 / 0.00 ou erro, nunca zero implícito |
+| Percentuais 0/100, decimais, negativos/>100/ausência/soma99 | :38,40,54; provider :26–30,46 | percentuais explícitos, soma 100 |
+| Nome 255, acentos e literal | :61 `assertSame([], ...)`; :62 `assertSame('pé', ...)`; :63 `assertNotSame(...)`; :64 `assertSame('=1+1', ...)` | 255 aceito; pé≠pe; texto literal |
+| Categoria/comissão intocadas | `tests/Feature/Activation/ImportServiceNormalizationTest.php:23` `assertSame($before, $service->fresh()->getRawOriginal())`; :24 `assertSame(32.0, ...)`; :25–26 counts1 | registro original, 40% de 80=32; categoria existente preservada |
+
+C — necessidade:
+
+| Assertions | Mapa reverso | Keep |
+|---|---|---|
+| Unit :38,40 (17 variantes), :53–55 (3), :61–64 | ACT-07 e ACT-08 nome normalizado | sim |
+| Integration :17,20–26 | ACT-07 sem categorias/comissão alteradas, ACT-08 original preservado | sim |
+
+B: valores financeiros completos, códigos e banco integral; D: PHPUnit/DataProvider/RefreshDatabase conforme AGENTS/rules. Fixture reconhece categoria criada pelo ServiceFactory com count1 antes/depois, sem enfraquecer preservação. +22 casos; nenhum removido/pulado. Sem desvio.
+
+T09 revisão final usa soma decimal textual exata, sem arredondar percentuais muito precisos para 100. Q22/49; F1678 passed, 7 skips preexistentes, 6631 assertions; P/review exit0. Adequação A–D aprovada.
