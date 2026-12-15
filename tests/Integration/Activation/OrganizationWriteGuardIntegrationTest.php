@@ -1,0 +1,181 @@
+<?php
+
+namespace Tests\Integration\Activation;
+
+use App\Domain\Organizations\OrganizationWriteGuard;
+use App\Models\Organization;
+use App\Services\TenantManager;
+use Illuminate\Support\Facades\DB;
+use LogicException;
+use PDOException;
+use PHPUnit\Framework\Attributes\DataProvider;
+use RuntimeException;
+use Symfony\Component\Process\Process;
+use Tests\TestCase;
+
+class OrganizationWriteGuardIntegrationTest extends TestCase
+{
+    private string $directory;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->directory = sys_get_temp_dir().'/activation-guard-'.bin2hex(random_bytes(8));
+        mkdir($this->directory, 0700);
+        touch($this->directory.'/db.sqlite');
+        $configuration = getenv('ACTIVATION_GUARD_MYSQL_CONFIG')
+            ? json_decode(file_get_contents(getenv('ACTIVATION_GUARD_MYSQL_CONFIG')), true)
+            : ['driver' => 'sqlite', 'database' => $this->directory.'/db.sqlite', 'prefix' => '', 'busy_timeout' => 5000];
+        config(['database.connections.activation_guard' => $configuration]);
+        file_put_contents($this->directory.'/connection.json', json_encode($configuration));
+        chmod($this->directory.'/connection.json', 0600);
+        DB::connection('activation_guard')->statement('CREATE TABLE organizations (id INTEGER PRIMARY KEY, value INTEGER NOT NULL, deleted_at DATETIME NULL)');
+        DB::connection('activation_guard')->table('organizations')->insert(['id' => 1, 'value' => 0]);
+        $tenant = new Organization;
+        $tenant->id = 1;
+        $tenant->setConnection('activation_guard');
+        TenantManager::setCurrentTenant($tenant);
+    }
+
+    protected function tearDown(): void
+    {
+        DB::connection('activation_guard')->statement('DROP TABLE IF EXISTS organizations');
+        DB::purge('activation_guard');
+        foreach (glob($this->directory.'/*') as $path) {
+            unlink($path);
+        }
+        rmdir($this->directory);
+        TenantManager::clearCurrentTenant();
+        parent::tearDown();
+    }
+
+    public function test_first_operation_is_update_and_callback_uses_same_transaction(): void
+    {
+        $queries = [];
+        DB::listen(function ($query) use (&$queries) {
+            if ($query->connectionName === 'activation_guard') {
+                $queries[] = $query->sql;
+            }
+        });
+        $result = (new OrganizationWriteGuard)->run(1, function ($organization, $connection) {
+            $this->assertSame(1, $connection->transactionLevel());
+            $this->assertSame(1, $organization->id);
+            $connection->table('organizations')->where('id', 1)->update(['value' => 7]);
+
+            return 'committed';
+        });
+        $expected = DB::connection('activation_guard')->getDriverName() === 'mysql'
+            ? 'update `organizations` set `id` = id where `id` = ?'
+            : 'update "organizations" set "id" = id where "id" = ?';
+        $this->assertSame($expected, $queries[0]);
+        $this->assertSame('committed', $result);
+        $this->assertSame(7, DB::connection('activation_guard')->table('organizations')->value('value'));
+    }
+
+    public function test_callback_failure_rolls_back_all_writes(): void
+    {
+        try {
+            (new OrganizationWriteGuard)->run(1, function ($organization, $connection) {
+                $connection->table('organizations')->where('id', 1)->update(['value' => 7]);
+                throw new RuntimeException('rollback');
+            });
+            $this->fail('Expected failure');
+        } catch (RuntimeException $exception) {
+            $this->assertSame('rollback', $exception->getMessage());
+        }
+        $this->assertSame(0, DB::connection('activation_guard')->table('organizations')->value('value'));
+    }
+
+    public function test_wrong_tenant_aborts_without_writes(): void
+    {
+        try {
+            (new OrganizationWriteGuard)->run(2, fn () => $this->fail('Must not run'));
+            $this->fail('Expected tenant rejection');
+        } catch (LogicException $exception) {
+            $this->assertSame('organization_write_tenant_required', $exception->getMessage());
+        }
+        $this->assertSame(0, DB::connection('activation_guard')->table('organizations')->value('value'));
+    }
+
+    public function test_concurrency_retry_is_limited_and_each_failed_attempt_rolls_back(): void
+    {
+        $attempts = 0;
+        try {
+            (new OrganizationWriteGuard)->run(1, function ($organization, $connection) use (&$attempts) {
+                $attempts++;
+                $connection->table('organizations')->where('id', 1)->update(['value' => $attempts]);
+                throw new PDOException('database is locked');
+            });
+            $this->fail('Expected failure');
+        } catch (PDOException $exception) {
+            $this->assertSame('database is locked', $exception->getMessage());
+        }
+        $this->assertSame(3, $attempts);
+        $this->assertSame(0, DB::connection('activation_guard')->table('organizations')->value('value'));
+    }
+
+    public function test_retry_can_commit_after_contention_without_partial_prior_attempt(): void
+    {
+        $attempts = 0;
+        $result = (new OrganizationWriteGuard)->run(1, function ($organization, $connection) use (&$attempts) {
+            $seen = (int) $connection->table('organizations')->value('value');
+            $connection->table('organizations')->where('id', 1)->update(['value' => $seen + 1]);
+            if (++$attempts < 3) {
+                throw new PDOException('database is locked');
+            }
+
+            return $seen;
+        });
+        $this->assertSame(0, $result);
+        $this->assertSame(3, $attempts);
+        $this->assertSame(1, DB::connection('activation_guard')->table('organizations')->value('value'));
+    }
+
+    public static function orders(): array
+    {
+        return [['A', 'B'], ['B', 'A']];
+    }
+
+    #[DataProvider('orders')]
+    public function test_distinct_processes_serialize_both_orders(string $first, string $second): void
+    {
+        $processes = [];
+        try {
+            foreach ([$first, $second] as $name) {
+                $processes[$name] = new Process([PHP_BINARY, __DIR__.'/guard-worker.php', $this->directory.'/connection.json', $this->directory, $name], base_path(), ['APP_ENV' => 'testing']);
+                $processes[$name]->setTimeout(15);
+            }
+            $processes[$first]->start();
+            $this->barrier($first.'.entered');
+            $processes[$second]->start();
+            $this->barrier($second.'.attempt');
+            usleep(100000);
+            $this->assertFileDoesNotExist($this->directory.'/'.$second.'.entered');
+            touch($this->directory.'/'.$first.'.release');
+            $this->barrier($second.'.entered');
+            touch($this->directory.'/'.$second.'.release');
+            foreach ($processes as $process) {
+                $process->wait();
+                $this->assertSame(0, $process->getExitCode(), $process->getErrorOutput());
+            }
+            $this->assertSame(['seen' => 0], json_decode($processes[$first]->getOutput(), true));
+            $this->assertSame(['seen' => 1], json_decode($processes[$second]->getOutput(), true));
+            $this->assertSame(2, DB::connection('activation_guard')->table('organizations')->value('value'));
+        } finally {
+            foreach ($processes as $process) {
+                $process->stop();
+            }
+        }
+    }
+
+    private function barrier(string $name): void
+    {
+        $deadline = microtime(true) + 10;
+        while (! file_exists($this->directory.'/'.$name)) {
+            if (microtime(true) > $deadline) {
+                $this->fail('Barrier timed out: '.$name);
+            }
+            usleep(10000);
+        }
+    }
+}

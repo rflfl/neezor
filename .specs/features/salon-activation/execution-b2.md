@@ -113,3 +113,32 @@ C — necessidade:
 B: estado completo e valores fixos, sem mocks; C: cada caso mapeado; D: PHPUnit/RefreshDatabase/DataProvider, fixtures privadas e cleanup. A fixture de data XLSX usa estilo Excel explícito, como T05. Revisão corrigiu teste novo que tratava trailing opcionais como erro: ACT-06 os define opcionais; implementação e expectation agora preservam null, sem alterar teste preexistente. +23 casos, nenhum skip/remoção. Gate final abaixo; sem desvio.
 
 T10 Q23/116; F final1701 passed, 7 skips preexistentes, 6747 assertions, exit0; P/review exit0. Adequação A–D aprovada.
+
+## T11 — serialização de escritas por organização
+
+Hipóteses: mesma conexão do tenant, primeira operação transacional UPDATE id=id, três tentativas Laravel apenas para contenção; callback sem I/O externo. Paths: OrganizationWriteGuard; Unit/Domain/Organizations/OrganizationWriteGuardTest; Integration/Activation/OrganizationWriteGuardIntegrationTest, guard-worker.php e run-guard-mysql.py. Sucesso: ACT-11 protocolo, ausência de tenant aborta, rollback/retry e exclusão em processos reais.
+
+Runner C SQLite: `php artisan test --exclude-group=asaas-sandbox --filter=OrganizationWriteGuardIntegrationTest`. C MySQL: `python3 tests/Integration/Activation/run-guard-mysql.py` cria exclusivamente container mysql:8.4, porta aleatória 127.0.0.1, senha aleatória/arquivo0600, banco activation exclusivo, remove container e arquivos em finally. Sem conexão a 3306 compartilhada. Schema sintético inclui deleted_at para respeitar SoftDeletes do modelo real.
+
+A — suficiência:
+
+| Critério | Evidência / assertion | Outcome |
+|---|---|---|
+| Primeira operação UPDATE e transação mesma conexão | `tests/Integration/Activation/OrganizationWriteGuardIntegrationTest.php:61` `assertSame(1, $connection->transactionLevel())`; :70 `assertSame($expected, $queries[0])`; :71–72 committed/value7 | UPDATE organizations id=id primeiro, commit da callback |
+| Tenant ausente/errado | `tests/Unit/Domain/Organizations/OrganizationWriteGuardTest.php:19` `assertSame('organization_write_tenant_required', ...)`; integration :95–97 mesmo código/value0 | callback não executada |
+| Rollback | integration :84 `assertSame('rollback', ...)`; :86 `assertSame(0, ...value('value'))` | nenhuma escrita parcial |
+| Retry limitado | :111–114 database is locked/attempts3/value0 | três tentativas e rollback integral |
+| Retry bem sucedido | :129–131 result0/attempts3/value1 | tentativas anteriores não persistiram |
+| Processos separados, ambas ordens | :153 `assertFileDoesNotExist(...second.entered)`; :159 exit0; :161–163 `assertSame(['seen'=>0], ...)`, `assertSame(['seen'=>1], ...)`, `assertSame(2, ...value)` | segundo só lê depois do commit do primeiro; total2 |
+
+C — necessidade:
+
+| Assertions | Mapa reverso | Keep |
+|---|---|---|
+| Unit :19 | T11 tenant obrigatório | sim |
+| Integration :61–72,:84–86,:95–97,:111–114,:129–131 | T11 primeira escrita/rollback/retry limitado, ACT-11 coordenação | sim |
+| :153–163 (2 ordens) | ACT-11 serialização, T11 C | sim |
+
+B: SQL real mais estado persistido, não apenas chamada mock; duas conexões/processos e barreiras. D: PHPUnit/DataProvider, banco sintético em arquivo e MySQL descartável, sem sleeps longos, finally cleanup. Q8/28; MySQL C7/27 passam. +8 casos, nenhum removido/skip. P/review exit0; sem desvio. Isso prova guard básico, não antecipa cenários de billing/importação T25/T26.
+
+T11 F final1709 passed, 7 skips preexistentes, 6775 assertions, exit0; P/review e C dos dois drivers exit0. F anterior carregara argumentos antigos enquanto harness ganhava suporte MySQL; repetido sobre versão estabilizada. Container inexistente após finally confirmado. Adequação A–D aprovada.

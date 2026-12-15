@@ -1,0 +1,33 @@
+<?php
+
+use App\Domain\Organizations\OrganizationWriteGuard;
+use App\Models\Organization;
+use App\Services\TenantManager;
+use Illuminate\Contracts\Console\Kernel;
+
+require dirname(__DIR__, 3).'/vendor/autoload.php';
+$app = require dirname(__DIR__, 3).'/bootstrap/app.php';
+$app->make(Kernel::class)->bootstrap();
+
+[$script, $database, $directory, $name] = $argv;
+config(['database.connections.activation_guard' => json_decode(file_get_contents($database), true)]);
+$tenant = new Organization;
+$tenant->id = 1;
+$tenant->setConnection('activation_guard');
+TenantManager::setCurrentTenant($tenant);
+file_put_contents($directory.'/'.$name.'.attempt', '1');
+$result = (new OrganizationWriteGuard)->run(1, function ($organization, $connection) use ($directory, $name) {
+    $seen = (int) $connection->table('organizations')->where('id', 1)->value('value');
+    file_put_contents($directory.'/'.$name.'.entered', '1');
+    $deadline = microtime(true) + 10;
+    while (! file_exists($directory.'/'.$name.'.release')) {
+        if (microtime(true) > $deadline) {
+            throw new RuntimeException('barrier_timeout');
+        }
+        usleep(10000);
+    }
+    $connection->table('organizations')->where('id', 1)->update(['value' => $seen + 1]);
+
+    return $seen;
+});
+echo json_encode(['seen' => $result]);
