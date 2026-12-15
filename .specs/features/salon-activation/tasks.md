@@ -232,3 +232,4 @@ São mínimos de cenários com assertions de resultado, não contagem de testes 
 ## Resultados de execução B2
 
 - T07: Done — templates administrativos CSV/XLSX; +8 casos Q8/46; F1637/6451, 7 skips preexistentes; P/review passam. Evidências [execution-b2.md](execution-b2.md).
+- T08: Done — normalização de cliente independente do manual; +19 casos Q19/131; F1656/6582, 7 skips preexistentes; P/review passam. Evidências execution-b2.md.
