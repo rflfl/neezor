@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Domain\Billing\PlanFeaturePolicy;
 use App\Enums\Billing\PaymentMethod;
 use App\Exceptions\Billing\AsaasValidationException;
 use App\Http\Controllers\Controller;
@@ -46,7 +47,7 @@ final class BillingController extends Controller
         $features = $subscription?->plan?->features;
 
         $caps = [
-            'customers' => $features?->max_customers !== null ? (int) $features->max_customers : null,
+            'customers' => PlanFeaturePolicy::cap('customers', $features?->max_customers),
             'professionals' => $features?->max_professionals !== null ? (int) $features->max_professionals : null,
             'users' => $features?->max_users !== null ? (int) $features->max_users : null,
             'services' => $features?->max_services !== null ? (int) $features->max_services : null,
@@ -489,13 +490,13 @@ final class BillingController extends Controller
         $digits = preg_replace('/\D/', '', $document);
 
         if (strlen($digits) === 11) {
-            return '***.' . substr($digits, 3, 3) . '.' . substr($digits, 6, 3) . '-' . substr($digits, 9, 2);
+            return '***.'.substr($digits, 3, 3).'.'.substr($digits, 6, 3).'-'.substr($digits, 9, 2);
         }
 
         if (strlen($digits) === 14) {
-            return '**.' . substr($digits, 2, 3) . '.' . substr($digits, 5, 3) . '/' . substr($digits, 8, 4) . '-' . substr($digits, 12, 2);
+            return '**.'.substr($digits, 2, 3).'.'.substr($digits, 5, 3).'/'.substr($digits, 8, 4).'-'.substr($digits, 12, 2);
         }
 
-        return str_repeat('*', strlen($document) - 2) . substr($document, -2);
+        return str_repeat('*', strlen($document) - 2).substr($document, -2);
     }
 }

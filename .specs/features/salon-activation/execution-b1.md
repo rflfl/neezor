@@ -32,3 +32,18 @@ Hipóteses: a migration deve ler SQL bruto para alcançar todos os estados sem s
 | Done when reversão | mesmo arquivo:69 — `assertSame($before, (array) DB::table('plans')->find($plan->id))` | sem caps inventados |
 
 B: payload inteiro comparado, não apenas existência; C: 7 novos casos mapeados acima, defaults/seeder mantêm testes fortes de preço/trial/equipe; D: PHPUnit/RefreshDatabase/DataProvider e regras locais. Nenhum removido/desativado. Q 21/64; F 1602 passed, 7 skips preexistentes, 6293 assertions; P/diff-check exit 0. Fixture antes da migration usa refresh para comparar defaults SQL persistidos, preservando assertSame integral. Sem desvio.
+
+## T03 — persistência e contratos de planos
+
+Hipóteses: Plan continua com AsArrayObject; hooks só delegam normalização ao domínio, sem refatoração de billing. Arquivos: PlanFeaturePolicy, Plan, Store/UpdatePlanRequest, controllers Billing API/Admin, testes Contract/Plan/PlanManagement/Seeder/BillingController. Sucesso: ausente/null aceitos, finito 422, escrita interna e serialização ilimitadas; preço/trial/equipe preservados.
+
+| A: critério / C: mapa reverso (Keep) | Assertion com evidência | Outcome |
+|---|---|---|
+| ACT-03 ausente/null create/update | `tests/Feature/Activation/PlanFeatureContractTest.php:31` — `assertRedirect()`; :33 `assertNull($saved->features->max_customers)` | aceitos, null (4 casos) |
+| ACT-02 demais atributos | mesmo arquivo:34–37 — `assertSame(5, ...)`, `assertSame(20, ...)`, `assertSame(5990, ...)`, `assertSame(14, ...)` | preservados |
+| ACT-03 cap finito create/update | mesmo arquivo:56 — `assertUnprocessable()->assertJsonValidationErrors('features.max_customers')`; :57 `assertSame($before, $plan->fresh()->getRawOriginal())`; :58 `assertDatabaseMissing(...)` | 422, sem alteração (4 casos) |
+| ACT-03 chamada interna | mesmo arquivo:64 — `assertSame(['max_customers' => null, 'extra' => 'keep', 'max_services' => 20], ...)`; :67–68 null/keep após mutação | sempre null, extras intactos |
+| ACT-03 serialização legado | mesmo arquivo:75 — `assertSame(['max_customers' => null, 'max_services' => 20, 'extra' => true], ...toArray()['features'])`; :76 raw 12 | saída normalizada sem escrita durante leitura |
+| ACT-03 snapshot | `tests/Feature/Api/BillingControllerTest.php:174` — `assertNull($response->json('caps.customers'))`; :175–177 assertSame 5/3/20 | null e outros caps intactos |
+
+B: valores completos e ausência de mutação, sem mocks; C: 10 novos casos mapeados, asserts genéricos de cast e auditoria mantidos sobre recursos finitos; D: convenções PHPUnit/RefreshDatabase. Nenhum teste removido/desativado. Pint ajustou 3 concatenações preexistentes no controller API para cumprir P, sem mudança semântica. Fixture de plano usa refresh antes do snapshot SQL integral. Q 10/49; F 1612 passed, 7 skips preexistentes, 6342 assertions; P/diff-check exit 0.

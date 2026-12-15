@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Domain\Billing\PlanFeaturePolicy;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Casts\AsArrayObject;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -30,6 +31,21 @@ class Plan extends Model
         'features' => AsArrayObject::class,
         'trial_days' => 'integer',
     ];
+
+    protected static function booted(): void
+    {
+        static::saving(function (Plan $plan): void {
+            $plan->features = PlanFeaturePolicy::normalize($plan->features);
+        });
+    }
+
+    public function attributesToArray(): array
+    {
+        $attributes = parent::attributesToArray();
+        $attributes['features'] = PlanFeaturePolicy::normalize($attributes['features'] ?? null);
+
+        return $attributes;
+    }
 
     public function scopeActive(Builder $query): void
     {

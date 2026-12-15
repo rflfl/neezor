@@ -37,7 +37,7 @@ class PlanManagementTest extends TestCase
                 'price_cents' => 4990,
                 'description' => 'A test plan',
                 'features' => [
-                    'max_customers' => 200,
+                    'max_customers' => null,
                     'max_professionals' => 10,
                     'max_users' => 5,
                     'max_services' => 50,
@@ -50,7 +50,7 @@ class PlanManagementTest extends TestCase
         $plan = Plan::where('slug', 'test-plan')->first();
         $this->assertNotNull($plan);
         $this->assertSame(7, $plan->trial_days);
-        $this->assertSame(200, $plan->features->max_customers);
+        $this->assertNull($plan->features->max_customers);
         $this->assertSame(10, $plan->features->max_professionals);
         $this->assertSame(5, $plan->features->max_users);
         $this->assertSame(50, $plan->features->max_services);
@@ -127,7 +127,7 @@ class PlanManagementTest extends TestCase
             ->fromRoute('admin.admin.billing.plans.index')
             ->putJson("/api/admin/billing/plans/{$plan->id}", [
                 'features' => [
-                    'max_customers' => 500,
+                    'max_customers' => null,
                     'max_professionals' => 25,
                 ],
                 'trial_days' => 30,
@@ -137,7 +137,7 @@ class PlanManagementTest extends TestCase
 
         $plan->refresh();
         $this->assertSame(30, $plan->trial_days);
-        $this->assertSame(500, $plan->features->max_customers);
+        $this->assertNull($plan->features->max_customers);
         $this->assertSame(25, $plan->features->max_professionals);
     }
 
@@ -165,7 +165,7 @@ class PlanManagementTest extends TestCase
     {
         $plan = Plan::factory()->create([
             'price_cents' => 4990,
-            'features' => ['max_customers' => 100],
+            'features' => ['max_customers' => null],
         ]);
 
         $response = $this->actingAs($this->superAdmin)
@@ -177,7 +177,7 @@ class PlanManagementTest extends TestCase
         $response->assertRedirect(route('admin.admin.billing.plans.index'));
 
         $plan->refresh();
-        $this->assertNull($plan->features, 'Null features must round-trip through the AsArrayObject cast.');
+        $this->assertSame(['max_customers' => null], $plan->features->getArrayCopy());
     }
 
     public function test_store_plan_accepts_null_features_map(): void
@@ -194,7 +194,7 @@ class PlanManagementTest extends TestCase
         $response->assertRedirect(route('admin.admin.billing.plans.index'));
 
         $plan = Plan::where('slug', 'null-features-plan')->firstOrFail();
-        $this->assertNull($plan->features, 'Null features must round-trip through the AsArrayObject cast.');
+        $this->assertSame(['max_customers' => null], $plan->features->getArrayCopy());
     }
 
     public function test_store_plan_falls_back_to_plan_defaults_trial_days_when_omitted(): void
@@ -237,7 +237,7 @@ class PlanManagementTest extends TestCase
     public function test_store_plan_writes_create_audit_with_features_and_trial_days(): void
     {
         $features = [
-            'max_customers' => 200,
+            'max_customers' => null,
             'max_professionals' => 10,
             'max_users' => 5,
             'max_services' => 50,
@@ -277,7 +277,7 @@ class PlanManagementTest extends TestCase
             'name' => 'Old Name',
             'price_cents' => 1000,
             'features' => [
-                'max_customers' => 100,
+                'max_customers' => null,
                 'max_professionals' => 5,
                 'max_users' => 3,
                 'max_services' => 20,
@@ -286,7 +286,7 @@ class PlanManagementTest extends TestCase
         ]);
 
         $newFeatures = [
-            'max_customers' => 500,
+            'max_customers' => null,
             'max_professionals' => 25,
             'max_users' => 10,
             'max_services' => 100,
@@ -314,7 +314,7 @@ class PlanManagementTest extends TestCase
         $this->assertSame(1000, $log->metadata['before']['price_cents']);
         $this->assertSame(
             [
-                'max_customers' => 100,
+                'max_customers' => null,
                 'max_professionals' => 5,
                 'max_users' => 3,
                 'max_services' => 20,
@@ -335,14 +335,14 @@ class PlanManagementTest extends TestCase
     {
         $plan = Plan::factory()->create([
             'price_cents' => 4990,
-            'features' => ['max_customers' => 100],
+            'features' => ['max_services' => 100],
             'trial_days' => 14,
         ]);
 
         $response = $this->actingAs($this->superAdmin)
             ->fromRoute('admin.admin.billing.plans.index')
             ->putJson("/api/admin/billing/plans/{$plan->id}", [
-                'features' => ['max_customers' => 5000],
+                'features' => ['max_services' => 5000],
                 'trial_days' => 7,
             ]);
 
@@ -356,11 +356,11 @@ class PlanManagementTest extends TestCase
             ->firstOrFail();
 
         $this->assertSame(
-            ['max_customers' => 100],
+            ['max_services' => 100, 'max_customers' => null],
             $log->metadata['before']['features']
         );
         $this->assertSame(
-            ['max_customers' => 5000],
+            ['max_services' => 5000, 'max_customers' => null],
             $log->metadata['after']['features']
         );
         $this->assertSame(14, $log->metadata['before']['trial_days']);

@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Admin\Billing;
 
+use App\Domain\Billing\PlanFeaturePolicy;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\Billing\ArchivePlanRequest;
 use App\Http\Requests\Admin\Billing\StorePlanRequest;
@@ -35,7 +36,7 @@ class PlanController extends Controller
         return [
             'name' => $plan->name,
             'price_cents' => $plan->price_cents,
-            'features' => $plan->features,
+            'features' => PlanFeaturePolicy::normalize($plan->features),
             'trial_days' => $plan->trial_days,
         ];
     }

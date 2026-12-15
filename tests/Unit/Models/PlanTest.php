@@ -50,20 +50,20 @@ class PlanTest extends TestCase
 
     public function test_features_reads_through_as_array_object_cast()
     {
-        $plan = Plan::factory()->create(['features' => ['max_customers' => 50]]);
+        $plan = Plan::factory()->create(['features' => ['max_professionals' => 50]]);
 
         $this->assertInstanceOf(ArrayObject::class, $plan->features);
-        $this->assertSame(50, $plan->fresh()->features->max_customers);
+        $this->assertSame(50, $plan->fresh()->features->max_professionals);
     }
 
     public function test_features_mutation_round_trips_through_cast()
     {
-        $plan = Plan::factory()->create(['features' => ['max_customers' => 50]]);
+        $plan = Plan::factory()->create(['features' => ['max_professionals' => 50]]);
 
-        $plan->features->max_customers = 100;
+        $plan->features->max_professionals = 100;
         $plan->save();
 
-        $this->assertSame(100, $plan->fresh()->features->max_customers);
+        $this->assertSame(100, $plan->fresh()->features->max_professionals);
     }
 
     public function test_factory_default_trial_days_is_14()

@@ -224,3 +224,4 @@ São mínimos de cenários com assertions de resultado, não contagem de testes 
 
 - T01: Done — política e regressões ACT-01–03; Q/F/P passam (1595 passed, 7 skips preexistentes), +8 casos. Evidências/adequação em [execution-b1.md](execution-b1.md).
 - T02: Done — migration somente max_customers e defaults do seeder; F/P passam (1602 passed, +7 casos). Evidências execution-b1.md.
+- T03: Done — persistência/requests/serialização/snapshot normalizados; F/P passam (1612 passed, +10 casos). Evidências execution-b1.md.

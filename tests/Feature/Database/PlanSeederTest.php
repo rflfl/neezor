@@ -94,7 +94,7 @@ class PlanSeederTest extends TestCase
 
         $this->assertSame(1, $basic->price_cents);
         $this->assertSame(1, $basic->trial_days);
-        $this->assertSame(1, $basic->features->max_customers);
+        $this->assertNull($basic->features->max_customers);
     }
 
     public function test_seeder_throws_when_launch_plan_has_no_metadata(): void

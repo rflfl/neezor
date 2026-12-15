@@ -20,7 +20,7 @@ class StorePlanRequest extends FormRequest
             'currency' => ['sometimes', 'string', 'size:3'],
             'description' => ['nullable', 'string', 'max:1000'],
             'features' => ['nullable', 'array'],
-            'features.max_customers' => ['sometimes', 'integer', 'min:0'],
+            'features.max_customers' => ['sometimes', 'nullable', 'prohibited'],
             'features.max_professionals' => ['sometimes', 'integer', 'min:0'],
             'features.max_users' => ['sometimes', 'integer', 'min:0'],
             'features.max_services' => ['sometimes', 'integer', 'min:0'],

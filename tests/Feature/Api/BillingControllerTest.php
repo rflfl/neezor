@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Api;
 
+use App\Enums\Billing\PaymentMethod;
 use App\Exceptions\Billing\AsaasValidationException;
 use App\Exceptions\Billing\OrganizationSuspendedException;
 use App\Exceptions\Billing\PlanArchivedException;
@@ -171,7 +172,7 @@ class BillingControllerTest extends TestCase
 
         $this->assertTrue($response->json('can_change'));
         $this->assertSame('basic', $response->json('subscription.plan.slug'));
-        $this->assertSame(100, $response->json('caps.customers'));
+        $this->assertNull($response->json('caps.customers'));
         $this->assertSame(5, $response->json('caps.professionals'));
         $this->assertSame(3, $response->json('caps.users'));
         $this->assertSame(20, $response->json('caps.services'));
@@ -1227,7 +1228,7 @@ class BillingControllerTest extends TestCase
                 '123.456.789-09',
                 Mockery::type('string'),
                 Mockery::on(fn ($arg) => $arg instanceof User && $arg->id === $admin->id),
-                Mockery::on(fn ($arg) => $arg instanceof \App\Enums\Billing\PaymentMethod),
+                Mockery::on(fn ($arg) => $arg instanceof PaymentMethod),
                 Mockery::any(),
                 Mockery::any(),
             )
