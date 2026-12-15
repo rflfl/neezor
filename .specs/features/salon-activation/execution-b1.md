@@ -17,3 +17,18 @@ Adequação A (suficiência) e C (necessidade; todas as linhas abaixo permanecem
 | ACT-02 legado fallback | `tests/Feature/Activation/UnlimitedCustomersTest.php:47` — `assertNull(...cap('customers'))`; linha 48 canAdd true | sem assinatura também ilimitado |
 
 B: asserts de resultado persistido/valores, sem mocks de chamada; regressões existentes de 422/decisões/count preservadas sobre recurso finito. D: PHPUnit/RefreshDatabase/factories conforme AGENTS e regras locais. 8 casos novos; nenhum removido/pulado. Q: 53 testes/193 assertions passam; após substituir a antiga expectativa de query por uso persistido, CustomerApi 22/77 passa. F: 1595 passam, 7 skips preexistentes de recursos Jetstream desativados, 6274 assertions, exit 0. P e diff-check: exit 0. Baseline funcional anterior tinha 1587 casos passando esperados; +8 casos novos; nenhum removido. Sem desvio de spec.
+
+## T02 — migration e catálogo inicial
+
+Hipóteses: a migration deve ler SQL bruto para alcançar todos os estados sem scopes/eventos e não atualizar timestamps. Reversão é no-op por não existir cap histórico confiável. Arquivos: migration `2026_12_15_180000`, PlanDefaults (fonte do PlanSeeder existente), testes migration/seeder/defaults. Sucesso: somente a chave max_customers muda; novos seeds ilimitados; nenhum gateway.
+
+| A: critério / C: mapa reverso (Keep) | Assertion com evidência | Outcome |
+|---|---|---|
+| ACT-02 ativos/inativos/arquivados/customizados | `tests/Feature/Activation/UnlimitedCustomerMigrationTest.php:42` — `assertSame($features, json_decode($after['features'], true))` | null, extras/5/3/20 intactos (4 casos) |
+| ACT-02 preço/trial/demais colunas | mesmo arquivo:40 — `assertSame(array_diff_key($before, ['features' => true]), array_diff_key($after, ['features' => true]))` | igualdade integral |
+| ACT-02 assinaturas/gateway | mesmo arquivo:43 — `assertSame($subscriptionBefore, $subscription->fresh()->getRawOriginal())`; :44 `Http::assertNothingSent()` | assinatura intacta, zero chamadas |
+| ACT-02 features null | mesmo arquivo:51 — `assertSame(['max_customers' => null], json_decode(...))` | só chave ilimitada |
+| Done when idempotência | mesmo arquivo:60 — `assertSame($before, DB::table('plans')->get()->toJson())` | segunda aplicação idêntica |
+| Done when reversão | mesmo arquivo:69 — `assertSame($before, (array) DB::table('plans')->find($plan->id))` | sem caps inventados |
+
+B: payload inteiro comparado, não apenas existência; C: 7 novos casos mapeados acima, defaults/seeder mantêm testes fortes de preço/trial/equipe; D: PHPUnit/RefreshDatabase/DataProvider e regras locais. Nenhum removido/desativado. Q 21/64; F 1602 passed, 7 skips preexistentes, 6293 assertions; P/diff-check exit 0. Fixture antes da migration usa refresh para comparar defaults SQL persistidos, preservando assertSame integral. Sem desvio.

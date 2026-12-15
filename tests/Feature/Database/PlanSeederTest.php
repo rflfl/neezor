@@ -30,7 +30,7 @@ class PlanSeederTest extends TestCase
 
         $this->assertSame(5990, $basic->price_cents);
         $this->assertSame(14, $basic->trial_days);
-        $this->assertSame(100, $basic->features->max_customers);
+        $this->assertNull($basic->features->max_customers);
         $this->assertSame(5, $basic->features->max_professionals);
         $this->assertSame(3, $basic->features->max_users);
         $this->assertSame(20, $basic->features->max_services);
@@ -44,7 +44,7 @@ class PlanSeederTest extends TestCase
 
         $this->assertSame(14990, $pro->price_cents);
         $this->assertSame(14, $pro->trial_days);
-        $this->assertSame(1000, $pro->features->max_customers);
+        $this->assertNull($pro->features->max_customers);
         $this->assertSame(25, $pro->features->max_professionals);
         $this->assertSame(10, $pro->features->max_users);
         $this->assertSame(100, $pro->features->max_services);
@@ -58,7 +58,7 @@ class PlanSeederTest extends TestCase
 
         $this->assertSame(44990, $enterprise->price_cents);
         $this->assertSame(14, $enterprise->trial_days);
-        $this->assertSame(50000, $enterprise->features->max_customers);
+        $this->assertNull($enterprise->features->max_customers);
         $this->assertSame(200, $enterprise->features->max_professionals);
         $this->assertSame(50, $enterprise->features->max_users);
         $this->assertSame(5000, $enterprise->features->max_services);
@@ -74,7 +74,7 @@ class PlanSeederTest extends TestCase
         $basic = Plan::where('slug', 'basic')->first();
         $this->assertSame(5990, $basic->price_cents);
         $this->assertSame(14, $basic->trial_days);
-        $this->assertSame(100, $basic->features->max_customers);
+        $this->assertNull($basic->features->max_customers);
     }
 
     public function test_seeder_does_not_overwrite_existing_plan_values(): void
@@ -99,7 +99,7 @@ class PlanSeederTest extends TestCase
 
     public function test_seeder_throws_when_launch_plan_has_no_metadata(): void
     {
-        $seeder = new PlanSeeder();
+        $seeder = new PlanSeeder;
 
         $this->expectException(InvalidArgumentException::class);
         $this->expectExceptionMessage('PlanSeeder is missing metadata for plan slug [mystery]');
@@ -109,7 +109,7 @@ class PlanSeederTest extends TestCase
 
     public function test_seeder_metadata_helper_returns_named_plan_metadata(): void
     {
-        $seeder = new PlanSeeder();
+        $seeder = new PlanSeeder;
 
         $this->assertSame(
             [
