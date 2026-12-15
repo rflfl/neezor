@@ -1,12 +1,13 @@
 <script setup lang="ts">
 import { ref, watch, onMounted, onUnmounted } from 'vue';
 import { Head, Link, router, usePage } from '@inertiajs/vue3';
-import { PhSignOut, PhList, PhX, PhBell, PhCaretDown, PhShield, PhBuildings, PhCheck } from '@phosphor-icons/vue';
+import { PhSignOut, PhList, PhX, PhBell, PhCaretDown, PhShield, PhBuildings, PhCheck, PhSun, PhMoon } from '@phosphor-icons/vue';
 import AppReconsentBanner from '@/Components/AppReconsentBanner.vue';
 import ImpersonationBanner from '@/Components/Admin/ImpersonationBanner.vue';
 import { useNavigation, type NavGroup, type NavItem } from '@/composables/useNavigation';
 import { useNotifications, type AppNotification } from '@/composables/useNotifications';
 import { useApi } from '@/composables/useApi';
+import { useTheme } from '@/composables/useTheme';
 
 defineProps({
   title: String,
@@ -145,7 +146,10 @@ const timeAgo = (dateStr: string): string => {
   return `há ${days}d`;
 };
 
+const { theme, toggleTheme, initTheme } = useTheme();
+
 onMounted(() => {
+  initTheme();
   refreshUnreadCount();
   pollTimer = setInterval(refreshUnreadCount, 30000);
 });
@@ -378,6 +382,16 @@ onUnmounted(() => {
               </button>
             </div>
           </div>
+
+          <!-- Theme toggle -->
+          <button
+            @click="toggleTheme"
+            class="p-2 text-muted hover:text-primary dark:hover:text-primary-200 transition-colors"
+            :title="theme === 'dark' ? 'Ativar tema claro' : 'Ativar tema escuro'"
+          >
+            <PhSun v-if="theme === 'dark'" class="w-5 h-5" />
+            <PhMoon v-else class="w-5 h-5" />
+          </button>
 
           <!-- Organization switcher -->
           <div v-if="(page.props.auth.user?.organizations.length ?? 0) > 1" class="relative">
