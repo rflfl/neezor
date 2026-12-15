@@ -228,3 +228,7 @@ São mínimos de cenários com assertions de resultado, não contagem de testes 
 - T04: Done — catálogo/portal/admin ilimitados, input removido, staging feature-only; U `python3 tests/Browser/activation/plans.py` 4/4; F1614/B/P passam (+2 PHPUnit). Evidências execution-b1.md.
 - T05: Done — OpenSpout ^4.32/lock4.32.0 e adapter privado, +7 casos; D/Q/F/P passam (1621 passed). Evidências execution-b1.md.
 - T06: Done — guarda ZIP declarada/real 64 MiB antes do reader, +8 casos; Q15/42, F1629/6405 (7 skips preexistentes), P/B passam. B1 encerrado; T07 não iniciada. Evidências execution-b1.md.
+
+## Resultados de execução B2
+
+- T07: Done — templates administrativos CSV/XLSX; +8 casos Q8/46; F1637/6451, 7 skips preexistentes; P/review passam. Evidências [execution-b2.md](execution-b2.md).

@@ -9,6 +9,7 @@ use App\Http\Controllers\Api\CustomerController;
 use App\Http\Controllers\Api\DailyServiceEntryController;
 use App\Http\Controllers\Api\DashboardController;
 use App\Http\Controllers\Api\ExpenseCategoryController;
+use App\Http\Controllers\Api\ImportController;
 use App\Http\Controllers\Api\LoyaltyAdjustmentController;
 use App\Http\Controllers\Api\MonthlyExpenseController;
 use App\Http\Controllers\Api\MyDataController;
@@ -48,6 +49,8 @@ Route::post('/public/{slug}/appointments', [PublicBookingController::class, 'sto
 
 Route::middleware(['auth', TenantMiddleware::class, 'throttle:120,1'])->group(function () {
     Route::get('/dashboard', DashboardController::class);
+    Route::get('/imports/templates/{entity}/{format}', [ImportController::class, 'template'])
+        ->whereIn('entity', ['customers', 'services'])->whereIn('format', ['csv', 'xlsx']);
 
     // Billing portal
     Route::get('/billing/snapshot', [BillingController::class, 'snapshot']);
