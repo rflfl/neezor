@@ -1137,6 +1137,7 @@ onUnmounted(() => {
                                 <li>Caixa em 3 Segundos</li>
                                 <li>Relatórios de Lucro</li>
                                 <li>Ficha de Clientes VIP</li>
+                                <li>Clientes ilimitados</li>
                                 <li>{{ professionalLimit }}</li>
                             </ul>
                         </div>

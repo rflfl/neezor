@@ -47,3 +47,20 @@ Hipóteses: Plan continua com AsArrayObject; hooks só delegam normalização ao
 | ACT-03 snapshot | `tests/Feature/Api/BillingControllerTest.php:174` — `assertNull($response->json('caps.customers'))`; :175–177 assertSame 5/3/20 | null e outros caps intactos |
 
 B: valores completos e ausência de mutação, sem mocks; C: 10 novos casos mapeados, asserts genéricos de cast e auditoria mantidos sobre recursos finitos; D: convenções PHPUnit/RefreshDatabase. Nenhum teste removido/desativado. Pint ajustou 3 concatenações preexistentes no controller API para cumprir P, sem mudança semântica. Fixture de plano usa refresh antes do snapshot SQL integral. Q 10/49; F 1612 passed, 7 skips preexistentes, 6342 assertions; P/diff-check exit 0.
+
+## T04 — superfícies e browser isolado
+
+Hipóteses: reutilizar tokens/componentes existentes; `DESIGN.md` não existe na raiz nem foi localizado no repositório (`rg --files`). Arquivos: Welcome, Billing/Index, PlanChangeModal, Admin/Billing/Plans/Index; harness Browser/activation/plans.py + seed.php; PlanSurfacesTest; correção do snapshot para features parciais. Sucesso: catálogo/portal/admin ilimitados, campos removidos, POST/PUT sem cap finito. Sem gateway, SQLite/servidor efêmeros; harness bloqueia configuração cacheada e public/hot antes de migrar banco isolado.
+
+Comando U criado: `python3 tests/Browser/activation/plans.py` (requer `npm run build`, Python Playwright e `/usr/bin/google-chrome`). Quatro cenários browser reais; banco privado temporário removido e processo servidor finalizado em finally. URLs externas bloqueadas no browser.
+
+| A: critério / C: mapa reverso (Keep) | Assertion com evidência | Outcome |
+|---|---|---|
+| ACT-03 catálogo | `tests/Browser/activation/plans.py:56` — `expect(page.get_by_text('Clientes ilimitados', exact=True)).to_be_visible()` | texto explícito |
+| ACT-03 admin criação | mesmo arquivo:61 — `expect(...'Max Customers'...).to_have_count(0)`; :69 `assert payload['features'].get('max_customers') is None`; :72 texto persistido | nenhum input/cap finito |
+| ACT-03 admin edição | mesmo arquivo:75 — `expect(...).to_have_count(0)`; :78 `assert edited.value.post_data_json['features'].get('max_customers') is None` | nenhum cap finito |
+| ACT-03 portal | mesmo arquivo:88 — `expect(page.get_by_text('3 / ∞', exact=True)).to_be_visible()`; :90–92 null/3/5 | uso 3, ilimitado, profissionais 5 |
+| ACT-03 payload legado portal | `tests/Feature/Activation/PlanSurfacesTest.php:25` — `assertJsonPath('caps.customers', null)->assertJsonPath('usage.customers', 3)`; :26–27 users null/professionals5/services20/plans null | contrato completo, inclusive features parciais |
+| ACT-03 admin catálogo legado | mesmo arquivo:36 — `where('plans.data.0.features.max_customers', null)->where('plans.data.0.features.max_professionals', 5)` | normalizado sem mudar outro cap |
+
+B: assertions de UI, payload enviado e snapshot valores; não apenas chamada HTTP. C: 4 cenários browser e 2 integration novos ancorados ACT-03; D: PHPUnit/Inertia e browser real, imports casing correto. Regressão HTTP revelou acesso direto a chave max_users ausente; caps agora usam policy e coalescência, mantendo ausentes ilimitados. Admin Plans index é blob criado da versão HEAD com somente transformação feature; WT validada byte a byte contra mesma transformação da baseline do usuário, preservando handlers pré-existentes. F 1614 passed, 7 skips preexistentes; U 4/4; B imports/build exit 0; P/diff-check exit 0.

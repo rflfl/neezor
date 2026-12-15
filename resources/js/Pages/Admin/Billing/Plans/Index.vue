@@ -18,7 +18,6 @@ const props = defineProps<{
       archived_at: string | null;
       trial_days: number;
       features: {
-        max_customers?: number;
         max_professionals?: number;
         max_users?: number;
         max_services?: number;
@@ -70,7 +69,6 @@ const addForm = ref({
   price_cents: 0,
   description: '',
   features: {
-    max_customers: 0,
     max_professionals: 0,
     max_users: 0,
     max_services: 0,
@@ -94,7 +92,6 @@ function resetAddForm() {
     price_cents: 0,
     description: '',
     features: {
-      max_customers: 0,
       max_professionals: 0,
       max_users: 0,
       max_services: 0,
@@ -114,14 +111,12 @@ function firstAddError(path: string): string | null {
 
 function buildFeaturesPayload(
   f: {
-    max_customers: number;
     max_professionals: number;
     max_users: number;
     max_services: number;
   },
 ): Record<string, number> {
   const out: Record<string, number> = {};
-  if (f.max_customers > 0) out.max_customers = f.max_customers;
   if (f.max_professionals > 0) out.max_professionals = f.max_professionals;
   if (f.max_users > 0) out.max_users = f.max_users;
   if (f.max_services > 0) out.max_services = f.max_services;
@@ -168,7 +163,6 @@ const editingPlan = ref<{
   slug: string;
   trial_days: number;
   features: {
-    max_customers?: number;
     max_professionals?: number;
     max_users?: number;
     max_services?: number;
@@ -177,7 +171,6 @@ const editingPlan = ref<{
 const priceCentsInput = ref(0);
 const priceInputDraft = ref('');
 const editFeatures = ref({
-  max_customers: 0,
   max_professionals: 0,
   max_users: 0,
   max_services: 0,
@@ -208,7 +201,6 @@ function openEditPrice(plan: {
   slug: string;
   trial_days: number;
   features: {
-    max_customers?: number;
     max_professionals?: number;
     max_users?: number;
     max_services?: number;
@@ -218,7 +210,6 @@ function openEditPrice(plan: {
   priceCentsInput.value = plan.price_cents;
   priceInputDraft.value = formatReais(plan.price_cents);
   editFeatures.value = {
-    max_customers: plan.features?.max_customers ?? 0,
     max_professionals: plan.features?.max_professionals ?? 0,
     max_users: plan.features?.max_users ?? 0,
     max_services: plan.features?.max_services ?? 0,
@@ -426,17 +417,7 @@ const planBadge = (slug: string) => {
             </p>
           </div>
           <div>
-            <label class="block text-sm font-medium text-muted mb-1">Max Customers</label>
-            <input
-              v-model.number="addForm.features.max_customers"
-              type="number"
-              min="0"
-              placeholder="0 = unlimited"
-              class="w-full px-4 py-2 rounded-xl border border-border bg-white dark:bg-zinc-900 text-sm focus:outline-none focus:ring-2 focus:ring-primary/30 dark:text-white"
-            />
-            <p v-if="firstAddError('features.max_customers')" class="mt-1 text-sm text-red-600 dark:text-red-400">
-              {{ firstAddError('features.max_customers') }}
-            </p>
+            <p class="text-sm font-medium text-text dark:text-white">Clientes ilimitados</p>
           </div>
           <div>
             <label class="block text-sm font-medium text-muted mb-1">Max Professionals</label>
@@ -509,6 +490,7 @@ const planBadge = (slug: string) => {
                   <div>
                     <p class="font-medium text-text dark:text-white">{{ plan.name }}</p>
                     <p class="text-xs text-muted">{{ plan.description || plan.slug }}</p>
+                    <p class="text-xs text-muted">Clientes ilimitados</p>
                   </div>
                 </div>
               </td>
@@ -625,17 +607,7 @@ const planBadge = (slug: string) => {
           </div>
 
           <div class="mb-4">
-            <label class="block text-sm font-medium text-muted mb-1">Max Customers</label>
-            <input
-              v-model.number="editFeatures.max_customers"
-              type="number"
-              min="0"
-              placeholder="0 = unlimited"
-              class="w-full px-4 py-2 rounded-xl border border-border bg-white dark:bg-zinc-900 text-sm focus:outline-none focus:ring-2 focus:ring-primary/30 dark:text-white"
-            />
-            <p v-if="firstEditError('features.max_customers')" class="mt-1 text-sm text-red-600 dark:text-red-400">
-              {{ firstEditError('features.max_customers') }}
-            </p>
+            <p class="text-sm font-medium text-text dark:text-white">Clientes ilimitados</p>
           </div>
 
           <div class="mb-4">

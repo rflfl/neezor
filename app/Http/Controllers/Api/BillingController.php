@@ -47,10 +47,10 @@ final class BillingController extends Controller
         $features = $subscription?->plan?->features;
 
         $caps = [
-            'customers' => PlanFeaturePolicy::cap('customers', $features?->max_customers),
-            'professionals' => $features?->max_professionals !== null ? (int) $features->max_professionals : null,
-            'users' => $features?->max_users !== null ? (int) $features->max_users : null,
-            'services' => $features?->max_services !== null ? (int) $features->max_services : null,
+            'customers' => PlanFeaturePolicy::cap('customers', $features?->max_customers ?? null),
+            'professionals' => PlanFeaturePolicy::cap('professionals', $features?->max_professionals ?? null),
+            'users' => PlanFeaturePolicy::cap('users', $features?->max_users ?? null),
+            'services' => PlanFeaturePolicy::cap('services', $features?->max_services ?? null),
         ];
 
         $canChange = $user !== null && $user->isAdmin($organization->id);
