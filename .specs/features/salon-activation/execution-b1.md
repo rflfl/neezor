@@ -14,9 +14,10 @@ Adequação A (suficiência) e C (necessidade; todas as linhas abaixo permanecem
 | ACT-02 outros caps | `tests/Unit/Domain/Billing/PlanFeaturePolicyTest.php:24` — `assertSame(5, PlanFeaturePolicy::cap('professionals', 5))`; linhas 25–27 usuários/serviços | 5/3/20/null preservados |
 | ACT-01 Basic 100/1000 | `tests/Feature/Activation/UnlimitedCustomersTest.php:40` — `postJson(...)->assertCreated()`; linha 41 `assertSame($size + 1, $rights->usage('customers'))` | próximo cliente criado |
 | ACT-03 uso contabilizado | `tests/Feature/Activation/UnlimitedCustomersTest.php:35` — `assertSame($size, $rights->usage('customers'))`; linha 36 usageAll | uso 100/1000 |
+| ACT-01 outros limites ainda bloqueiam | `tests/Feature/Api/PlanEntitlementTest.php:90` — `assertStatus(422)->assertJsonFragment(['error' => 'plan_limit_exceeded', 'resource' => 'professionals', 'limit' => 2, 'used' => 2])` | cap profissional mantido |
 | ACT-02 legado fallback | `tests/Feature/Activation/UnlimitedCustomersTest.php:47` — `assertNull(...cap('customers'))`; linha 48 canAdd true | sem assinatura também ilimitado |
 
-B: asserts de resultado persistido/valores, sem mocks de chamada; regressões existentes de 422/decisões/count preservadas sobre recurso finito. D: PHPUnit/RefreshDatabase/factories conforme AGENTS e regras locais. 8 casos novos; nenhum removido/pulado. Q: 53 testes/193 assertions passam; após substituir a antiga expectativa de query por uso persistido, CustomerApi 22/77 passa. F: 1595 passam, 7 skips preexistentes de recursos Jetstream desativados, 6274 assertions, exit 0. P e diff-check: exit 0. Baseline funcional anterior tinha 1587 casos passando esperados; +8 casos novos; nenhum removido. Sem desvio de spec.
+B: asserts de resultado persistido/valores, sem mocks de chamada; regressões existentes de 422/decisões/count preservadas sobre recurso finito. D: PHPUnit/RefreshDatabase/factories conforme AGENTS e regras locais. 8 casos novos; nenhum removido/pulado. Q: 53 testes/193 assertions passam; após substituir a antiga expectativa de query por uso persistido, CustomerApi 22/77 passa. F: 1595 passam, 7 skips preexistentes de recursos Jetstream desativados, 6274 assertions, exit 0. P e diff-check: exit 0. Baseline de execução da suíte anterior não medida; +8 casos novos na diff, nenhum removido. Sem desvio de spec.
 
 ## T02 — migration e catálogo inicial
 
@@ -79,6 +80,22 @@ D: `php composer.phar validate --strict`, `php composer.phar check-platform-reqs
 | Design datas nativas | mesmo arquivo:89 `assertInstanceOf(DateTimeInterface::class, ...)`; :90 `assertSame('2000-02-29', ...format('Y-m-d'))` | data real, não serial |
 | Done when falha callback | mesmo arquivo:101 `assertSame(0700, fileperms(...) & 0777)`; :106 exception idêntica; :108 `assertSame([], glob(...))` | privado, falha propagada, cleanup |
 | Done when falha open | mesmo arquivo:121 `assertNotNull($exception)`; :122 `assertSame([], glob(...))` | falha sem temporário abandonado |
-| Design armazenamento default | `tests/Feature/Activation/XlsxPrivateStorageTest.php:29` — workspace em `app/private/imports/reader`, `assertSame(0700, ...)`; :32–33 rows exatas/workspace vazio | privado e limpo |
+| Design armazenamento default | `tests/Feature/Activation/XlsxPrivateStorageTest.php:28` — workspace em `app/private/imports/reader`, `assertSame(0700, ...)`; :31–32 rows exatas/workspace vazio | privado e limpo |
 
 B: saída e arquivos/permissões observados; close em finally inspecionado no adapter, não só mock chamado. C: 6 unit + 1 integração, +7 casos; D: PHPUnit/convenções locais. Ajustes de fixture aprovados: estilo Excel de data explícito e linha vazia assertada por conteúdo/posição, sem shape não especificado. Q 7/18, D exit0; F 1621 passed, 7 skips preexistentes, 6381 assertions; P/diff-check exit0. Sem desvio de requisito.
+
+## T06 — teto ZIP antes do parser
+
+Hipóteses: ZipArchive expõe streams descompactados por índice; tamanhos declarados são apenas pré-checagem, nunca autoridade única. Arquivos: XlsxExpansionGuard, ImportFileException, XlsxAdapter; testes ExpansionGuard/ExpansionBoundary. Sucesso: soma declarada e real até 64 MiB inclusive; excesso 422/xlsx_expansion_limit antes de Reader::open, sem extração/temporários/cadastros.
+
+| A: critério / C: mapa reverso (Keep) | Assertion com evidência | Outcome |
+|---|---|---|
+| ACT-04 64 MiB exatos | `tests/Unit/Domain/Imports/XlsxExpansionGuardTest.php:62` — validate retorna sem exceção (aceitação é o requisito); :64 arquivos intactos | aceito, sem extração |
+| ACT-04 +1 byte/soma declarada | mesmo arquivo:53 — `assertSame(422, $exception->getStatusCode())`; :54 `assertSame('xlsx_expansion_limit', $exception->errorCode)` chamados por :69/:74 | rejeitado código exato |
+| ACT-04 bytes reais, declaração falsa | mesmo arquivo:97 — `assertSame(1, $zip->statIndex(0)['size'])`; :99 usa assertions :53–54; provider :79 inclui uma entrada e soma de duas entradas | bytes reais >64 MiB rejeitados mesmo declarados abaixo |
+| ACT-04 sem extração por path | mesmo arquivo:112 — `assertFileDoesNotExist($escape)`; :113 `assertSame(['paths.xlsx'], ...)` | paths ../ e absoluto nunca escritos |
+| ACT-04 XLSX válido no limite | `tests/Feature/Activation/XlsxExpansionBoundaryTest.php:54–55` — `assertSame('Sheet1', $name)` e `assertSame([1 => ['name', 'phone']], $rows)`; :56 workspace vazio | aceito, conteúdo/nome preservados |
+| ACT-04 antes de reader/temp | mesmo arquivo:80–81 — 422/código exato; :83 `assertDirectoryDoesNotExist($directory.'/private')`; workbook deliberadamente inválido | guarda ganha antes do parser |
+| ACT-04 nenhuma escrita de cadastros | mesmo arquivo:57–58/:84–85 — `assertDatabaseCount('customers', 0)` / services0 | zero cadastros |
+
+B: valores e estado de arquivos/banco, prova por fixture de metadata falsa e workbook inválido; C: 6 unit + 2 integration novos, todos ACT-04; D: PHPUnit/RefreshDatabase e gates do projeto. Q 15/42 (inclui regressões T05); F final 1629 passed, 7 skips preexistentes, 6405 assertions; P/diff-check/B imports/build exit0. ImportFileException fornece getStatusCode()=422/errorCode; envelope HTTP de importações será ligado em T18, sem antecipar rota nesta fase. Nenhum benchmark de 15s/128 MiB alegado; nenhum gateway nem banco compartilhado usado. Sem desvio.

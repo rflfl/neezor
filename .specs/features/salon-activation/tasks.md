@@ -1,6 +1,6 @@
 # Ativação do salão — Tasks
 
-**Status:** Approved — usuário confirmou “sim” em 15/12/2026. **Design:** [design.md](design.md), aprovado em 15/12/2026. Tasks aprovadas; execução inteira e delegação low autorizadas. Nenhuma tarefa implementada ainda.
+**Status:** Approved — usuário confirmou “sim” em 15/12/2026. **Design:** [design.md](design.md), aprovado em 15/12/2026. Tasks aprovadas; execução inteira e delegação low autorizadas. T01–T06 concluídas no lote B1; T07–T38 pendentes, validação independente da feature ainda não executada.
 
 ## Execution Protocol
 
@@ -218,7 +218,7 @@ São mínimos de cenários com assertions de resultado, não contagem de testes 
 
 ## Aprovação e handoff
 
-38 tarefas / 6 fases / 6 lotes sequenciais (6/6/7/7/6/6); ACT-01–19 individualmente mapeados. Todos Pending. A aprovação de Tasks confirma matriz/gates e libera Execute com a autorização low já vigente; não é necessário perguntar novamente ferramentas/subagentes já aprovados. Alteração contratual ou bloqueio real deve ser explicitado. Verifier final automático é separado dos seis trabalhadores e obrigatório.
+38 tarefas / 6 fases / 6 lotes sequenciais (6/6/7/7/6/6); ACT-01–19 individualmente mapeados. T01–T06 Done; T07–T38 Pending. A aprovação de Tasks confirma matriz/gates e libera Execute com a autorização low já vigente; não é necessário perguntar novamente ferramentas/subagentes já aprovados. Alteração contratual ou bloqueio real deve ser explicitado. Verifier final automático é separado dos seis trabalhadores e obrigatório.
 
 ## Resultados de execução B1
 
@@ -227,3 +227,4 @@ São mínimos de cenários com assertions de resultado, não contagem de testes 
 - T03: Done — persistência/requests/serialização/snapshot normalizados; F/P passam (1612 passed, +10 casos). Evidências execution-b1.md.
 - T04: Done — catálogo/portal/admin ilimitados, input removido, staging feature-only; U `python3 tests/Browser/activation/plans.py` 4/4; F1614/B/P passam (+2 PHPUnit). Evidências execution-b1.md.
 - T05: Done — OpenSpout ^4.32/lock4.32.0 e adapter privado, +7 casos; D/Q/F/P passam (1621 passed). Evidências execution-b1.md.
+- T06: Done — guarda ZIP declarada/real 64 MiB antes do reader, +8 casos; Q15/42, F1629/6405 (7 skips preexistentes), P/B passam. B1 encerrado; T07 não iniciada. Evidências execution-b1.md.
