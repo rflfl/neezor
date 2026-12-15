@@ -77,3 +77,39 @@ C — necessidade:
 B: valores financeiros completos, códigos e banco integral; D: PHPUnit/DataProvider/RefreshDatabase conforme AGENTS/rules. Fixture reconhece categoria criada pelo ServiceFactory com count1 antes/depois, sem enfraquecer preservação. +22 casos; nenhum removido/pulado. Sem desvio.
 
 T09 revisão final usa soma decimal textual exata, sem arredondar percentuais muito precisos para 100. Q22/49; F1678 passed, 7 skips preexistentes, 6631 assertions; P/review exit0. Adequação A–D aprovada.
+
+## T10 — revisão sem escrita
+
+Hipóteses: cabeçalho do modelo, campos opcionais vazios/trailing ausentes tratados como null; normalizadores T08/T09 são fonte de validação. Paths: ImportReviewParser, ImportDuplicateKeys e testes ImportReviewParserTest/ImportReviewEnvelopeTest. Sucesso: ACT-04–08 e isolamento, primeira ocorrência válida, nenhuma escrita. PHP 8.3 preservado (sem array_all).
+
+A — suficiência (paths curtos abaixo relativos a tests/Feature/Activation/):
+
+| Critério | Evidência / assertion | Outcome |
+|---|---|---|
+| CSV UTF-8/BOM/vírgula/; e 1novo/1duplicado/1erro | `ImportReviewParserTest.php:58` `assertSame(['considered'=>3,'create'=>1,'duplicate'=>1,'error'=>1], $result['counts'])`; :59 `assertFalse(...)`; :61–65 linhas/classificações/códigos/notes | 3 linhas físicas, bloqueado, fórmula literal |
+| Legado formatado/inativo/trashed e sem escrita | :66 `assertSame($before, $existing->fresh()->getRawOriginal())`; :67 `assertSame(1, Customer::withTrashed()->count())`; :68 services0 | original intacto |
+| Primeiro válido, duplicado interno e vazias | :74–77 counts3/1/1/1, `[3,4,5]`, `['error','create','duplicate']`, reason duplicate_in_file | inválido não reserva chave; vazias não renumeram |
+| Serviços caixa/espaços/acentos/tenant | :88–92 counts5/3/2/0, can_confirm true, classificações fixas e registro integral | Corte colide, pé≠pe, outro tenant não colide |
+| Cliente outro tenant | :99 `assertSame(['considered'=>1,'create'=>1,'duplicate'=>0,'error'=>0], ...)`; :100 true | isolamento |
+| Zero aptas | :106 counts0; :107 `assertFalse(...)`; :255 counts1/0/1/0 e :256 false | confirmação bloqueada |
+| Multiline físico/literal | :113 `assertSame([2,4], ...)`; :114 `assertSame("a\nb", ...)` | conteúdo e linha física |
+| UTF-8/cabeçalho/formato inválido | :129–133 422, código exato, customers0/services0 (5 variantes) | rejeição sem escrita |
+| CSV 5 MiB/+1 e 5.000/+1 | :141–149 true/notes intactas/file_size_limit/zero; :159–168 counts5000/count5000/linha5001/row_count_limit/zero | fronteiras inclusivas |
+| XLSX folha, vazias, datas nativas e literal | :184–189 sheet Clientes reais/linha3/=1+1/2000-02-29/true/zero | só primeira folha e valores corretos |
+| XLSX 5.000/+1 e 5 MiB/+1 | :205–214 counts5000/linha5001/row_count_limit/zero; :236–247 filesize5242880/counts1/file_size_limit/zero | fronteiras inclusivas |
+| Consultas em lotes | :255–257 counts1/0/1/0, false, customers501 | chave no segundo lote encontrada |
+| Opcionais trailing | :263–266 reasons[], payload completo com nulls, create/true | ausência não é erro |
+| Envelope antes de leitor/DB | `tests/Unit/Domain/Imports/ImportReviewEnvelopeTest.php:17–18` 422/invalid_format e :32–33 422/file_size_limit | rejeita sem depender de tenant/parser |
+
+C — necessidade:
+
+| Assertions | Mapa reverso | Keep |
+|---|---|---|
+| Integration :58–68,:74–77,:88–100,:106–114 | ACT-04–08 prévia/classificação/literal/duplicados | sim |
+| :129–168,:184–189,:205–247 | ACT-04 formatos, limites, linhas e primeira folha | sim |
+| :255–266 | ACT-05 zero aptas, ACT-06 opcionais, ACT-08 lotes | sim |
+| Unit :17–18,:32–33 | ACT-04 rejeição antes de leitura | sim |
+
+B: estado completo e valores fixos, sem mocks; C: cada caso mapeado; D: PHPUnit/RefreshDatabase/DataProvider, fixtures privadas e cleanup. A fixture de data XLSX usa estilo Excel explícito, como T05. Revisão corrigiu teste novo que tratava trailing opcionais como erro: ACT-06 os define opcionais; implementação e expectation agora preservam null, sem alterar teste preexistente. +23 casos, nenhum skip/remoção. Gate final abaixo; sem desvio.
+
+T10 Q23/116; F final1701 passed, 7 skips preexistentes, 6747 assertions, exit0; P/review exit0. Adequação A–D aprovada.

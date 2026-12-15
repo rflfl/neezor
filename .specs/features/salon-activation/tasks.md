@@ -234,3 +234,4 @@ São mínimos de cenários com assertions de resultado, não contagem de testes 
 - T07: Done — templates administrativos CSV/XLSX; +8 casos Q8/46; F1637/6451, 7 skips preexistentes; P/review passam. Evidências [execution-b2.md](execution-b2.md).
 - T08: Done — normalização de cliente independente do manual; +19 casos Q19/131; F1656/6582, 7 skips preexistentes; P/review passam. Evidências execution-b2.md.
 - T09: Done — validação de serviço/financeiros explícitos e soma decimal exata; +22 casos Q22/49; F1678/6631, 7 skips preexistentes; P/review passam. Evidências execution-b2.md.
+- T10: Done — parser/revisão sem escrita, duplicados em lotes, CSV/XLSX e fronteiras; +23 casos Q23/116; F1701/6747, 7 skips preexistentes; P/review passam. Evidências execution-b2.md.
