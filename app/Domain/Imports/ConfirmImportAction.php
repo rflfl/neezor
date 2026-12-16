@@ -33,8 +33,7 @@ final class ConfirmImportAction
                 if ($batch->state === 'confirmed') {
                     return $batch->summary;
                 }
-                if ($batch->state === 'expired' || $batch->expires_at->lessThanOrEqualTo(now())) {
-                    $batch->update(['state' => 'expired']);
+                if (app(ImportExpiration::class)->apply($batch, $actorId)) {
 
                     return ['error' => 'preview_expired', 'status' => 409];
                 }
@@ -112,7 +111,7 @@ final class ConfirmImportAction
             Log::warning('import.confirm_failed', ['import_id' => $id, 'organization_id' => $organizationId, 'actor_id' => $actorId, 'entity_type' => $initial->entity_type, 'state' => $recovered?->state ?? 'failed', 'counts' => $initial->counts, 'code' => 'confirm_failed']);
             throw new ImportOperationException('import_unavailable', 503);
         }
-        if (($result['error'] ?? null) === 'preview_expired' || ! isset($result['error'])) {
+        if (! isset($result['error'])) {
             Log::info('import.confirm_result', ['import_id' => $id, 'organization_id' => $organizationId, 'actor_id' => $actorId, 'entity_type' => $initial->entity_type, 'state' => isset($result['error']) ? 'expired' : 'confirmed', 'counts' => $initial->counts]);
         }
         if (isset($result['error'])) {

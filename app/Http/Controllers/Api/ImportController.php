@@ -7,16 +7,27 @@ use App\Domain\Imports\ImportFileException;
 use App\Domain\Imports\ImportOperationException;
 use App\Domain\Imports\ImportTemplate;
 use App\Domain\Imports\PrepareImportAction;
+use App\Domain\Imports\RefreshImportAction;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\ConfirmImportRequest;
 use App\Http\Requests\ImportTemplateRequest;
 use App\Http\Requests\PrepareImportRequest;
+use App\Http\Requests\RefreshImportRequest;
 use App\Http\Resources\ImportConfirmationResource;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 
 class ImportController extends Controller
 {
+    public function refresh(RefreshImportRequest $request, string $id, RefreshImportAction $action)
+    {
+        try {
+            return response()->json($action->execute($id, $request->user()->id)->preview());
+        } catch (ImportOperationException $exception) {
+            return response()->json(['message' => $exception->errorCode, 'code' => $exception->errorCode], $exception->getStatusCode());
+        }
+    }
+
     public function confirm(ConfirmImportRequest $request, string $id, ConfirmImportAction $action)
     {
         try {

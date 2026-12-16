@@ -49,6 +49,7 @@ Route::post('/public/{slug}/appointments', [PublicBookingController::class, 'sto
 
 Route::middleware(['auth', TenantMiddleware::class, 'throttle:120,1'])->group(function () {
     Route::get('/dashboard', DashboardController::class);
+    Route::post('/imports/{id}/refresh', [ImportController::class, 'refresh']);
     Route::post('/imports/{id}/confirm', [ImportController::class, 'confirm']);
     Route::post('/imports', [ImportController::class, 'store']);
     Route::get('/imports/templates/{entity}/{format}', [ImportController::class, 'template'])
