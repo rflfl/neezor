@@ -2,6 +2,8 @@
 
 namespace App\Services\Billing;
 
+use App\Domain\Billing\CurrentEntitlementSnapshot;
+use App\Domain\Organizations\OrganizationWriteGuard;
 use App\Enums\Billing\PaymentMethod;
 use App\Enums\Billing\SubscriptionStatus;
 use App\Exceptions\Billing\AsaasValidationException;
@@ -41,7 +43,13 @@ class ManualBillingProvider implements BillingProvider
 
     public function startTrial(Organization $organization, Plan $plan, Carbon $trialEndsAt, ?User $actor = null): Subscription
     {
-        $subscription = DB::transaction(function () use ($organization, $plan, $trialEndsAt) {
+        $subscription = app(OrganizationWriteGuard::class)->runForOrganization($organization, function () use ($organization, $plan, $trialEndsAt) {
+            $snapshot = CurrentEntitlementSnapshot::capture($organization->id, [$plan->id]);
+            $organization = $snapshot->organization;
+            $plan = $snapshot->plans[$plan->id] ?? throw new PlanArchivedException;
+            if ($plan->archived_at !== null || ! $plan->is_active) {
+                throw new PlanArchivedException;
+            }
             $subscription = Subscription::create([
                 'organization_id' => $organization->id,
                 'plan_id' => $plan->id,
@@ -77,21 +85,21 @@ class ManualBillingProvider implements BillingProvider
 
     public function changePlan(Organization $organization, Plan $plan, ?User $actor = null): Subscription
     {
-        if ($organization->status === 'suspended') {
-            throw new OrganizationSuspendedException;
-        }
+        return app(OrganizationWriteGuard::class)->runForOrganization($organization, function () use ($plan, $actor, $organization) {
+            $snapshot = CurrentEntitlementSnapshot::capture($organization->id, [$plan->id]);
+            $organization = $snapshot->organization;
+            $subscription = $snapshot->subscription;
+            $plan = $snapshot->plans[$plan->id] ?? throw new PlanArchivedException;
+            if ($organization->status === 'suspended') {
+                throw new OrganizationSuspendedException;
+            }
+            if ($plan->archived_at !== null || ! $plan->is_active) {
+                throw new PlanArchivedException;
+            }
+            if ($subscription === null) {
+                throw new NoActiveSubscriptionException;
+            }
 
-        if ($plan->archived_at !== null || ! $plan->is_active) {
-            throw new PlanArchivedException;
-        }
-
-        $subscription = $this->getCurrentSubscription($organization);
-
-        if (! $subscription) {
-            throw new NoActiveSubscriptionException;
-        }
-
-        return DB::transaction(function () use ($subscription, $plan, $actor, $organization) {
             if ($subscription->status === 'trialing') {
                 $subscription->update([
                     'plan_id' => $plan->id,

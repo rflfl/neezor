@@ -197,6 +197,62 @@ class OrganizationWriteGuardIntegrationTest extends TestCase
         }
     }
 
+    public function test_trusted_guard_restores_context_after_exhausted_retry(): void
+    {
+        $previous = TenantManager::getCurrentTenant();
+        $org = clone $previous;
+        TenantManager::clearCurrentTenant();
+        $attempts = 0;
+        try {
+            app(OrganizationWriteGuard::class)->runForOrganization($org, function () use (&$attempts): void {
+                $attempts++;
+                throw new PDOException('database is locked');
+            });
+            $this->fail('retry should fail');
+        } catch (PDOException) {
+            $this->assertSame(3, $attempts);
+        }
+        $this->assertNull(TenantManager::getCurrentTenant());
+    }
+
+    public function test_manual_writer_waits_for_organization_guard_and_updates_fallback_atomically(): void
+    {
+        $connection = DB::connection('activation_guard');
+        $connection->statement('ALTER TABLE organizations ADD COLUMN plan VARCHAR(255)');
+        $connection->statement('ALTER TABLE organizations ADD COLUMN status VARCHAR(32)');
+        $connection->statement('ALTER TABLE organizations ADD COLUMN updated_at DATETIME NULL');
+        $connection->table('organizations')->update(['plan' => 'basic', 'status' => 'trial']);
+        $connection->statement('CREATE TABLE plans (id INTEGER PRIMARY KEY, slug VARCHAR(255), features TEXT, is_active INTEGER, archived_at DATETIME NULL)');
+        $connection->statement('CREATE TABLE subscriptions (id INTEGER PRIMARY KEY, organization_id INTEGER, plan_id INTEGER, status VARCHAR(32), scheduled_plan_id INTEGER NULL, scheduled_plan_starts_at DATETIME NULL, updated_at DATETIME NULL)');
+        $connection->table('plans')->insert([
+            ['id' => 1, 'slug' => 'basic', 'features' => '{}', 'is_active' => 1],
+            ['id' => 2, 'slug' => 'pro', 'features' => '{}', 'is_active' => 1],
+        ]);
+        $connection->table('subscriptions')->insert(['id' => 1, 'organization_id' => 1, 'plan_id' => 1, 'status' => 'trialing']);
+        $holder = new Process([PHP_BINARY, __DIR__.'/guard-worker.php', $this->directory.'/connection.json', $this->directory, 'holder'], base_path(), ['APP_ENV' => 'testing']);
+        $writer = new Process([PHP_BINARY, __DIR__.'/guard-worker.php', $this->directory.'/connection.json', $this->directory, 'manual'], base_path(), ['APP_ENV' => 'testing']);
+        try {
+            $holder->start();
+            $this->barrier('holder.entered');
+            $writer->start();
+            $this->barrier('manual.attempt');
+            usleep(100000);
+            $this->assertTrue($writer->isRunning());
+            $this->assertSame('', $writer->getOutput());
+            file_put_contents($this->directory.'/holder.release', '1');
+            $this->assertSame(0, $holder->wait(), $holder->getErrorOutput());
+            $this->assertSame(0, $writer->wait(), $writer->getErrorOutput());
+            $this->assertSame(['plan_id' => 2, 'fallback' => 'pro'], json_decode($writer->getOutput(), true), $writer->getOutput());
+            $this->assertSame(2, (int) $connection->table('subscriptions')->value('plan_id'));
+            $this->assertSame('pro', $connection->table('organizations')->value('plan'));
+        } finally {
+            $holder->stop();
+            $writer->stop();
+            $connection->statement('DROP TABLE subscriptions');
+            $connection->statement('DROP TABLE plans');
+        }
+    }
+
     public static function orders(): array
     {
         return [['A', 'B'], ['B', 'A']];

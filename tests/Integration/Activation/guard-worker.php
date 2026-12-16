@@ -3,6 +3,8 @@
 use App\Domain\Imports\ImportAttemptQuota;
 use App\Domain\Organizations\OrganizationWriteGuard;
 use App\Models\Organization;
+use App\Models\Plan;
+use App\Services\Billing\ManualBillingProvider;
 use App\Services\TenantManager;
 use Illuminate\Contracts\Console\Kernel;
 use Symfony\Component\HttpKernel\Exception\TooManyRequestsHttpException;
@@ -17,6 +19,13 @@ $tenant = new Organization;
 $tenant->id = 1;
 $tenant->setConnection('activation_guard');
 TenantManager::setCurrentTenant($tenant);
+if ($name === 'manual') {
+    file_put_contents($directory.'/manual.attempt', '1');
+    $plan = Plan::on('activation_guard')->findOrFail(2);
+    $result = app(ManualBillingProvider::class)->changePlan($tenant, $plan);
+    echo json_encode(['plan_id' => $result->plan_id, 'fallback' => Organization::on('activation_guard')->findOrFail(1)->plan]);
+    exit;
+}
 if (str_starts_with($name, 'quota')) {
     try {
         (new ImportAttemptQuota(new OrganizationWriteGuard))->admit(1, 1, 'upload');

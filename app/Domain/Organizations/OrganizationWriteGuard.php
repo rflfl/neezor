@@ -21,6 +21,22 @@ final class OrganizationWriteGuard
         return $connection->transactionLevel() > 0 && (self::$active[spl_object_id($connection).':'.$organizationId] ?? 0) > 0;
     }
 
+    /** Trusted internal writers (signup/admin/commands) already have an authorized organization. */
+    public function runForOrganization(Organization $organization, callable $callback): mixed
+    {
+        $previous = TenantManager::getCurrentTenant();
+        TenantManager::setCurrentTenant($organization);
+        try {
+            return $this->run((int) $organization->id, $callback);
+        } finally {
+            if ($previous !== null) {
+                TenantManager::setCurrentTenant($previous);
+            } else {
+                TenantManager::clearCurrentTenant();
+            }
+        }
+    }
+
     public function run(int $organizationId, callable $callback): mixed
     {
         $tenant = TenantManager::getCurrentTenant();
