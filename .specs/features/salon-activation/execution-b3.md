@@ -122,3 +122,32 @@ C — necessidade:
 | Integration :260–282 (planEditor) | T17/ACT-11 SQL exclusivo sem lock reverso | sim |
 
 B: valores de cap, auditoria completa e SQL real, não só chamadas; D: PHPUnit/RefreshDatabase e harness processos reais. +3 casos, nenhum removido/skip. Q28/132 (inclui regressões de planos); C SQLite15/74 e MySQL8.4.13 isolado15/77; P/review0. F estável1743 passed/6926 assertions,7 skips preexistentes,exit0; log privado `/tmp/neezor-t17-full.log`. Adequação A–D aprovada. HTTP Gate/requests existentes preservados; worker interno usa Gate explícito apenas no processo de teste e validated fixture, nunca request externo. Sem gateway. Sem desvio.
+
+## T18 — preparação e POST imports
+
+Hipóteses/paths/sucesso: migration imports/import_rows, ImportBatch/ImportRow, PrepareImportAction, PrepareImportRequest, ImportController.store, routes/api.php e Feature/Activation/PrepareImportTest. Reusa parser/normalizadores/quota/guard/snapshot existentes, sem cadastro na prévia. Ready só é observável após commit de batch e todas as linhas, arquivo privado já persistido. Upload original ancora 24h/48h; nome original não retido. Arquivo/revisão têm hashes SHA256 e snapshot de plano/cap preservado para confirmação.
+
+A — suficiência (paths de Feature abaixo = tests/Feature/Activation/PrepareImportTest.php):
+
+| Critério | Evidência / assertion | Outcome |
+|---|---|---|
+|201 revisão inteira/ator/tenant/prazos| Feature :45 `assertCreated()->assertJsonPath('state','ready')->assertJsonPath('revision',1)` e counts1/1/0/0; :47–51 uploaded_by/organization_id/upload agora/24h/48h | batch pronto com revisão completa e relógio original |
+| Privacidade/hash/literal/nenhuma escrita | :52 existe; :53 visibility private; :54 sem nome original; :55 sem private_path HTTP; :56 SHA256 arquivo; :58–61 linha2/create/=1+1/reasons[]; :62–63 cadastros0 | armazenamento privado, sem execução de fórmula nem cliente/serviço |
+| Linhas inválidas/duplicadas | :70 counts3/1/1/1 e can_confirm false; :72 classificações; :73 números2/3/4; :74 duplicate_in_file; :75 cliente0 | erro é linha pronta para revisão, não falha HTTP |
+| Envelope/códigos/limites | :86 status422/code provider invalid_headers/invalid_format/row_count_limit/invalid_utf8; :87–89 batch0/files[]/cliente0; :94 file_size_limit; :95 erros entity_type/file | rejeição sem publicar carga; códigos do ImportFileException preservados |
+| Auth/tenant/cota | :101 unauthorized; :104 attendant403; :106 semtenant403; :107 attempts0; :116 status429/Retry-After/code import_rate_limit; :117–118 batch0/files[] | autorização antes do conteúdo/cota; excesso antes de parser |
+| Falha banco/cleanup/log | :123 Log.warning exige só keys import_id/organization_id/code prepare_failed; :129 status503/exactJSON sanitizado; :130–133 batch0/rows0/files[]/attempts1 | exceção com SECRET PII SQL não vaza; tentativa anterior permanece |
+| Serviços financeiros | :142 created/can_confirm/create1; :144 values exatos Corte/30/45.50/40/60; :145–146 service/category0 | valores completos preservados sem criação |
+| Falha storage | :156 status503/exactJSON; :157–159 batch0/rows0/customer0 | não publica antes da persistência privada |
+| XLSX primeira folha/literal | :175 created/sheet Clientes/count1; :176 =1+1; :177 cliente0 | primeira folha e texto literal |
+
+C — necessidade:
+
+| Assertions | Mapa reverso | Keep |
+|---|---|---|
+| Feature :45–63,:70–75,:142–146,:175–177 | ACT-04–08/T18 contrato/revisão sem escrita | sim |
+| :86–95 | ACT-04/T18 formatos, envelope e limites | sim |
+| :101–118 | ACT-17/T18 autorização/cota | sim |
+| :123–133,:156–159 | ACT-19/T18 falha/cleanup/privacidade | sim |
+
+B: banco/arquivo/valores reais e HTTP exatos, mocks só falhas de storage/log; D: PHPUnit/RefreshDatabase/DataProvider, storage fake privado e XLSX real com cleanup finally. Correções de fixtures novas: código UTF-8 existente é invalid_utf8; nome normalizado persistível de duração é duration_minutes. Sem alteração de regra ou de teste preexistente. +13 casos, sem remoção/skip. Q13/90 e P/review0. T18 não exige novo C (não confirma cadastros; guard já provado); F estável1756 passed/7016 assertions,7 skips preexistentes,exit0; log privado `/tmp/neezor-t18-full.log`. Adequação A–D aprovada. Sem desvio.

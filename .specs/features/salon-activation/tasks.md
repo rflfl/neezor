@@ -245,3 +245,4 @@ São mínimos de cenários com assertions de resultado, não contagem de testes 
 - T15: Done — Asaas startTrial/changePlan sob guard+snapshot, gateway fora e revalidação depois; +7 casos Q20/80, C SQLite12/50 e MySQL12/52; F1735/6865,7 skips preexistentes; P/review0. Evidências execution-b3.md.
 - T16: Done — scheduler decide/aplica/limpa sob guard e snapshot relido; +5 casos Q17/88, C SQLite14/64 e MySQL14/66; F1740/6903,7 skips preexistentes; P/review0. Evidências execution-b3.md.
 - T17: Done — editor global usa exclusivo só Plan com MRR/audit correntes, sem organizações; +3 casos Q28/132, C SQLite15/74 e MySQL15/77; F1743/6926,7 skips preexistentes; P/review0. Evidências execution-b3.md.
+- T18: Done — preparação privada/revisão persistida completa e POST imports, envelope sanitizado; +13 casos Q13/90, F1756/7016,7 skips preexistentes; P/review0. Evidências execution-b3.md.
