@@ -32,7 +32,7 @@ final class RefreshImportAction
             if (! hash_equals($initial->file_hash, hash_file('sha256', $path))) {
                 throw new \RuntimeException('import_file_changed');
             }
-            $review = app(ImportReviewParser::class)->parse($path, $initial->format, $initial->entity_type, $organizationId);
+            $review = app(ImportReviewParser::class)->parse($path, $initial->format, $initial->entity_type, $organizationId, $initial->uploaded_at->getTimestamp());
             $result = $guard->run($organizationId, function () use ($id, $actorId, $initial, $review, $organizationId) {
                 $snapshot = CurrentEntitlementSnapshot::capture($organizationId);
                 $batch = ImportBatch::whereKey($id)->lockForUpdate()->firstOrFail();

@@ -126,7 +126,7 @@ Os testes deverão derivar dos resultados acima. Valores esperados são definido
 
 ## Rastreabilidade e gate de aprovação
 
-Todos os critérios ACT-01 a ACT-19 estão **Pending**. Nenhum foi implementado ou verificado nesta entrega. Eles serão mapeados individualmente no Design, nas tarefas e no relatório de validação independente.
+Execução parcial: T01–T23 concluídas, T24–T38 pendentes. Cobertura por critério em [tasks.md](tasks.md) e evidências em execution-b1/b2/b3/b4.md. ACT-01 a ACT-19 ainda não receberam validação final da feature inteira; revisões de T22/T23 cobrem apenas seus respectivos escopos.
 
 Antes de Execute: todos os contratos do Design devem estar precisos; testes derivados dos critérios; tarefas atômicas; oferta de agentes se o lote exceder o orçamento da skill. A confirmação desta spec autoriza passar ao Design e aprova as premissas de produto registradas, sem declarar as etapas seguintes concluídas.
 

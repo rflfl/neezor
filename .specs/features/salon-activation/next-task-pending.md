@@ -16,7 +16,9 @@ regressões próprias. Q20/97; suíte1812/7386 com7 skips preexistentes; MySQL8.
 25/169 sem warnings; estilo/imports/build e revisão independente/sensor aprovados.
 Evidências: [execution-b4.md](execution-b4.md) e [validation-t22.md](validation-t22.md).
 
-Próxima tarefa da feature: T23, purga/command/agendamento com observabilidade.
+T23 também concluída: purga47h, comando/scheduler, heartbeat/check externo e observabilidade de atraso. Q42/340; Full1828/7561 com7 skips preexistentes; P/revisão/sensores PASS. Runbook em docs/technical/IMPORT_CLEANUP.md.
+
+Próxima tarefa da feature: T24, metadata/rows e autorização uniforme das rotas.
 As alterações locais originais permanecem preservadas no worktree anterior.
 
 ## Contexto da feature

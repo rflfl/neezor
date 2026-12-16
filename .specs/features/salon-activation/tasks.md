@@ -218,7 +218,7 @@ São mínimos de cenários com assertions de resultado, não contagem de testes 
 
 ## Aprovação e handoff
 
-38 tarefas / 6 fases / 6 lotes sequenciais (6/6/7/7/6/6); ACT-01–19 individualmente mapeados. T01–T22 Done; T23–T38 Pending. A aprovação de Tasks confirma matriz/gates e libera Execute com a autorização low já vigente; não é necessário perguntar novamente ferramentas/subagentes já aprovados. Alteração contratual ou bloqueio real deve ser explicitado. Verifier final automático é separado dos seis trabalhadores e obrigatório.
+38 tarefas / 6 fases / 6 lotes sequenciais (6/6/7/7/6/6); ACT-01–19 individualmente mapeados. T01–T23 Done; T24–T38 Pending. A aprovação de Tasks confirma matriz/gates e libera Execute com a autorização low já vigente; não é necessário perguntar novamente ferramentas/subagentes já aprovados. Alteração contratual ou bloqueio real deve ser explicitado. Verifier final automático é separado dos seis trabalhadores e obrigatório.
 
 ## Resultados de execução B1
 
@@ -253,3 +253,5 @@ São mínimos de cenários com assertions de resultado, não contagem de testes 
 - T21: Done — seis writers manuais sob guard e releitura/cap corrente, duplicados/permissões preservados; +8 casos Q58/234, CSQLite6/46, CMySQL conjunto23/147; F1791/7276,7 skips preexistentes; P/review0. Evidências execution-b4.md.
 
 - T22: Done — cliente público relido por chave normalizada sob guard, cadastro/privacidade/validação/status preservados; +6 casos públicos, Q20/97; F1812/7386,7 skips preexistentes; C MySQL8.4.11 conjunto25/169, sem warnings; P/review0, imports/build0; revisão independente e sensor PASS em validation-t22.md; evidências execution-b4.md.
+
+- T23: Done — purga47h verificada/retry e órfãos carimbados, resumo preservado, heartbeat durável/check externo e alertas47h30/48h sem mascarar IO lento; +16 casos Q42/340; F1828/7561,7 skips preexistentes; P/review0; revisão independente/sensores PASS em validation-t23.md, runbook IMPORT_CLEANUP.md; evidências execution-b4.md.

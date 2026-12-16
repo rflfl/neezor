@@ -25,10 +25,11 @@ O histórico de decisões AD-001 a AD-014 permanece em [project/STATE.md](projec
 ## Handoff
 
 - **Retomada:** 2026-12-16. Nova branch criada a partir da develop e integrada por fast-forward à feat/salon-activation, mediante autorização do usuário.
-- **Feature / escopo:** salon-activation, somente T22 (cliente do agendamento público). T23–T38 continuam pendentes.
+- **Feature / escopo:** salon-activation, T23 (purga de importações) concluída; T01–T23 concluídas. T24–T38 continuam pendentes.
 - **Branch / worktree:** `feat/public-booking-customers`, `/home/rafael/Cactos/neezor-public-booking`. Base integrada `f95b3734`.
 - **Concluído anteriormente:** T01–T21 e os dois commits de billing; documentação detalhada em execution-b1/b2/b3/b4.md. AD-015 já implementada em T01–T04; seu texto acima registra a decisão original.
 - **Concluído nesta entrega:** resolvedor público, controller, quatro testes HTTP e corrida público/importação nas duas ordens. Q20/97 e PHP style aprovados; revisão independente/sensor aprovados. Gate Full aprovado: 1.812 testes / 7.386 assertions, 7 skips preexistentes; gate MySQL8.4.11 aprovado: 25 testes / 169 assertions, sem warnings/falhas. Imports/build aprovados.
 - **Infraestrutura:** ambiente de teste próprio no worktree, SQLite em memória/arquivo e container MySQL8.4 descartável em porta aleatória de loopback. A instância MySQL temporária citada no handoff anterior não existe nesta execução.
 - **Preservação:** alterações de documentação/RAG/roadmap e pacote T22 originais continuam intactos em `/home/rafael/Cactos/neezor`; nenhum arquivo de ambiente será versionado.
-- **Próximo passo:** T23 (purga de importações), quando retomada a feature. T22 concluída com evidências em execution-b4.md e revisão independente em validation-t22.md. Verifier da feature inteira permanece pendente até T38.
+- **Entrega T23:** PurgeImportsAction/Inventory, check externo, migration de heartbeat, comandos/scheduler e carimbos de recebimento em upload/parser/XLSX. Q42/340, Full1828/7561 com7 skips preexistentes, P/review0; revisão independente e dois sensores PASS. Runbook docs/technical/IMPORT_CLEANUP.md; deploy exige ativar scheduler e supervisão externa, não provisionados nesta execução.
+- **Próximo passo:** T24 (metadata/rows e autorização das rotas). Verifier da feature inteira permanece pendente até T38.

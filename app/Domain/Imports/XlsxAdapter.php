@@ -12,12 +12,12 @@ final class XlsxAdapter
     public function __construct(private ?string $temporaryRoot = null) {}
 
     /** The callback receives literal cell values and the physical row number. */
-    public function readFirstSheet(string $path, callable $consume): string
+    public function readFirstSheet(string $path, callable $consume, ?int $receivedAt = null): string
     {
         (new XlsxExpansionGuard)->validate($path);
 
         $root = $this->temporaryRoot ?? storage_path('app/private/imports/reader');
-        $temporary = $root.'/'.bin2hex(random_bytes(16));
+        $temporary = $root.'/'.($receivedAt ?? now()->getTimestamp()).'-'.bin2hex(random_bytes(16));
         if (! is_dir($root) && ! mkdir($root, 0700, true) && ! is_dir($root)) {
             throw new RuntimeException('xlsx_storage_unavailable');
         }

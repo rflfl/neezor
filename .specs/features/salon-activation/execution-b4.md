@@ -92,3 +92,44 @@ B: assertions de valores/estado no banco, não somente chamadas; processo concor
 F aprovado: 1.812 passed / 7.386 assertions, 7 skips preexistentes, exit0, 142.20s, log /tmp/neezor-t22-full-final.log. C MySQL8.4.11 final aprovado: conjunto25/169, sem warnings/falhas, exit0, 206.36s, log /tmp/neezor-t22-mysql-final.log; público2/22 nas duas ordens. Container descartável criado em loopback/porta aleatória e removido pelo runner. Q final20/97 e P exit0; imports115/115 e build exit0 (aviso de bundle >500kB). Primeiras rodadas do worktree precisaram de .env de teste/chave efêmera e build Vite, sem alterações em configuração versionada nem acesso a banco de aplicação.
 
 Comandos finais: `php artisan config:clear`; `php artisan test --exclude-group=asaas-sandbox`; `python3 tests/Integration/Activation/run-guard-mysql.py`; Pint --test nos cinco PHP de T22; `npm run check:imports`; `npm run build`; `git diff --cached --check`. Runner agora inclui PublicCustomerIntegrationTest e exibe detalhes de warnings. Adequação A–D e revisão independente/sensor aprovados. T22 Done; T23–T38 continuam pendentes.
+
+
+## T23 — Purga, agendamento e observabilidade sanitizada
+
+Hipóteses/paths/sucesso: PurgeImportsAction e ImportCleanupInventory removem somente conteúdo transitório (arquivo, linhas, folha/caminhos/hashes), preservando estados terminais/resumo; CheckImportCleanupAction e dois commands expõem resultado sanitizado. Migration import_cleanup_status persiste heartbeat/falhas e último deadline violado, independente de cache array. Scheduler roda a cada minuto com mutex5min. Prepare/Refresh/Parser/XlsxAdapter transmitem o instante original em nomes privados de upload/workspace, impedindo que refresh, mtime ou remoção parcial renovem o prazo de órfãos. Runbook IMPORT_CLEANUP.md documenta monitor fora do scheduler, rollout e recuperação. Dependência T22 satisfeita; nenhuma interface HTTP nova em T23.
+
+A — suficiência (`tests/Feature/Activation/PurgeImportsTest.php`):
+
+| Critério / outcome | Evidência / assertion |
+|---|---|
+| ACT-18 antes de47h retém; exatamente47h purga nos cinco estados | :64 `assertSame(0,...purged)`; :65–67 marker null/arquivo presente/rows1; :72 `assertSame(1,...purged)`; :74–76 arquivo ausente/rows0/marker agora |
+| ACT-18 resumo terminal, idempotência e prazo original | :81 `assertSame($summary,$fresh->summary)`; :82 estado confirmed ou expired; :83–84 uploaded_at/purge_at intactos; :85 segunda execução0; :88 replay resumo após50h/revisão999 |
+| Falha storage e falsa confirmação de delete | :108 comando failed; :109–111 marker null/rows1/arquivo presente; :112 failures1; :114 heartbeat backlog1/failures1 sem PII/path; :118–119 retry1/marker presente |
+| Falha DB após remoção do arquivo | :134 failures1; :135 missing file; :136 rows1; :137 marker null; :138 backlog1; :139–141 retry1/rows0/marker presente |
+| Órfãos upload/reader conservam recebimento com mtime novo | :147 prefixo com uploaded timestamp; :159 purged3; :160–163 órfão ausente, recente presente, reader ausente, replay0 |
+| Purga global não perde salão soft-deleted nem altera contexto | :175 purged2; :176–178 rows0/marker outro tenant; :179 tenant original |
+| Monitor independente detecta scheduler ausente sem falsificar heartbeat | :184–187 check failed sem heartbeat, purge/check success; :191–193 check failed aos2min, heartbeat intacto, log error com heartbeat_missing |
+| Alerta inicial/escalada47h30/deadline48h | :206 failures1; :207/209 escalated false antes47h30; :212–214 true/idade171000/deadlinefalse; :216 true48h |
+| Limpeza tardia não mascara violação | :222 backlog0; :223 true deadline; :224 timestamp persistido; :225 critical com deadline true |
+| Falha no inventário não cria heartbeat de sucesso nem expõe exceção | :240 erro sanitizado e failed; :241 completed intacto; :242 failures1; :243–245 health failed e códigos exatos nos logs |
+| Diretório parcialmente apagado permanece elegível | :269–272 failures1/backlog1/arquivo remanescente/log sem path; :277 retry1 e :278 diretório ausente após mtime alterado |
+| Deadline cruzado durante IO é registrado e histórico sobrevive à recuperação | :295 backlog0; :296 deadline true; :297 timestamp persistido; :303 healthy após novo ciclo; :304 timestamp anterior conservado |
+| Scheduler por minuto sem overlap | :310 evento único; :312 expressão '* * * * *'; :313 withoutOverlapping true; :314 expiresAt5 |
+
+C — necessidade:
+
+| Assertions | Mapeamento reverso | Keep |
+|---|---|---|
+| :64–88 | ACT-18/T23 elegibilidade, estados, retenção, resumo e idempotência | sim |
+| :108–122,:134–141,:269–278 | ACT-18/T23 verificação/retry/falha parcial sem renovação do prazo | sim |
+| :147,:159–163,:175–179 | T23 órfãos, isolamento e cobertura global de retenção | sim |
+| :184–193,:206–225,:240–245,:295–304 | ACT-18/19 heartbeat/backlog/alertas sanitizados e violações persistidas | sim |
+| :310–314 | T23 agendamento e proteção contra overlap | sim |
+
+B: estado real de banco/arquivos, resumos exatos, relógios de fronteira e falhas injetadas; mocks de IO não substituem verificação de ausência/retry. D: PHPUnit/RefreshDatabase/factories e storage fake conforme AGENTS.md/.agents/rules/rules.md. Nenhum teste anterior modificado, removido, enfraquecido ou ignorado.
+
+Q42/340 passou, inclui novos16/175 e regressões Prepare/Refresh/XLSX. P Pint --test nos12 PHP alterados passou. F `php artisan config:clear` + `php artisan test --exclude-group=asaas-sandbox`: 1.828 passed/7.561 assertions,7 skips preexistentes,exit0,98.54s; log /tmp/neezor-t23-full.log. `php artisan schedule:list` exit0 e evento imports:purge cada minuto. T23 requer F/P, não gate C/MySQL; não foi feita nova alegação de MySQL nesta tarefa.
+
+Revisão independente inicialmente detectou deadline cruzado durante IO e cobertura de retry de reader ausente. Teste novo reproduziu falha antes da correção (/tmp/neezor-t23-boundary-red.log). Ambos corrigidos e revisão PASS em validation-t23.md. Sensores em scratch: cutoff47→48 matou5 casos; remover medição apósIO matou teste :296. Árvore real intocada pelos sensores. Duas lições candidatas geradas pelo script da skill, com grounding na revisão; não tratadas como instruções confirmadas. Adequação A–D e revisão aprovadas. T23 Done; T24–T38 pendentes.
+
+Limite operacional: código não provisiona monitor externo nem cron de produção. Rollout exige migrations, scheduler e supervisão independente com encaminhamento dos logs/exit codes. Para órfãos anteriores sem carimbo, só existe mtime legado; runbook exige conferência inicial e não o apresenta como prova do instante original. Nenhuma configuração de ambiente/banco de aplicação foi alterada.

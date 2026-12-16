@@ -33,3 +33,5 @@ Schedule::command('subscriptions:reconcile-asaas')
     ->timezone('America/Sao_Paulo')
     ->withoutOverlapping(3600)
     ->runInBackground();
+
+Schedule::command('imports:purge')->everyMinute()->withoutOverlapping(5);
