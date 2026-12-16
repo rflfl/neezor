@@ -2,6 +2,7 @@
 
 namespace Tests\Integration\Activation;
 
+use App\Domain\Billing\CurrentEntitlementSnapshot;
 use App\Domain\Organizations\OrganizationWriteGuard;
 use App\Models\Organization;
 use App\Services\TenantManager;
@@ -47,6 +48,38 @@ class OrganizationWriteGuardIntegrationTest extends TestCase
         rmdir($this->directory);
         TenantManager::clearCurrentTenant();
         parent::tearDown();
+    }
+
+    public function test_snapshot_reads_subscription_then_shared_plans_on_guard_connection(): void
+    {
+        $connection = DB::connection('activation_guard');
+        $connection->statement('CREATE TABLE subscriptions (id INTEGER PRIMARY KEY, organization_id INTEGER, plan_id INTEGER)');
+        $connection->statement('CREATE TABLE plans (id INTEGER PRIMARY KEY, slug VARCHAR(255), features TEXT)');
+        try {
+            $connection->table('plans')->insert(['id' => 1, 'slug' => 'basic', 'features' => '{"max_services":7}']);
+            $connection->table('subscriptions')->insert(['id' => 1, 'organization_id' => 1, 'plan_id' => 1]);
+            $queries = [];
+            DB::listen(function ($query) use (&$queries) {
+                if ($query->connectionName === 'activation_guard') {
+                    $queries[] = strtolower($query->sql);
+                }
+            });
+            (new OrganizationWriteGuard)->run(1, function () {
+                $snapshot = CurrentEntitlementSnapshot::capture(1);
+                $this->assertSame(7, $snapshot->cap('services'));
+            });
+            $subscriptionIndex = array_key_first(array_filter($queries, fn ($sql) => str_contains($sql, 'subscriptions')));
+            $planIndex = array_key_first(array_filter($queries, fn ($sql) => str_contains($sql, 'plans')));
+            $this->assertLessThan($planIndex, $subscriptionIndex);
+            $this->assertStringContainsString('order by', $queries[$planIndex]);
+            if ($connection->getDriverName() === 'mysql') {
+                $this->assertStringContainsString('for update', $queries[$subscriptionIndex]);
+                $this->assertStringContainsString('lock in share mode', $queries[$planIndex]);
+            }
+        } finally {
+            $connection->statement('DROP TABLE subscriptions');
+            $connection->statement('DROP TABLE plans');
+        }
     }
 
     public function test_first_operation_is_update_and_callback_uses_same_transaction(): void

@@ -236,3 +236,4 @@ São mínimos de cenários com assertions de resultado, não contagem de testes 
 - T09: Done — validação de serviço/financeiros explícitos e soma decimal exata; +22 casos Q22/49; F1678/6631, 7 skips preexistentes; P/review passam. Evidências execution-b2.md.
 - T10: Done — parser/revisão sem escrita, duplicados em lotes, CSV/XLSX e fronteiras; +23 casos Q23/116; F1701/6747, 7 skips preexistentes; P/review passam. Evidências execution-b2.md.
 - T11: Done — guard tenant/firstUPDATE/rollback/retry3 e harness C; +8 casos Q8/28; C MySQL8.4 isolado7/27 e SQLite ambas ordens; F1709/6775, 7 skips preexistentes; P/review passam. Runners em execution-b2.md.
+- T12: Done — snapshot corrente sob guard +9 casos; Q8/18, SQLite C8/30, MySQL8.4.13 isolado C8/32 (processo temporário oficial; Docker EIO), F1718/6796,7 skips preexistentes; P/review0. Runner alternativo preserva driver/isolamento e descarta schema próprio. Evidências em execution-b2.md.

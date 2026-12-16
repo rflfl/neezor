@@ -8,6 +8,19 @@ use LogicException;
 
 final class OrganizationWriteGuard
 {
+    private static array $active = [];
+
+    public static function isActive(int $organizationId): bool
+    {
+        $tenant = TenantManager::getCurrentTenant();
+        if ($tenant === null || (int) $tenant->id !== $organizationId) {
+            return false;
+        }
+        $connection = $tenant->getConnection();
+
+        return $connection->transactionLevel() > 0 && (self::$active[spl_object_id($connection).':'.$organizationId] ?? 0) > 0;
+    }
+
     public function run(int $organizationId, callable $callback): mixed
     {
         $tenant = TenantManager::getCurrentTenant();
@@ -20,7 +33,15 @@ final class OrganizationWriteGuard
             $connection->table('organizations')->where('id', $organizationId)->update(['id' => $connection->raw('id')]);
             $organization = Organization::on($connection->getName())->findOrFail($organizationId);
 
-            return $callback($organization, $connection);
+            $key = spl_object_id($connection).':'.$organizationId;
+            self::$active[$key] = (self::$active[$key] ?? 0) + 1;
+            try {
+                return $callback($organization, $connection);
+            } finally {
+                if (--self::$active[$key] === 0) {
+                    unset(self::$active[$key]);
+                }
+            }
         }, 3);
     }
 }
