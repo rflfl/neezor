@@ -97,3 +97,28 @@ C — necessidade:
 | Integration :260–274 (scheduler/schedulerMissing) | T16/ACT-11 todos os writers de agenda sob guard | sim |
 
 B: banco/audit/payloads completos, não mocks; D: PHPUnit/RefreshDatabase/DataProvider, cenário ausente usa schema sintético sem FK para representar legado; processos reais SQLite/MySQL isolados. +5 casos, nenhum removido/skip. Q17/88 (C SQLite14/64 incluído), C MySQL8.4.13 isolado14/66, P/review0. F estável1740 passed/6903 assertions,7 skips preexistentes,exit0; log privado `/tmp/neezor-t16-full.log`. Adequação A–D aprovada. MySQL temporário continua ativo na configuração aprovada; runner descarta schema de cada execução, sem alterar serviço global. Sem desvio de produto.
+
+## T17 — edição global de plano
+
+Hipóteses/paths/sucesso: PlanController.update relê somente Plan com lock exclusivo; valida impacto/preço sobre model corrente e persiste/audita na unidade local. Apenas PlanController, Feature/Activation/PlanEntitlementLockTest e harness guard. Sem guard organizacional, enumeração de organizações ou lock reverso. Contagem/soma MRR existentes permanecem agregados sem locking read de assinantes.
+
+Auditoria de rejeição preservada: a transação retorna ValidationException como resultado depois de inserir plan.update_rejected; a exceção é lançada após commit para manter o evento de rejeição anterior, sem persistir mutação do plano.
+
+A — suficiência:
+
+| Critério | Evidência / assertion | Outcome |
+|---|---|---|
+| Plano corrente/sem assinantes/ilimitados | `tests/Feature/Activation/PlanEntitlementLockTest.php:31–32` SQL não contém organizations/subscriptions; :33 `assertSame(8, ...max_services)`; :34 null customers; :35 price12000; :37 before.name=current; :38–39 after cap8/customersnull | cap global sob plano corrente, sem enumerar/lockar tenants |
+| Preço/MRR relido | mesmo arquivo :52 `assertSame(21000, ...price_cents)`; :54–55 before20000/after21000 | delta corrente1000 permitido, stale11000 não usado |
+| Rejeição/audit existente | `tests/Feature/Admin/PlanManagementTest.php:394` mensagem exata de rejeição; :405 reason mrr_threshold_exceeded; :408 threshold; :410 impacto | sem perda de auditoria ao entrar em transação |
+| Shared versus exclusivo real | `tests/Integration/Activation/OrganizationWriteGuardIntegrationTest.php:260–264` writer running/output vazio e exits0; :276 `assertSame(9, ...['max_services'])`; :279–280 SQL sem organizations/subscriptions; :282 `assertStringContainsString('for update', $queries[0]['query'])` MySQL | editor aguarda leitor compartilhado e obtém exclusivo somente Plan |
+
+C — necessidade:
+
+| Assertions | Mapa reverso | Keep |
+|---|---|---|
+| Feature :31–39,:52–55 | T17/ACT-11 direitos globais/estado corrente e regras preço/MRR preservadas | sim |
+| Admin existente :394,:405,:408,:410 | T17 preservação de efeitos atuais | sim |
+| Integration :260–282 (planEditor) | T17/ACT-11 SQL exclusivo sem lock reverso | sim |
+
+B: valores de cap, auditoria completa e SQL real, não só chamadas; D: PHPUnit/RefreshDatabase e harness processos reais. +3 casos, nenhum removido/skip. Q28/132 (inclui regressões de planos); C SQLite15/74 e MySQL8.4.13 isolado15/77; P/review0. F estável1743 passed/6926 assertions,7 skips preexistentes,exit0; log privado `/tmp/neezor-t17-full.log`. Adequação A–D aprovada. HTTP Gate/requests existentes preservados; worker interno usa Gate explícito apenas no processo de teste e validated fixture, nunca request externo. Sem gateway. Sem desvio.

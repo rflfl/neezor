@@ -2,6 +2,8 @@
 
 use App\Domain\Imports\ImportAttemptQuota;
 use App\Domain\Organizations\OrganizationWriteGuard;
+use App\Http\Controllers\Admin\Billing\PlanController;
+use App\Http\Requests\Admin\Billing\UpdatePlanRequest;
 use App\Models\Organization;
 use App\Models\Plan;
 use App\Services\Admin\AuditLogger;
@@ -12,6 +14,7 @@ use App\Services\TenantManager;
 use Illuminate\Contracts\Console\Kernel;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Http;
 use Symfony\Component\HttpKernel\Exception\TooManyRequestsHttpException;
 
@@ -25,6 +28,40 @@ $tenant = new Organization;
 $tenant->id = 1;
 $tenant->setConnection('activation_guard');
 TenantManager::setCurrentTenant($tenant);
+if ($name === 'planHolder') {
+    DB::connection('activation_guard')->transaction(function ($connection) use ($directory): void {
+        $connection->table('plans')->where('id', 2)->sharedLock()->first();
+        file_put_contents($directory.'/holder.entered', '1');
+        $deadline = microtime(true) + 10;
+        while (! file_exists($directory.'/holder.release')) {
+            if (microtime(true) > $deadline) {
+                throw new RuntimeException('barrier_timeout');
+            }
+            usleep(10000);
+        }
+    });
+    exit;
+}
+if ($name === 'planEditor') {
+    config(['database.default' => 'activation_guard']);
+    Gate::define('access-admin', fn ($user = null) => true);
+    $request = new class extends UpdatePlanRequest
+    {
+        public function validated($key = null, $default = null)
+        {
+            return ['features' => ['max_services' => 9]];
+        }
+    };
+    $plan = Plan::on('activation_guard')->findOrFail(2);
+    file_put_contents($directory.'/planEditor.attempt', '1');
+    $connection = DB::connection('activation_guard');
+    $connection->enableQueryLog();
+    app(PlanController::class)->update($request, $plan);
+    file_put_contents($directory.'/planEditor.queries', json_encode($connection->getQueryLog()));
+    $connection->disableQueryLog();
+    echo json_encode(['plan_id' => 1, 'fallback' => Organization::on('activation_guard')->findOrFail(1)->plan]);
+    exit;
+}
 if (str_starts_with($name, 'scheduler')) {
     config(['database.default' => 'activation_guard']);
     file_put_contents($directory.'/'.$name.'.attempt', '1');

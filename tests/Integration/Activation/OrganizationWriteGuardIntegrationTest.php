@@ -217,7 +217,7 @@ class OrganizationWriteGuardIntegrationTest extends TestCase
 
     public static function billingWriters(): array
     {
-        return [['manual'], ['asaas'], ['scheduler'], ['schedulerMissing']];
+        return [['manual'], ['asaas'], ['scheduler'], ['schedulerMissing'], ['planEditor']];
     }
 
     #[DataProvider('billingWriters')]
@@ -228,7 +228,7 @@ class OrganizationWriteGuardIntegrationTest extends TestCase
         $connection->statement('ALTER TABLE organizations ADD COLUMN status VARCHAR(32)');
         $connection->statement('ALTER TABLE organizations ADD COLUMN updated_at DATETIME NULL');
         $connection->table('organizations')->update(['plan' => 'basic', 'status' => 'trial']);
-        $connection->statement('CREATE TABLE plans (id INTEGER PRIMARY KEY, slug VARCHAR(255), features TEXT, is_active INTEGER, archived_at DATETIME NULL)');
+        $connection->statement('CREATE TABLE plans (id INTEGER PRIMARY KEY, slug VARCHAR(255), features TEXT, is_active INTEGER, archived_at DATETIME NULL, name VARCHAR(255) NULL, price_cents INTEGER NULL, trial_days INTEGER NULL, updated_at DATETIME NULL)');
         $connection->statement('CREATE TABLE subscriptions (id INTEGER PRIMARY KEY, organization_id INTEGER, plan_id INTEGER, status VARCHAR(32), scheduled_plan_id INTEGER NULL, scheduled_plan_starts_at DATETIME NULL, current_period_start DATETIME NULL, current_period_end DATETIME NULL, updated_at DATETIME NULL)');
         $connection->table('plans')->insert([
             ['id' => 1, 'slug' => 'basic', 'features' => '{}', 'is_active' => 1],
@@ -249,7 +249,7 @@ class OrganizationWriteGuardIntegrationTest extends TestCase
         if (str_starts_with($provider, 'scheduler')) {
             $connection->table('subscriptions')->update(['scheduled_plan_id' => $provider === 'schedulerMissing' ? 999 : 2, 'scheduled_plan_starts_at' => now()->subMinute()]);
         }
-        $holder = new Process([PHP_BINARY, __DIR__.'/guard-worker.php', $this->directory.'/connection.json', $this->directory, 'holder'], base_path(), ['APP_ENV' => 'testing']);
+        $holder = new Process([PHP_BINARY, __DIR__.'/guard-worker.php', $this->directory.'/connection.json', $this->directory, $provider === 'planEditor' ? 'planHolder' : 'holder'], base_path(), ['APP_ENV' => 'testing']);
         $writer = new Process([PHP_BINARY, __DIR__.'/guard-worker.php', $this->directory.'/connection.json', $this->directory, $provider], base_path(), ['APP_ENV' => 'testing']);
         try {
             $holder->start();
@@ -262,7 +262,7 @@ class OrganizationWriteGuardIntegrationTest extends TestCase
             file_put_contents($this->directory.'/holder.release', '1');
             $this->assertSame(0, $holder->wait(), $holder->getErrorOutput());
             $this->assertSame(0, $writer->wait(), $writer->getErrorOutput());
-            $missing = $provider === 'schedulerMissing';
+            $missing = in_array($provider, ['schedulerMissing', 'planEditor'], true);
             $expectedId = $missing ? 1 : 2;
             $expectedSlug = $missing ? 'basic' : 'pro';
             $expected = ['plan_id' => $expectedId, 'fallback' => $expectedSlug];
@@ -272,6 +272,17 @@ class OrganizationWriteGuardIntegrationTest extends TestCase
             $this->assertSame($expected, json_decode($writer->getOutput(), true), $writer->getOutput());
             $this->assertSame($expectedId, (int) $connection->table('subscriptions')->value('plan_id'));
             $this->assertSame($expectedSlug, $connection->table('organizations')->value('plan'));
+            if ($provider === 'planEditor') {
+                $this->assertSame(9, json_decode($connection->table('plans')->where('id', 2)->value('features'), true)['max_services']);
+                $queries = json_decode(file_get_contents($this->directory.'/planEditor.queries'), true);
+                $sql = strtolower(implode(' ', array_column($queries, 'query')));
+                $this->assertStringNotContainsString('organizations', $sql);
+                $this->assertStringNotContainsString('subscriptions', $sql);
+                if ($connection->getDriverName() === 'mysql') {
+                    $this->assertStringContainsString('for update', $queries[0]['query']);
+                }
+
+            }
         } finally {
             $holder->stop();
             $writer->stop();
