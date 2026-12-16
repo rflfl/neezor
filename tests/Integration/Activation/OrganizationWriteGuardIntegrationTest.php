@@ -164,6 +164,39 @@ class OrganizationWriteGuardIntegrationTest extends TestCase
         $this->assertSame(1, DB::connection('activation_guard')->table('organizations')->value('value'));
     }
 
+    public function test_quota_last_slot_is_admitted_once_across_processes(): void
+    {
+        $connection = DB::connection('activation_guard');
+        $connection->statement('CREATE TABLE import_attempts (organization_id INTEGER, user_id INTEGER, operation VARCHAR(16), attempted_at BIGINT)');
+        $processes = [];
+        try {
+            for ($i = 0; $i < 9; $i++) {
+                $connection->table('import_attempts')->insert(['organization_id' => 1, 'user_id' => 1, 'operation' => 'upload', 'attempted_at' => time()]);
+            }
+            foreach (['quotaA', 'quotaB'] as $name) {
+                $process = new Process([PHP_BINARY, __DIR__.'/guard-worker.php', $this->directory.'/connection.json', $this->directory, $name], base_path(), ['APP_ENV' => 'testing']);
+                $process->setTimeout(15);
+                $process->start();
+                $processes[] = $process;
+            }
+            $results = [];
+            foreach ($processes as $process) {
+                $this->assertSame(0, $process->wait(), $process->getErrorOutput());
+                $results[] = $process->getOutput();
+            }
+            sort($results);
+            $this->assertSame(['admitted', 'rejected'], $results);
+            $this->assertSame(10, $connection->table('import_attempts')->count());
+        } finally {
+            foreach ($processes as $process) {
+                if ($process->isRunning()) {
+                    $process->stop();
+                }
+            }
+            $connection->statement('DROP TABLE import_attempts');
+        }
+    }
+
     public static function orders(): array
     {
         return [['A', 'B'], ['B', 'A']];

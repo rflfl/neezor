@@ -1,9 +1,11 @@
 <?php
 
+use App\Domain\Imports\ImportAttemptQuota;
 use App\Domain\Organizations\OrganizationWriteGuard;
 use App\Models\Organization;
 use App\Services\TenantManager;
 use Illuminate\Contracts\Console\Kernel;
+use Symfony\Component\HttpKernel\Exception\TooManyRequestsHttpException;
 
 require dirname(__DIR__, 3).'/vendor/autoload.php';
 $app = require dirname(__DIR__, 3).'/bootstrap/app.php';
@@ -15,6 +17,15 @@ $tenant = new Organization;
 $tenant->id = 1;
 $tenant->setConnection('activation_guard');
 TenantManager::setCurrentTenant($tenant);
+if (str_starts_with($name, 'quota')) {
+    try {
+        (new ImportAttemptQuota(new OrganizationWriteGuard))->admit(1, 1, 'upload');
+        echo 'admitted';
+    } catch (TooManyRequestsHttpException $exception) {
+        echo 'rejected';
+    }
+    exit;
+}
 file_put_contents($directory.'/'.$name.'.attempt', '1');
 $result = (new OrganizationWriteGuard)->run(1, function ($organization, $connection) use ($directory, $name) {
     $seen = (int) $connection->table('organizations')->where('id', 1)->value('value');
