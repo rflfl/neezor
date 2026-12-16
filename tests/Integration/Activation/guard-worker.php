@@ -10,6 +10,8 @@ use App\Services\Billing\AsaasBillingProvider;
 use App\Services\Billing\ManualBillingProvider;
 use App\Services\TenantManager;
 use Illuminate\Contracts\Console\Kernel;
+use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Symfony\Component\HttpKernel\Exception\TooManyRequestsHttpException;
 
@@ -23,6 +25,14 @@ $tenant = new Organization;
 $tenant->id = 1;
 $tenant->setConnection('activation_guard');
 TenantManager::setCurrentTenant($tenant);
+if (str_starts_with($name, 'scheduler')) {
+    config(['database.default' => 'activation_guard']);
+    file_put_contents($directory.'/'.$name.'.attempt', '1');
+    $exit = Artisan::call('subscriptions:apply-scheduled-plan-changes');
+    $row = DB::table('subscriptions')->first();
+    echo json_encode(['exit' => $exit, 'plan_id' => (int) $row->plan_id, 'fallback' => Organization::on('activation_guard')->findOrFail(1)->plan, 'scheduled' => $row->scheduled_plan_id]);
+    exit;
+}
 if (in_array($name, ['manual', 'asaas'], true)) {
     config(['database.default' => 'activation_guard']);
     Http::preventStrayRequests();

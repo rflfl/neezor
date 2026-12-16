@@ -217,7 +217,7 @@ class OrganizationWriteGuardIntegrationTest extends TestCase
 
     public static function billingWriters(): array
     {
-        return [['manual'], ['asaas']];
+        return [['manual'], ['asaas'], ['scheduler'], ['schedulerMissing']];
     }
 
     #[DataProvider('billingWriters')]
@@ -229,12 +229,26 @@ class OrganizationWriteGuardIntegrationTest extends TestCase
         $connection->statement('ALTER TABLE organizations ADD COLUMN updated_at DATETIME NULL');
         $connection->table('organizations')->update(['plan' => 'basic', 'status' => 'trial']);
         $connection->statement('CREATE TABLE plans (id INTEGER PRIMARY KEY, slug VARCHAR(255), features TEXT, is_active INTEGER, archived_at DATETIME NULL)');
-        $connection->statement('CREATE TABLE subscriptions (id INTEGER PRIMARY KEY, organization_id INTEGER, plan_id INTEGER, status VARCHAR(32), scheduled_plan_id INTEGER NULL, scheduled_plan_starts_at DATETIME NULL, updated_at DATETIME NULL)');
+        $connection->statement('CREATE TABLE subscriptions (id INTEGER PRIMARY KEY, organization_id INTEGER, plan_id INTEGER, status VARCHAR(32), scheduled_plan_id INTEGER NULL, scheduled_plan_starts_at DATETIME NULL, current_period_start DATETIME NULL, current_period_end DATETIME NULL, updated_at DATETIME NULL)');
         $connection->table('plans')->insert([
             ['id' => 1, 'slug' => 'basic', 'features' => '{}', 'is_active' => 1],
             ['id' => 2, 'slug' => 'pro', 'features' => '{}', 'is_active' => 1],
         ]);
         $connection->table('subscriptions')->insert(['id' => 1, 'organization_id' => 1, 'plan_id' => 1, 'status' => 'trialing']);
+        $connection->getSchemaBuilder()->create('audit_logs', function ($table): void {
+            $table->id();
+            $table->integer('actor_id')->nullable();
+            $table->string('action');
+            $table->string('target_type')->nullable();
+            $table->integer('target_id')->nullable();
+            $table->text('metadata')->nullable();
+            $table->string('ip')->nullable();
+            $table->text('user_agent')->nullable();
+            $table->timestamp('created_at')->nullable();
+        });
+        if (str_starts_with($provider, 'scheduler')) {
+            $connection->table('subscriptions')->update(['scheduled_plan_id' => $provider === 'schedulerMissing' ? 999 : 2, 'scheduled_plan_starts_at' => now()->subMinute()]);
+        }
         $holder = new Process([PHP_BINARY, __DIR__.'/guard-worker.php', $this->directory.'/connection.json', $this->directory, 'holder'], base_path(), ['APP_ENV' => 'testing']);
         $writer = new Process([PHP_BINARY, __DIR__.'/guard-worker.php', $this->directory.'/connection.json', $this->directory, $provider], base_path(), ['APP_ENV' => 'testing']);
         try {
@@ -248,14 +262,22 @@ class OrganizationWriteGuardIntegrationTest extends TestCase
             file_put_contents($this->directory.'/holder.release', '1');
             $this->assertSame(0, $holder->wait(), $holder->getErrorOutput());
             $this->assertSame(0, $writer->wait(), $writer->getErrorOutput());
-            $this->assertSame(['plan_id' => 2, 'fallback' => 'pro'], json_decode($writer->getOutput(), true), $writer->getOutput());
-            $this->assertSame(2, (int) $connection->table('subscriptions')->value('plan_id'));
-            $this->assertSame('pro', $connection->table('organizations')->value('plan'));
+            $missing = $provider === 'schedulerMissing';
+            $expectedId = $missing ? 1 : 2;
+            $expectedSlug = $missing ? 'basic' : 'pro';
+            $expected = ['plan_id' => $expectedId, 'fallback' => $expectedSlug];
+            if (str_starts_with($provider, 'scheduler')) {
+                $expected = ['exit' => 0] + $expected + ['scheduled' => null];
+            }
+            $this->assertSame($expected, json_decode($writer->getOutput(), true), $writer->getOutput());
+            $this->assertSame($expectedId, (int) $connection->table('subscriptions')->value('plan_id'));
+            $this->assertSame($expectedSlug, $connection->table('organizations')->value('plan'));
         } finally {
             $holder->stop();
             $writer->stop();
             $connection->statement('DROP TABLE subscriptions');
             $connection->statement('DROP TABLE plans');
+            $connection->statement('DROP TABLE audit_logs');
         }
     }
 

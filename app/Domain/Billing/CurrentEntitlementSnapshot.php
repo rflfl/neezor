@@ -37,6 +37,9 @@ final class CurrentEntitlementSnapshot
         $ids = $additionalPlanIds;
         if ($subscription !== null) {
             $ids[] = $subscription->plan_id;
+            if ($subscription->scheduled_plan_id !== null) {
+                $ids[] = $subscription->scheduled_plan_id;
+            }
         }
         $plans = Plan::on($name)->where(function ($query) use ($ids, $subscription, $organization) {
             $query->whereIn('id', array_unique($ids));

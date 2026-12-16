@@ -75,3 +75,25 @@ C — necessidade:
 | Integration :246–253 (provider Asaas) | T15/ACT-11 writer concorrente | sim |
 
 B: estado persistido e payloads definidos, não apenas mocks; D: PHPUnit/RefreshDatabase, mock AsaasClient e DTO existente, nenhum gateway real. Harness tem Http::preventStrayRequests, conexão default somente no processo isolado para lookup pré-gateway legítimo e remoto null. Q20/80 (inclui regressões AsaasChangePlan e C SQLite12/50), C MySQL8.4.13 isolado12/52; P/review0. +7 casos, nenhum removido/skip. F estável1735 passed/6865 assertions,7 skips preexistentes,exit0; log privado `/tmp/neezor-t15-full.log`. Adequação A–D aprovada. Staging provider exclui hunks preexistentes extendTrial e subscribePix. Sem desvio.
+
+## T16 — scheduler
+
+Hipóteses/paths/sucesso: ApplyScheduledPlanChangesCommand seleciona candidatos sem lock e decide somente dentro do guard. CurrentEntitlementSnapshot inclui scheduled_plan_id na mesma consulta compartilhada ordenada de planos, evitando segunda aquisição fora de ordem. Tests/Feature/Activation/ScheduledPlanEntitlementGuardTest e harness guard cobrem aplicação, candidato adiado/removido e destino ausente. Mantida regra existente de aplicação por vencimento, sem introduzir filtro novo de status/preço ou gateway.
+
+A — suficiência:
+
+| Critério | Evidência / assertion | Outcome |
+|---|---|---|
+| Aplicação/plano/fallback/limpeza | `tests/Feature/Activation/ScheduledPlanEntitlementGuardTest.php:29–32` `assertSame($next->id, $sub->plan_id)`, scheduled id/data null, `assertSame('next', $org->fresh()->plan)` | atualização conjunta e agendamento removido |
+| Período/preço/audit/contexto | mesmo arquivo :33–38 `assertSame(now()->toDateTimeString(), ...start)`, end+month, price12345, metadata exata system/source/from/to/data, contexto anterior | efeitos existentes preservados e timestamp da agenda capturado sob lock |
+| Candidato não mais devido / removido | :62 `assertTrue($changed)`; :63 plano anterior; :64–65 id/data futuro ou null conforme cenário; :66 fallback anterior; :67 audit0 | nenhum plano aplicado depois de adiar/remover entre seleção e lock |
+| Aplicação e limpeza ausente serializadas | `tests/Integration/Activation/OrganizationWriteGuardIntegrationTest.php:260–261` writer running/output vazio; :272 `assertSame($expected, json_decode(...))`; :273–274 plano/fallback do DB | dois processos: scheduler espera guard; destino999 limpa agenda sem mudar plano1/basic; destino2 aplica plano2/pro; ambos exit0 |
+
+C — necessidade:
+
+| Assertions | Mapa reverso | Keep |
+|---|---|---|
+| Feature :29–38,:62–67 | T16/ACT-11 releitura, efeitos e candidato stale | sim |
+| Integration :260–274 (scheduler/schedulerMissing) | T16/ACT-11 todos os writers de agenda sob guard | sim |
+
+B: banco/audit/payloads completos, não mocks; D: PHPUnit/RefreshDatabase/DataProvider, cenário ausente usa schema sintético sem FK para representar legado; processos reais SQLite/MySQL isolados. +5 casos, nenhum removido/skip. Q17/88 (C SQLite14/64 incluído), C MySQL8.4.13 isolado14/66, P/review0. F estável1740 passed/6903 assertions,7 skips preexistentes,exit0; log privado `/tmp/neezor-t16-full.log`. Adequação A–D aprovada. MySQL temporário continua ativo na configuração aprovada; runner descarta schema de cada execução, sem alterar serviço global. Sem desvio de produto.
