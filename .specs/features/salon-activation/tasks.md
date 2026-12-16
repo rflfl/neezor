@@ -218,7 +218,7 @@ São mínimos de cenários com assertions de resultado, não contagem de testes 
 
 ## Aprovação e handoff
 
-38 tarefas / 6 fases / 6 lotes sequenciais (6/6/7/7/6/6); ACT-01–19 individualmente mapeados. T01–T20 Done; T21–T38 Pending. A aprovação de Tasks confirma matriz/gates e libera Execute com a autorização low já vigente; não é necessário perguntar novamente ferramentas/subagentes já aprovados. Alteração contratual ou bloqueio real deve ser explicitado. Verifier final automático é separado dos seis trabalhadores e obrigatório.
+38 tarefas / 6 fases / 6 lotes sequenciais (6/6/7/7/6/6); ACT-01–19 individualmente mapeados. T01–T21 Done; T22–T38 Pending. A aprovação de Tasks confirma matriz/gates e libera Execute com a autorização low já vigente; não é necessário perguntar novamente ferramentas/subagentes já aprovados. Alteração contratual ou bloqueio real deve ser explicitado. Verifier final automático é separado dos seis trabalhadores e obrigatório.
 
 ## Resultados de execução B1
 
@@ -249,3 +249,5 @@ São mínimos de cenários com assertions de resultado, não contagem de testes 
 - T19: Done — confirmação transacional/cap corrente/revisão íntegra/idempotência e falha tardia protegida; +21 casos Q34/228, C SQLite confirm2/24 e MySQL conjunto17/101; F1777/7154,7 skips preexistentes; P/review0. B3 concluído. Evidências execution-b3.md.
 
 - T20: Done — refresh do mesmo arquivo com revisão atômica crescente, expiração comum e TTL original; +6 casos Q25/171; F1783/7211,7 skips preexistentes; P/review0. Evidências execution-b4.md.
+
+- T21: Done — seis writers manuais sob guard e releitura/cap corrente, duplicados/permissões preservados; +8 casos Q58/234, CSQLite6/46, CMySQL conjunto23/147; F1791/7276,7 skips preexistentes; P/review0. Evidências execution-b4.md.

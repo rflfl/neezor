@@ -2,16 +2,14 @@
 
 namespace App\Http\Controllers\Api;
 
-use App\Exceptions\Billing\PlanLimitExceededException;
+use App\Domain\Organizations\WriteCatalogAction;
 use App\Http\Controllers\Controller;
 use App\Models\Customer;
 use App\Models\DailyServiceEntry;
 use App\Models\LoyaltyPointTransaction;
 use App\Models\Professional;
 use App\Models\Service;
-use App\Services\Billing\PlanEntitlement;
 use App\Services\LoyaltyPointService;
-use App\Services\TenantManager;
 use Illuminate\Http\Request;
 
 class CustomerController extends Controller
@@ -49,13 +47,7 @@ class CustomerController extends Controller
             'notes' => 'nullable|string',
         ]);
 
-        $organization = TenantManager::getCurrentTenant();
-        $decision = PlanEntitlement::for($organization)->decision('customers');
-        if (! $decision->allowed) {
-            throw PlanLimitExceededException::fromDecision($decision, 'customers');
-        }
-
-        $customer = Customer::create($validated);
+        $customer = app(WriteCatalogAction::class)->execute(Customer::class, 'create', $validated);
 
         return response()->json($customer, 201);
     }
@@ -146,7 +138,7 @@ class CustomerController extends Controller
             'active' => 'sometimes|boolean',
         ]);
 
-        $customer->update($validated);
+        $customer = app(WriteCatalogAction::class)->execute(Customer::class, 'update', $validated, $customer->id);
 
         return response()->json($customer);
     }
@@ -154,7 +146,7 @@ class CustomerController extends Controller
     public function destroy(Customer $customer)
     {
         $this->authorize('delete', $customer);
-        $customer->delete();
+        app(WriteCatalogAction::class)->execute(Customer::class, 'delete', id: $customer->id);
 
         return response()->json(null, 204);
     }
