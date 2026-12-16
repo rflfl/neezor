@@ -229,7 +229,7 @@ class OrganizationWriteGuardIntegrationTest extends TestCase
         $connection->statement('ALTER TABLE organizations ADD COLUMN updated_at DATETIME NULL');
         $connection->table('organizations')->update(['plan' => 'basic', 'status' => 'trial']);
         $connection->statement('CREATE TABLE plans (id INTEGER PRIMARY KEY, slug VARCHAR(255), features TEXT, is_active INTEGER, archived_at DATETIME NULL, name VARCHAR(255) NULL, price_cents INTEGER NULL, trial_days INTEGER NULL, updated_at DATETIME NULL)');
-        $connection->statement('CREATE TABLE subscriptions (id INTEGER PRIMARY KEY, organization_id INTEGER, plan_id INTEGER, status VARCHAR(32), scheduled_plan_id INTEGER NULL, scheduled_plan_starts_at DATETIME NULL, current_period_start DATETIME NULL, current_period_end DATETIME NULL, updated_at DATETIME NULL)');
+        $connection->statement('CREATE TABLE subscriptions (id INTEGER PRIMARY KEY, organization_id INTEGER, plan_id INTEGER, price_cents INTEGER NULL, scheduled_price_cents INTEGER NULL, status VARCHAR(32), scheduled_plan_id INTEGER NULL, scheduled_plan_starts_at DATETIME NULL, current_period_start DATETIME NULL, current_period_end DATETIME NULL, updated_at DATETIME NULL)');
         $connection->table('plans')->insert([
             ['id' => 1, 'slug' => 'basic', 'features' => '{}', 'is_active' => 1],
             ['id' => 2, 'slug' => 'pro', 'features' => '{}', 'is_active' => 1],

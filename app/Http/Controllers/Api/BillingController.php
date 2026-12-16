@@ -247,6 +247,7 @@ final class BillingController extends Controller
                 method: $method,
                 creditCard: is_array($creditCard) ? $creditCard : null,
                 creditCardHolderInfo: is_array($creditCardHolderInfo) ? $creditCardHolderInfo : null,
+                expectedPlanId: (int) $request->validated('plan_id'),
             );
         } catch (AsaasValidationException $e) {
             return response()->json([
@@ -316,7 +317,7 @@ final class BillingController extends Controller
                 'id' => $plan->id,
                 'slug' => $plan->slug,
                 'name' => $plan->name,
-                'price_cents' => $plan->price_cents,
+                'price_cents' => $subscription->billingPriceCents(),
                 'currency' => $plan->currency,
             ] : null,
             'trial_ends_at' => optional($subscription->trial_ends_at)->toIso8601String(),
@@ -329,7 +330,7 @@ final class BillingController extends Controller
                 'id' => $scheduledPlan->id,
                 'slug' => $scheduledPlan->slug,
                 'name' => $scheduledPlan->name,
-                'price_cents' => $scheduledPlan->price_cents,
+                'price_cents' => $subscription->scheduledBillingPriceCents(),
                 'currency' => $scheduledPlan->currency,
             ] : null,
             'scheduled_plan_starts_at' => optional($subscription->scheduled_plan_starts_at)->toIso8601String(),
@@ -381,8 +382,8 @@ final class BillingController extends Controller
                 $nextChargeAt = $nextCharge->toIso8601String();
             }
 
-            $nextChargeCents = $subscription->plan?->price_cents !== null
-                ? (int) $subscription->plan->price_cents
+            $nextChargeCents = $subscription->billingPriceCents() !== null
+                ? (int) $subscription->billingPriceCents()
                 : null;
         }
 

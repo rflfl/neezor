@@ -48,7 +48,7 @@ final class ApplyScheduledPlanChangesCommand extends Command
                             'subscription_id' => $current->id,
                             'scheduled_plan_id' => $current->scheduled_plan_id,
                         ]);
-                        $current->update(['scheduled_plan_id' => null, 'scheduled_plan_starts_at' => null]);
+                        $current->update(['scheduled_plan_id' => null, 'scheduled_plan_starts_at' => null, 'scheduled_price_cents' => null]);
 
                         return;
                     }
@@ -56,6 +56,8 @@ final class ApplyScheduledPlanChangesCommand extends Command
                     $scheduledStartsAt = $current->scheduled_plan_starts_at;
                     $current->update([
                         'plan_id' => $newPlan->id,
+                        'price_cents' => $current->scheduledBillingPriceCents(),
+                        'scheduled_price_cents' => null,
                         'scheduled_plan_id' => null,
                         'scheduled_plan_starts_at' => null,
                         'current_period_start' => now(),

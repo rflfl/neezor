@@ -87,6 +87,7 @@ class DatabaseSeeder extends Seeder
             ['organization_id' => $organization->id],
             [
                 'plan_id' => $plan->id,
+                'price_cents' => $plan->price_cents,
                 'status' => 'active',
                 'current_period_start' => now()->startOfMonth(),
                 'current_period_end' => now()->endOfMonth(),

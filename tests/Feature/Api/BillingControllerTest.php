@@ -1239,6 +1239,7 @@ class BillingControllerTest extends TestCase
                 Mockery::on(fn ($arg) => $arg instanceof PaymentMethod),
                 Mockery::any(),
                 Mockery::any(),
+                $this->basicPlan->id,
             )
             ->andReturn([
                 'id' => 'pix_auto_abc123',

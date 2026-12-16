@@ -22,13 +22,25 @@ A retomada de trial suspenso exige que o último evento relevante seja
 `subscription.trial_expired` e corresponda ao mesmo prazo. Suspensões sem essa
 evidência continuam bloqueadas. Nenhuma migration é necessária.
 
-## Achados em aberto
+## Tratamento dos achados
+
+Atualização posterior em 2026-12-16: os três achados restantes foram tratados.
+O preço contratado é persistido na assinatura, incluindo o preço de uma troca
+agendada. Checkout, reativação, portal, MRR e reconciliação usam esses valores;
+alterar o catálogo não reajusta assinaturas existentes. O checkout rejeita IDs
+que não correspondam ao plano atual e planos inativos/arquivados, e o provedor
+confere novamente o ID antes de iniciar a cobrança. O DTO Asaas preserva os
+centavos e o comparador arredonda para centavos inteiros.
+
+A migração `2026_12_16_000002` registra os preços locais disponíveis no momento
+da aplicação. Ela não altera cobranças remotas nem recupera um histórico de
+preços que o sistema não armazenava. Eventuais divergências anteriores no
+Asaas continuam a ser sinalizadas para análise.
 
 Atualização em 2026-12-16: o provedor manual foi desativado. Configurações e
 registros legados passam a resolver para Asaas; a migração atualiza os registros
 sem ativar cobranças. Isso elimina o cenário manual/Asaas descrito no primeiro
-achado. A política de reajuste, o contrato de `plan_id` e a precisão de centavos
-continuam pendentes.
+achado. O tratamento posterior dos outros itens está descrito acima.
 
 Os achados abaixo descrevem o estado na revisão original. A atualização acima
 registra o tratamento posterior do provedor manual. A aprovação dos testes
@@ -80,6 +92,16 @@ alerta falso contra um plano de 5.990 centavos. O valor precisa preservar os
 centavos e ter testes com preços fracionados.
 
 ## Validação
+
+Validação da continuação em 2026-12-16: 220 testes focados aprovados (722
+assertions), 23 testes de integração/guard aprovados e três cenários no navegador
+aprovados. O catálogo foi alterado de R$ 59,90 para R$ 99,90; o portal preservou
+R$ 59,90 no contrato e o checkout rejeitou outro `plan_id` com HTTP 422. Logs em
+`/tmp/neezor-billing-contract-focused-final.log`,
+`/tmp/neezor-billing-contract-integration.log` e
+`/tmp/neezor-billing-policy/browser-report.json`.
+
+Validação da revisão inicial:
 
 - Testes de regressão reproduziram a soma incorreta de dias, a rejeição do trial
   expirado e a persistência indevida após falha de auditoria antes das correções.

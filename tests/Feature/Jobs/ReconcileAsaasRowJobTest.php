@@ -79,6 +79,48 @@ class ReconcileAsaasRowJobTest extends TestCase
         ]);
     }
 
+    public function test_reconciliation_preserves_fractional_contracted_price_after_catalog_change(): void
+    {
+        $plan = Plan::factory()->create(['price_cents' => 5990]);
+        $org = Organization::factory()->create(['status' => 'active']);
+        $subscription = Subscription::factory()->create([
+            'organization_id' => $org->id,
+            'plan_id' => $plan->id,
+            'provider' => 'asaas',
+            'provider_subscription_id' => 'sub_contract',
+        ]);
+        $plan->update(['price_cents' => 9990]);
+        $remote = AsaasSubscription::fromArray([
+            'id' => 'sub_contract', 'customer' => 'cus_contract', 'status' => 'ACTIVE', 'value' => 59.90,
+        ]);
+        $this->bindAsaasClient(['sub_contract' => $remote]);
+
+        (new ReconcileAsaasRowJob($subscription->id))->handle($this->app->make(AsaasClient::class), new AuditLogger);
+
+        $this->assertSame(59.90, $remote->value);
+        $this->assertSame(5990, $subscription->fresh()->billingPriceCents());
+        $this->assertDatabaseMissing('audit_logs', ['action' => 'subscription.asaas_price_drift']);
+    }
+
+    public function test_reconciliation_reports_an_actual_one_cent_difference(): void
+    {
+        $plan = Plan::factory()->create(['price_cents' => 5990]);
+        $org = Organization::factory()->create(['status' => 'active']);
+        $subscription = Subscription::factory()->create([
+            'organization_id' => $org->id, 'plan_id' => $plan->id,
+            'provider' => 'asaas', 'provider_subscription_id' => 'sub_contract',
+        ]);
+        $this->bindAsaasClient(['sub_contract' => AsaasSubscription::fromArray([
+            'id' => 'sub_contract', 'status' => 'ACTIVE', 'value' => 59.91,
+        ])]);
+
+        (new ReconcileAsaasRowJob($subscription->id))->handle($this->app->make(AsaasClient::class), new AuditLogger);
+
+        $log = AuditLog::where('action', 'subscription.asaas_price_drift')->firstOrFail();
+        $this->assertSame(5990, $log->metadata['expected_price_cents']);
+        $this->assertSame(5991, $log->metadata['remote_price_cents']);
+    }
+
     public function test_job_class_exposes_tries_and_backoff_configuration(): void
     {
         $job = new ReconcileAsaasRowJob(1);

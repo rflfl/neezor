@@ -220,10 +220,6 @@ final class ReconcileAsaasRowJob implements ShouldQueue
      * the new value to Asaas immediately even though the local `plan_id`
      * only cuts over at `scheduled_plan_starts_at` — comparing against
      * the current `plan_id` during that window would be a false positive.
-     *
-     * Known precision limit: `AsaasSubscription::$value` is cast to
-     * `int` (whole reais) in the DTO, so this comparison is only exact
-     * for plans priced in whole reais (all current plans are).
      */
     private function applyPriceDrift(
         Subscription $local,
@@ -237,8 +233,8 @@ final class ReconcileAsaasRowJob implements ShouldQueue
             return;
         }
 
-        $expectedCents = $targetPlan->price_cents;
-        $remoteCents = $remote->value * 100;
+        $expectedCents = $local->scheduled_plan_id !== null ? $local->scheduledBillingPriceCents() : $local->billingPriceCents();
+        $remoteCents = (int) round($remote->value * 100);
 
         if ($expectedCents === $remoteCents) {
             return;

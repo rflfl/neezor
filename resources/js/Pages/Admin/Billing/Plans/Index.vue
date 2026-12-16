@@ -165,21 +165,12 @@ const editFeatures = ref({
 });
 const editTrialDays = ref(14);
 const editErrors = ref<Record<string, string[]>>({});
-const mrrImpact = ref<{
-  impact_cents: number;
-  impact_formatted: string;
-  threshold_cents: number;
-  threshold_formatted: string;
-  total_mrr_cents: number;
-  total_mrr_formatted: string;
-} | null>(null);
 const savingPrice = ref(false);
 
 function onEditPriceInput(event: Event) {
   const target = event.target as HTMLInputElement;
   priceInputDraft.value = target.value;
   priceCentsInput.value = parseReaisToCents(target.value);
-  computeMrrImpact();
 }
 
 function openEditPrice(plan: {
@@ -204,40 +195,10 @@ function openEditPrice(plan: {
   };
   editTrialDays.value = plan.trial_days ?? 14;
   editErrors.value = {};
-  mrrImpact.value = null;
 }
-
-function computeMrrImpact() {
-  if (!editingPlan.value) return;
-
-  const perPlan = props.mrr_preview?.per_plan?.[editingPlan.value.id] ?? {
-    active_subscriptions_count: 0,
-    plan_mrr_cents: 0,
-  };
-  const activeSubCount = perPlan.active_subscriptions_count;
-  const totalMrrCents = props.mrr_preview?.total_mrr_cents ?? 0;
-
-  const delta = (priceCentsInput.value - editingPlan.value.price_cents);
-  const impactCents = delta * activeSubCount;
-  const maxAllowed = Math.round(totalMrrCents * (props.mrr_change_threshold ?? 0.10));
-
-  mrrImpact.value = {
-    impact_cents: impactCents,
-    impact_formatted: formatCurrency(impactCents),
-    threshold_cents: maxAllowed,
-    threshold_formatted: formatCurrency(maxAllowed),
-    total_mrr_cents: totalMrrCents,
-    total_mrr_formatted: formatCurrency(totalMrrCents),
-  };
-}
-
-const impactExceedsThreshold = computed(() => {
-  if (!mrrImpact.value) return false;
-  return Math.abs(mrrImpact.value.impact_cents) > mrrImpact.value.threshold_cents;
-});
 
 function handleSavePrice() {
-  if (!editingPlan.value || impactExceedsThreshold.value || savingPrice.value) return;
+  if (!editingPlan.value || savingPrice.value) return;
   savingPrice.value = true;
   editErrors.value = {};
 
@@ -252,7 +213,6 @@ function handleSavePrice() {
     preserveScroll: true,
     onSuccess: () => {
       editingPlan.value = null;
-      mrrImpact.value = null;
     },
     onError: (errors) => { editErrors.value = errors as Record<string, string[]>; },
     onFinish: () => { savingPrice.value = false; },
@@ -630,36 +590,15 @@ const planBadge = (slug: string) => {
             </p>
           </div>
 
-          <div
-            v-if="mrrImpact"
-            class="p-4 rounded-xl"
-            :class="impactExceedsThreshold ? 'bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800' : 'bg-blue-50 dark:bg-blue-900/20'"
-          >
-            <p class="text-sm font-medium text-text dark:text-white">MRR Impact Preview</p>
-            <div class="mt-2 space-y-1 text-sm">
-              <p class="text-muted">Delta per subscription: {{ formatCurrency(mrrImpact.impact_cents) }}</p>
-              <p class="text-muted">Total MRR: {{ mrrImpact.total_mrr_formatted }}</p>
-              <p class="text-muted">Threshold (±10%): {{ mrrImpact.threshold_formatted }}</p>
-              <p
-                class="font-semibold mt-2"
-                :class="impactExceedsThreshold ? 'text-red-600 dark:text-red-400' : 'text-green-600 dark:text-green-400'"
-              >
-                {{ impactExceedsThreshold
-                  ? 'Impact exceeds threshold — cannot save'
-                  : 'Impact within threshold' }}
-              </p>
-            </div>
-          </div>
-
-          <div v-else class="mb-4">
-            <p class="text-xs text-muted">Change the price above to see the MRR impact preview.</p>
-          </div>
+          <p class="text-sm text-muted mb-4">
+            O novo preço vale para novas assinaturas. Clientes existentes mantêm o valor contratado.
+          </p>
 
           <div class="flex justify-end gap-3 mt-6">
             <Button variant="outline" @click="editingPlan = null">Cancel</Button>
             <Button
               variant="default"
-              :disabled="savingPrice || impactExceedsThreshold"
+              :disabled="savingPrice"
               @click="handleSavePrice"
             >
               {{ savingPrice ? 'Saving...' : 'Save Price' }}

@@ -57,6 +57,7 @@ class ManualBillingProvider implements BillingProvider
             $subscription = Subscription::create([
                 'organization_id' => $organization->id,
                 'plan_id' => $plan->id,
+                'price_cents' => $plan->price_cents,
                 'status' => 'trialing',
                 'trial_ends_at' => $trialEndsAt,
                 'current_period_start' => now(),
@@ -107,6 +108,8 @@ class ManualBillingProvider implements BillingProvider
             if ($subscription->status === 'trialing') {
                 $subscription->update([
                     'plan_id' => $plan->id,
+                    'price_cents' => $plan->price_cents,
+                    'scheduled_price_cents' => null,
                     'scheduled_plan_id' => null,
                     'scheduled_plan_starts_at' => null,
                 ]);
@@ -119,6 +122,7 @@ class ManualBillingProvider implements BillingProvider
 
                 $subscription->update([
                     'scheduled_plan_id' => $plan->id,
+                    'scheduled_price_cents' => $plan->price_cents,
                     'scheduled_plan_starts_at' => $scheduledStartsAt,
                 ]);
             }
@@ -216,6 +220,7 @@ class ManualBillingProvider implements BillingProvider
         ?PaymentMethod $method = null,            // ignored by Manual
         ?array $creditCard = null,                // ignored by Manual
         ?array $creditCardHolderInfo = null,      // ignored by Manual
+        ?int $expectedPlanId = null,
     ): array {
         throw new AsaasValidationException(
             'The subscribe flow is only available for Asaas tenants. Pre-release tenants continue to pay the founder manually.',

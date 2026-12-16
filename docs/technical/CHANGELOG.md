@@ -5,6 +5,38 @@
 
 ---
 
+## Preço contratado e contrato do checkout — 2026-12-16
+
+Assinaturas guardam `price_cents` e trocas de plano agendadas guardam
+`scheduled_price_cents`. A edição do catálogo vale para novas assinaturas;
+contratos existentes mantêm o valor registrado. Checkout, reativação, portal,
+reconciliação e MRR usam o preço contratado. Uma troca de plano solicitada pelo
+cliente registra o preço do plano escolhido e o mantém até sua aplicação.
+
+A migração `2026_12_16_000002` preenche os contratos existentes com os preços
+locais do catálogo no momento da migração. Não altera valores no Asaas nem
+reconstrói reajustes históricos; divergências remotas anteriores continuam
+sendo auditadas pela reconciliação. Novas assinaturas capturam o preço vigente.
+
+O checkout exige um plano ativo, não arquivado e correspondente ao plano atual
+da empresa. O provedor também verifica o ID recebido antes de criar o pagamento.
+O DTO remoto mantém os centavos e a reconciliação converte o valor para centavos
+com arredondamento, evitando alertas falsos para valores como R$ 59,90.
+
+O formulário de catálogo explica a preservação dos contratos e deixa de bloquear
+alterações pelo antigo limite de impacto em MRR, pois a edição não altera o
+valor das assinaturas existentes.
+
+Validação: 220 testes focados aprovados (722 assertions); 23 testes de integração
+do guard, contrato e checkout aprovados. No navegador, edição de catálogo,
+preservação do valor no portal e rejeição de outro plano passaram sem erros de
+JavaScript. Imports, build e verificação de whitespace também passaram.
+Na suíte geral (sem o grupo de sandbox Asaas), 1.809 testes passaram, 7 foram
+ignorados e persistiu somente a falha externa a billing em
+`PublicCustomerGuardTest:47`, já registrada antes desta continuação.
+
+---
+
 ## Desativação do billing manual — 2026-12-16
 
 O provedor manual deixa de estar disponível no catálogo de drivers. Asaas é o

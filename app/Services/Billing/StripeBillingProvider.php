@@ -74,6 +74,7 @@ class StripeBillingProvider implements BillingProvider
         ?PaymentMethod $method = null,
         ?array $creditCard = null,
         ?array $creditCardHolderInfo = null,
+        ?int $expectedPlanId = null,
     ): array {
         throw new BadMethodCallException('Stripe integration is not implemented. Planned for Phase 4+ (see ADR-003).');
     }

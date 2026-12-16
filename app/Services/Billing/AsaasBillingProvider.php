@@ -64,6 +64,7 @@ class AsaasBillingProvider implements BillingProvider
             $subscription = Subscription::create([
                 'organization_id' => $organization->id,
                 'plan_id' => $plan->id,
+                'price_cents' => $plan->price_cents,
                 'status' => SubscriptionStatus::Trialing->value,
                 'trial_ends_at' => $trialEndsAt,
                 'current_period_start' => now(),
@@ -162,6 +163,8 @@ class AsaasBillingProvider implements BillingProvider
             if ($subscription->status === 'trialing') {
                 $subscription->update([
                     'plan_id' => $plan->id,
+                    'price_cents' => $plan->price_cents,
+                    'scheduled_price_cents' => null,
                     'scheduled_plan_id' => null,
                     'scheduled_plan_starts_at' => null,
                 ]);
@@ -174,6 +177,7 @@ class AsaasBillingProvider implements BillingProvider
 
                 $subscription->update([
                     'scheduled_plan_id' => $plan->id,
+                    'scheduled_price_cents' => $plan->price_cents,
                     'scheduled_plan_starts_at' => $scheduledStartsAt,
                 ]);
             }
@@ -401,9 +405,13 @@ class AsaasBillingProvider implements BillingProvider
         ?PaymentMethod $method = null,
         ?array $creditCard = null,
         ?array $creditCardHolderInfo = null,
+        ?int $expectedPlanId = null,
     ): array {
         $client = $this->asaasClient();
         $plan = $this->resolvePlanForSubscribe($organization);
+        if ($expectedPlanId !== null && $plan->id !== $expectedPlanId) {
+            throw new AsaasValidationException('O plano atual mudou. Atualize a página antes de ativar a cobrança.');
+        }
         $customerId = $this->ensureAsaasCustomer($organization, $email, $document, $client);
 
         // Default: Pix Automático (mantém compat total com chamadas legadas).
@@ -686,24 +694,18 @@ class AsaasBillingProvider implements BillingProvider
     private function resolvePlanForSubscribe(Organization $organization): Plan
     {
         $subscription = $this->findSubscription($organization);
+        $plan = $subscription?->plan ?? Plan::where('slug', $organization->plan)->first();
 
-        if ($subscription?->plan) {
-            return $subscription->plan;
+        if (! $plan || ! $plan->is_active || $plan->archived_at !== null) {
+            throw new AsaasValidationException('Não é possível ativar a cobrança: o plano atual não está disponível.');
         }
 
-        $planSlug = $organization->plan;
-
-        if (is_string($planSlug) && $planSlug !== '') {
-            $plan = Plan::query()->where('slug', $planSlug)->first();
-
-            if ($plan) {
-                return $plan;
-            }
+        $plan = clone $plan;
+        if ($subscription !== null) {
+            $plan->price_cents = $subscription->billingPriceCents();
         }
 
-        throw new AsaasValidationException(
-            'Cannot start the subscribe flow: the organization has no active plan.',
-        );
+        return $plan;
     }
 
     /**
@@ -975,7 +977,7 @@ class AsaasBillingProvider implements BillingProvider
         $authorization = $client->createPixAutomaticAuthorization(
             $customerId,
             (string) $plan->slug,
-            (int) $plan->price_cents,
+            (int) $subscription->billingPriceCents(),
         );
 
         return $authorization->id;
@@ -1028,7 +1030,7 @@ class AsaasBillingProvider implements BillingProvider
         $asaasSubscription = $client->createSubscription(
             $customerId,
             (string) $plan->slug,
-            (int) $plan->price_cents,
+            (int) $subscription->billingPriceCents(),
             $method,
         );
 
