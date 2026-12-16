@@ -4,6 +4,8 @@ import { Head, Link, router } from '@inertiajs/vue3';
 import AdminLayout from '@/Layouts/AdminLayout.vue';
 import Button from '@/components/ui/Button.vue';
 import TenantActionModal from '@/Components/Admin/TenantActionModal.vue';
+import { useApi } from '@/composables/useApi';
+import { isAxiosError } from 'axios';
 import { PhBuildings, PhArrowLeft, PhX } from '@phosphor-icons/vue';
 
 const props = defineProps<{
@@ -53,6 +55,7 @@ const currentAction = ref<ActionKind | null>(null);
 const loading = ref(false);
 const fieldErrors = ref<Record<string, string[]>>({});
 const errorMessage = ref<string | null>(null);
+const api = useApi();
 
 function openActionModal(action: ActionKind) {
   currentAction.value = action;
@@ -62,28 +65,22 @@ function openActionModal(action: ActionKind) {
 }
 
 async function handleActionConfirm(payload: { plan_id?: number; status?: string; days?: number; reason: string }) {
-  if (!currentAction.value) return;
+  if (!currentAction.value || loading.value) return;
   loading.value = true;
   errorMessage.value = null;
   fieldErrors.value = {};
 
   try {
-    await router.post(`/api/admin/tenants/${props.tenant.id}/${currentAction.value}`, payload, {
-      preserveState: true,
-      preserveScroll: true,
-      onSuccess: () => {
-        showActionModal.value = false;
-        currentAction.value = null;
-        router.reload({ preserveState: true, preserveScroll: true });
-      },
-      onError: (errors) => {
-        fieldErrors.value = errors as Record<string, string[]>;
-        const first = Object.values(errors)[0];
-        if (Array.isArray(first) && first.length > 0) {
-          errorMessage.value = first[0];
-        }
-      },
-    });
+    await api.post(`/admin/tenants/${props.tenant.id}/${currentAction.value}`, payload);
+    showActionModal.value = false;
+    currentAction.value = null;
+    router.reload({ preserveState: true, preserveScroll: true });
+  } catch (error) {
+    const data = isAxiosError(error) ? error.response?.data : null;
+    fieldErrors.value = data?.errors ?? {};
+    errorMessage.value = Object.values(fieldErrors.value)[0]?.[0]
+      ?? data?.message
+      ?? 'Não foi possível concluir a ação. Tente novamente.';
   } finally {
     loading.value = false;
   }
@@ -275,6 +272,7 @@ const formatDate = (date: string | null) =>
       :available-plans="available_plans"
       :loading="loading"
       :field-errors="fieldErrors"
+      :error-message="errorMessage"
       @confirm="handleActionConfirm"
       @cancel="handleActionCancel"
     />

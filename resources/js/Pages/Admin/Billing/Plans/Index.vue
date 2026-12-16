@@ -123,37 +123,25 @@ function buildFeaturesPayload(
   return out;
 }
 
-async function handleAdd() {
+function handleAdd() {
+  if (adding.value) return;
   adding.value = true;
   addFormErrors.value = {};
-  try {
-    const featuresPayload = buildFeaturesPayload(addForm.value.features);
-    await router.post('/api/admin/billing/plans', {
-      slug: addForm.value.slug,
-      name: addForm.value.name,
-      price_cents: addForm.value.price_cents,
-      description: addForm.value.description || undefined,
-      features: featuresPayload,
-      trial_days: addForm.value.trial_days,
-    }, {
-      preserveState: true,
-      preserveScroll: true,
-      onSuccess: () => {
-        resetAddForm();
-        router.reload({ preserveState: true, preserveScroll: true });
-      },
-      onError: (errors) => {
-        addFormErrors.value = errors as Record<string, string[]>;
-        const hasFieldErrors = Object.keys(errors).length > 0;
-        if (!hasFieldErrors) {
-          const messages = Object.values(errors).join(', ');
-          alert(`Error: ${messages}`);
-        }
-      },
-    });
-  } finally {
-    adding.value = false;
-  }
+  const featuresPayload = buildFeaturesPayload(addForm.value.features);
+  router.post('/api/admin/billing/plans', {
+    slug: addForm.value.slug,
+    name: addForm.value.name,
+    price_cents: addForm.value.price_cents,
+    description: addForm.value.description || undefined,
+    features: featuresPayload,
+    trial_days: addForm.value.trial_days,
+  }, {
+    preserveState: true,
+    preserveScroll: true,
+    onSuccess: () => { resetAddForm(); },
+    onError: (errors) => { addFormErrors.value = errors as Record<string, string[]>; },
+    onFinish: () => { adding.value = false; },
+  });
 }
 
 const editingPlan = ref<{
@@ -248,38 +236,27 @@ const impactExceedsThreshold = computed(() => {
   return Math.abs(mrrImpact.value.impact_cents) > mrrImpact.value.threshold_cents;
 });
 
-async function handleSavePrice() {
-  if (!editingPlan.value || impactExceedsThreshold.value) return;
+function handleSavePrice() {
+  if (!editingPlan.value || impactExceedsThreshold.value || savingPrice.value) return;
   savingPrice.value = true;
   editErrors.value = {};
 
   const featuresPayload = buildFeaturesPayload(editFeatures.value);
 
-  try {
-    await router.put(`/api/admin/billing/plans/${editingPlan.value.id}`, {
-      price_cents: priceCentsInput.value,
-      features: featuresPayload,
-      trial_days: editTrialDays.value,
-    }, {
-      preserveState: true,
-      preserveScroll: true,
-      onSuccess: () => {
-        editingPlan.value = null;
-        mrrImpact.value = null;
-        router.reload({ preserveState: true, preserveScroll: true });
-      },
-      onError: (errors) => {
-        editErrors.value = errors as Record<string, string[]>;
-        const hasFieldErrors = Object.keys(errors).length > 0;
-        if (!hasFieldErrors) {
-          const messages = Object.values(errors).join(', ');
-          alert(`Error: ${messages}`);
-        }
-      },
-    });
-  } finally {
-    savingPrice.value = false;
-  }
+  router.put(`/api/admin/billing/plans/${editingPlan.value.id}`, {
+    price_cents: priceCentsInput.value,
+    features: featuresPayload,
+    trial_days: editTrialDays.value,
+  }, {
+    preserveState: true,
+    preserveScroll: true,
+    onSuccess: () => {
+      editingPlan.value = null;
+      mrrImpact.value = null;
+    },
+    onError: (errors) => { editErrors.value = errors as Record<string, string[]>; },
+    onFinish: () => { savingPrice.value = false; },
+  });
 }
 
 function firstEditError(path: string): string | null {
@@ -291,7 +268,6 @@ function firstEditError(path: string): string | null {
 const archiveTarget = ref<{
   id: number;
   name: string;
-  slug: string;
 } | null>(null);
 const archivingReason = ref('');
 const archiving = ref(false);
@@ -308,32 +284,29 @@ function openArchiveModal(plan: { id: number; name: string }) {
   archivingReason.value = '';
 }
 
-async function handleArchive() {
+function handleArchive() {
+  if (archiving.value) return;
   if (!archiveTarget.value || !archivingReason.value || archivingReason.value.length < 5) {
     alert('Reason must be at least 5 characters.');
     return;
   }
 
   archiving.value = true;
-  try {
-    await router.post(`/api/admin/billing/plans/${archiveTarget.value.id}/archive`, {
-      reason: archivingReason.value,
-    }, {
-      preserveState: true,
-      preserveScroll: true,
-      onSuccess: () => {
-        archiveTarget.value = null;
-        archivingReason.value = '';
-        router.reload({ preserveState: true, preserveScroll: true });
-      },
-      onError: (errors) => {
-        const messages = Object.values(errors).join(', ');
-        alert(`Error: ${messages}`);
-      },
-    });
-  } finally {
-    archiving.value = false;
-  }
+  router.post(`/api/admin/billing/plans/${archiveTarget.value.id}/archive`, {
+    reason: archivingReason.value,
+  }, {
+    preserveState: true,
+    preserveScroll: true,
+    onSuccess: () => {
+      archiveTarget.value = null;
+      archivingReason.value = '';
+    },
+    onError: (errors) => {
+      const messages = Object.values(errors).join(', ');
+      alert(`Error: ${messages}`);
+    },
+    onFinish: () => { archiving.value = false; },
+  });
 }
 
 const planBadge = (slug: string) => {
@@ -372,6 +345,7 @@ const planBadge = (slug: string) => {
               placeholder="e.g., basic"
               class="w-full px-4 py-2 rounded-xl border border-border bg-white dark:bg-zinc-900 text-sm focus:outline-none focus:ring-2 focus:ring-primary/30 dark:text-white"
             />
+            <p v-if="firstAddError('slug')" class="mt-1 text-sm text-red-600 dark:text-red-400">{{ firstAddError('slug') }}</p>
           </div>
           <div>
             <label class="block text-sm font-medium text-muted mb-1">Name</label>
@@ -381,6 +355,7 @@ const planBadge = (slug: string) => {
               placeholder="e.g., Basic"
               class="w-full px-4 py-2 rounded-xl border border-border bg-white dark:bg-zinc-900 text-sm focus:outline-none focus:ring-2 focus:ring-primary/30 dark:text-white"
             />
+            <p v-if="firstAddError('name')" class="mt-1 text-sm text-red-600 dark:text-red-400">{{ firstAddError('name') }}</p>
           </div>
           <div>
             <label class="block text-sm font-medium text-muted mb-1">Price (BRL)</label>
@@ -392,6 +367,7 @@ const planBadge = (slug: string) => {
               placeholder="e.g., 49,90"
               class="w-full px-4 py-2 rounded-xl border border-border bg-white dark:bg-zinc-900 text-sm focus:outline-none focus:ring-2 focus:ring-primary/30 dark:text-white"
             />
+            <p v-if="firstAddError('price_cents')" class="mt-1 text-sm text-red-600 dark:text-red-400">{{ firstAddError('price_cents') }}</p>
           </div>
           <div>
             <label class="block text-sm font-medium text-muted mb-1">Description</label>
@@ -401,6 +377,7 @@ const planBadge = (slug: string) => {
               placeholder="Optional description"
               class="w-full px-4 py-2 rounded-xl border border-border bg-white dark:bg-zinc-900 text-sm focus:outline-none focus:ring-2 focus:ring-primary/30 dark:text-white"
             />
+            <p v-if="firstAddError('description')" class="mt-1 text-sm text-red-600 dark:text-red-400">{{ firstAddError('description') }}</p>
           </div>
           <div>
             <label class="block text-sm font-medium text-muted mb-1">Trial Days</label>
@@ -590,6 +567,7 @@ const planBadge = (slug: string) => {
               placeholder="e.g., 99,90"
               class="w-full px-4 py-2 rounded-xl border border-border bg-white dark:bg-zinc-900 text-sm focus:outline-none focus:ring-2 focus:ring-primary/30 dark:text-white"
             />
+            <p v-if="firstEditError('price_cents')" class="mt-1 text-sm text-red-600 dark:text-red-400">{{ firstEditError('price_cents') }}</p>
           </div>
 
           <div class="mb-4">

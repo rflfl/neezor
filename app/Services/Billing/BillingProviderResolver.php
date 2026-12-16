@@ -23,11 +23,20 @@ final class BillingProviderResolver
      */
     public static function for(Organization $organization): BillingProvider
     {
-        return Cache::remember(
+        $provider = Cache::remember(
             self::cacheKey($organization),
             self::CACHE_TTL_SECONDS,
             fn () => self::resolveFresh($organization),
         );
+
+        // Invalidate cached implementations from before manual billing was disabled.
+        if ($provider->driver() === 'manual') {
+            self::forget($organization);
+
+            return self::resolveFresh($organization);
+        }
+
+        return $provider;
     }
 
     /**
@@ -53,7 +62,7 @@ final class BillingProviderResolver
      */
     public static function default(): BillingProvider
     {
-        $driver = (string) config('billing.default', 'manual');
+        $driver = (string) config('billing.default', 'asaas');
 
         return self::makeFromDriver($driver);
     }
@@ -63,10 +72,8 @@ final class BillingProviderResolver
      *
      * If the org has no subscription yet (e.g. a brand-new signup that has
      * not yet written the `Subscription` row), fall back to
-     * `config('billing.default_signup_provider', 'manual')`. The
-     * `manual` default is the safe choice in tests; production overrides it
-     * via the `BILLING_DEFAULT_SIGNUP_PROVIDER` env key to `'asaas'`,
-     * matching ADR-001's "Asaas for new signups" decision.
+     * `config('billing.default_signup_provider', 'asaas')`.
+     * Legacy manual records resolve to Asaas without creating remote charges.
      */
     public static function resolveFresh(Organization $organization): BillingProvider
     {
@@ -76,7 +83,7 @@ final class BillingProviderResolver
             ->value('provider');
 
         if ($provider === null || $provider === '') {
-            $provider = (string) config('billing.default_signup_provider', 'manual');
+            $provider = (string) config('billing.default_signup_provider', 'asaas');
         }
 
         return self::makeFromDriver($provider);
@@ -84,6 +91,11 @@ final class BillingProviderResolver
 
     private static function makeFromDriver(string $driver): BillingProvider
     {
+        // Compatibility for legacy rows/configuration; never resolve the manual driver.
+        if ($driver === 'manual') {
+            $driver = 'asaas';
+        }
+
         $map = (array) config('billing.drivers', []);
 
         $fqcn = $map[$driver] ?? null;

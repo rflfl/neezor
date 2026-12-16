@@ -90,7 +90,7 @@ class DatabaseSeeder extends Seeder
                 'status' => 'active',
                 'current_period_start' => now()->startOfMonth(),
                 'current_period_end' => now()->endOfMonth(),
-                'provider' => 'manual',
+                'provider' => 'asaas',
             ]
         );
 

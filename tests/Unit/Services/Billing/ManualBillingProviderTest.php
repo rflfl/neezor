@@ -547,12 +547,12 @@ class ManualBillingProviderTest extends TestCase
 
     // --- Integration: Provider binding ---
 
-    public function test_app_billing_provider_resolves_to_manual_by_default()
+    public function test_app_billing_provider_resolves_to_asaas_by_default()
     {
         $provider = app(BillingProvider::class);
 
-        $this->assertInstanceOf(ManualBillingProvider::class, $provider);
-        $this->assertSame('manual', $provider->driver());
+        $this->assertInstanceOf(AsaasBillingProvider::class, $provider);
+        $this->assertSame('asaas', $provider->driver());
     }
 
     public function test_app_billing_provider_is_singleton()

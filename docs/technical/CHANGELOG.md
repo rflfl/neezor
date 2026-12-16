@@ -5,6 +5,50 @@
 
 ---
 
+## Desativação do billing manual — 2026-12-16
+
+O provedor manual deixa de estar disponível no catálogo de drivers. Asaas é o
+padrão para novos cadastros; configurações antigas com `manual` e caches legados
+são resolvidos para Asaas. A migração `2026_12_16_000001` muda o default do banco e
+atualiza assinaturas manuais existentes, com auditoria `billing.manual_disabled`.
+Ela preserva status, acesso, datas e referências externas e não cria cobranças.
+
+Contas sem assinatura/autorização remota recebem `payment_method.status = none`
+no portal, com ativação de Pix, cartão ou boleto pelo checkout. O histórico passa
+a usar `pending_setup` para pagamento ainda não configurado. A implementação
+manual antiga permanece apenas para desserializar caches legados e testes.
+
+Validação: 159 testes de billing aprovados, incluindo migração sem criação de
+cobranças, descarte de cache manual e ativação pendente no portal; imports e build
+aprovados. Na suíte geral, 1.799 testes passaram, 7 foram ignorados e houve uma
+falha fora de billing em `PublicCustomerGuardTest`, na comparação de atributos
+brutos do cliente (`false`/`0`, ordem de chaves e `deleted_at`).
+
+Para aplicar em um ambiente existente: executar `php artisan migrate --force` e
+reconstruir o cache de configuração conforme o processo de deploy. O rollback
+da migração restaura apenas o default da coluna; não converte contas Asaas para
+manual nem desfaz autorizações externas.
+
+---
+
+## Manutenção de billing — 2026-12-15
+
+Corrigidos o envio de ações JSON no console super-admin, o cálculo cumulativo de
+extensão do trial e a retomada de trials suspensos por expiração comprovada na
+auditoria. Extensão e expiração agora preservam a atomicidade com o audit log; o
+scheduler relê o prazo sob lock antes de suspender. As implementações manual e
+Asaas compartilham `TrialExtension`.
+
+Também corrigidos o discriminante `method` na resposta Pix, encerramento do
+polling por expiração/fechamento, estados de envio e erros no cadastro de planos,
+e salvamento de alteração exclusiva de sandbox nas configurações Asaas.
+
+Achados adicionais sobre resolução de provedor, reajustes, seleção de plano no
+checkout e precisão de centavos estão documentados em
+[Revisão de billing](BILLING_REVIEW_2026_12_15.md).
+
+---
+
 ## [0.6.2] — 2026-08-14
 
 ### Commit principal

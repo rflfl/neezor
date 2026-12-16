@@ -18,6 +18,10 @@ use App\Services\Admin\AuditLogger;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
 
+/**
+ * Legacy implementation retained for cached payloads and isolated historical tests.
+ * Manual billing is disabled in configuration and in BillingProviderResolver.
+ */
 class ManualBillingProvider implements BillingProvider
 {
     public static function for(Organization $organization): BillingProvider
@@ -175,28 +179,7 @@ class ManualBillingProvider implements BillingProvider
 
     public function extendTrial(Organization $organization, Carbon $newTrialEnd): Subscription
     {
-        if ($organization->status === 'suspended') {
-            throw new OrganizationSuspendedException;
-        }
-
-        return DB::transaction(function () use ($organization, $newTrialEnd) {
-            $subscription = $this->getCurrentSubscription($organization);
-
-            if (! $subscription) {
-                throw new NoActiveSubscriptionException;
-            }
-
-            if ($subscription->status !== 'trialing') {
-                throw new \RuntimeException('Cannot extend trial: subscription is not in trialing status.');
-            }
-
-            $subscription->update([
-                'trial_ends_at' => $newTrialEnd,
-                'current_period_end' => $newTrialEnd,
-            ]);
-
-            return $subscription->fresh();
-        });
+        return app(TrialExtension::class)->extend($organization, $newTrialEnd);
     }
 
     public function setStatus(Organization $organization, SubscriptionStatus $status): Subscription

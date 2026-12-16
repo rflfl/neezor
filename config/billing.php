@@ -1,16 +1,14 @@
 <?php
 
 use App\Services\Billing\AsaasBillingProvider;
-use App\Services\Billing\ManualBillingProvider;
 use App\Services\Billing\StripeBillingProvider;
 
 return [
-    'default' => env('BILLING_DRIVER', 'manual'),
+    'default' => env('BILLING_DRIVER', 'asaas') === 'manual' ? 'asaas' : env('BILLING_DRIVER', 'asaas'),
 
-    'default_signup_provider' => env('BILLING_DEFAULT_SIGNUP_PROVIDER', 'asaas'),
+    'default_signup_provider' => env('BILLING_DEFAULT_SIGNUP_PROVIDER', 'asaas') === 'manual' ? 'asaas' : env('BILLING_DEFAULT_SIGNUP_PROVIDER', 'asaas'),
 
     'drivers' => [
-        'manual' => ManualBillingProvider::class,
         'asaas' => AsaasBillingProvider::class,
         'stripe' => StripeBillingProvider::class,
     ],

@@ -502,7 +502,7 @@ class RegistrationTest extends TestCase
             'organization_id' => $org->id,
             'plan_id' => $plan->id,
             'status' => 'trialing',
-            'provider' => 'manual',
+            'provider' => 'asaas',
         ]);
 
         $subscription = Subscription::where('organization_id', $org->id)->first();

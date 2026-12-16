@@ -48,13 +48,13 @@ class BillingProviderResolverTest extends TestCase
 
     // --- for() ---
 
-    public function test_for_returns_manual_provider_for_org_with_manual_subscription(): void
+    public function test_for_returns_asaas_for_a_legacy_manual_subscription(): void
     {
         $org = $this->newOrgWithProvider('manual');
 
         $provider = BillingProviderResolver::for($org);
 
-        $this->assertInstanceOf(ManualBillingProvider::class, $provider);
+        $this->assertInstanceOf(AsaasBillingProvider::class, $provider);
         $this->assertInstanceOf(BillingProvider::class, $provider);
     }
 
@@ -74,7 +74,7 @@ class BillingProviderResolverTest extends TestCase
 
         $provider = BillingProviderResolver::for($org);
 
-        $this->assertInstanceOf(ManualBillingProvider::class, $provider);
+        $this->assertInstanceOf(AsaasBillingProvider::class, $provider);
     }
 
     public function test_for_uses_default_signup_provider_from_config_asaas(): void
@@ -111,7 +111,7 @@ class BillingProviderResolverTest extends TestCase
     public function test_forget_invalidates_the_cache(): void
     {
         $org = $this->newOrgWithProvider('manual');
-        $this->assertInstanceOf(ManualBillingProvider::class, BillingProviderResolver::for($org));
+        $this->assertInstanceOf(AsaasBillingProvider::class, BillingProviderResolver::for($org));
 
         $this->switchOrgProvider($org, 'asaas');
 
@@ -125,7 +125,7 @@ class BillingProviderResolverTest extends TestCase
         $orgA = $this->newOrgWithProvider('manual');
         $orgB = $this->newOrgWithProvider('asaas');
 
-        $this->assertInstanceOf(ManualBillingProvider::class, BillingProviderResolver::for($orgA));
+        $this->assertInstanceOf(AsaasBillingProvider::class, BillingProviderResolver::for($orgA));
         $this->assertInstanceOf(AsaasBillingProvider::class, BillingProviderResolver::for($orgB));
     }
 
@@ -164,7 +164,7 @@ class BillingProviderResolverTest extends TestCase
 
         $provider = BillingProviderResolver::default();
 
-        $this->assertInstanceOf(ManualBillingProvider::class, $provider);
+        $this->assertInstanceOf(AsaasBillingProvider::class, $provider);
     }
 
     // --- resolveFresh() ---
@@ -175,7 +175,7 @@ class BillingProviderResolverTest extends TestCase
 
         $provider = BillingProviderResolver::resolveFresh($org);
 
-        $this->assertInstanceOf(ManualBillingProvider::class, $provider);
+        $this->assertInstanceOf(AsaasBillingProvider::class, $provider);
     }
 
     public function test_resolve_fresh_falls_back_to_default_signup_provider(): void
@@ -249,7 +249,7 @@ class BillingProviderResolverTest extends TestCase
         $manualOrg = $this->newOrgWithProvider('manual');
         $asaasOrg = $this->newOrgWithProvider('asaas');
 
-        $this->assertInstanceOf(ManualBillingProvider::class, ManualBillingProvider::for($manualOrg));
+        $this->assertInstanceOf(AsaasBillingProvider::class, ManualBillingProvider::for($manualOrg));
         $this->assertInstanceOf(AsaasBillingProvider::class, AsaasBillingProvider::for($asaasOrg));
     }
 

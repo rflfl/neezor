@@ -70,7 +70,6 @@ const scheduledPlanStartsAt = computed(() => subscription.value?.scheduled_plan_
 const needsAsaasSetup = computed(() => {
   const pm = snapshot.value?.payment_method;
   if (!pm) return false;
-  if (pm.provider === 'manual') return true;
   if (pm.provider === 'asaas' && (pm.status === 'none' || pm.status === 'awaiting_authorization')) return true;
   return false;
 });

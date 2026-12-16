@@ -336,78 +336,37 @@ final class BillingController extends Controller
         ];
     }
 
-    /**
-     * Resolve the `payment_status` metadata value written to the
-     * `subscription.plan_changed_by_tenant` audit log. Asaas tenants branch on
-     * the latest subscription status: `past_due` → `asaas_past_due`,
-     * `suspended`/`canceled` → `asaas_suspended`, `trialing` →
-     * `pending_manual` (no Asaas interaction has happened yet, nothing to
-     * collect), anything else → `asaas_active`. Manual tenants keep the
-     * Phase 2 `pending_manual`. The `Subscription.status` is read from the
-     * org's latest subscription row, falling back to the global default
-     * provider when no subscription exists yet.
-     */
+    /** Report payment activation separately from local access status. */
     private function resolvePaymentStatusForAudit(Organization $organization): string
     {
-        $driver = $this->resolveDriver($organization);
-
-        if ($driver !== 'asaas') {
-            return 'pending_manual';
-        }
-
-        $status = Subscription::query()
+        $subscription = Subscription::query()
             ->where('organization_id', $organization->id)
             ->latest('id')
-            ->value('status');
+            ->first();
 
-        return match ($status) {
+        if (! $subscription || ($subscription->provider_subscription_id === null && $subscription->asaas_pix_authorization_id === null)) {
+            return 'pending_setup';
+        }
+
+        return match ($subscription->status) {
             'past_due' => 'asaas_past_due',
             'suspended', 'canceled' => 'asaas_suspended',
-            'trialing' => 'pending_manual',
+            'trialing' => 'pending_setup',
             default => 'asaas_active',
         };
     }
 
     /**
-     * Return the driver string for the given organization. Reads the latest
-     * subscription's `provider` column, falling back to
-     * `config('billing.default_signup_provider')` when no subscription exists.
-     */
-    private function resolveDriver(Organization $organization): string
-    {
-        $driver = Subscription::query()
-            ->where('organization_id', $organization->id)
-            ->latest('id')
-            ->value('provider');
-
-        if ($driver === null || $driver === '') {
-            $driver = (string) config('billing.default_signup_provider', 'manual');
-        }
-
-        return $driver;
-    }
-
-    /**
-     * Build the `payment_method` section of the snapshot response. For Asaas
-     * tenants, returns the full `provider: 'asaas'` shape with the document
-     * masked, the next charge date/amount, and a `show_banner` flag. For
-     * manual tenants (and orgs without a subscription), returns the collapsed
-     * `provider: 'manual'` shape.
+     * Accounts without a remote payment require activation through checkout.
      *
      * @return array<string, mixed>
      */
     private function buildPaymentMethodSection(Organization $organization, ?Subscription $subscription): array
     {
-        $driver = $this->resolveDriver($organization);
-
-        if ($driver !== 'asaas') {
-            return [
-                'provider' => 'manual',
-                'status' => 'manual',
-            ];
-        }
-
-        $status = $this->mapSubscriptionStatusToPaymentMethod($subscription?->status);
+        $hasRemotePayment = $subscription && ($subscription->provider_subscription_id !== null || $subscription->asaas_pix_authorization_id !== null);
+        $status = $hasRemotePayment
+            ? $this->mapSubscriptionStatusToPaymentMethod($subscription->status)
+            : 'none';
 
         $nextChargeAt = null;
         $nextChargeCents = null;

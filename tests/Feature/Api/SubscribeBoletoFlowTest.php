@@ -160,8 +160,7 @@ class SubscribeBoletoFlowTest extends TestCase
 
     public function test_post_subscribe_manual_tenant_continues_to_422_regression(): void
     {
-        // Force a manual tenant: no AsaasBillingProvider available.
-        Config::set('billing.drivers.asaas', null);
+        // Legacy manual configuration still uses Asaas; card validation remains required.
         Config::set('billing.default', 'manual');
 
         $org = Organization::factory()->create([

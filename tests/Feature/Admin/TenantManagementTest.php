@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Admin;
 
+use App\Exceptions\Billing\PlanArchivedException;
 use App\Models\AuditLog;
 use App\Models\Organization;
 use App\Models\Plan;
@@ -407,10 +408,12 @@ class TenantManagementTest extends TestCase
 
     public function test_extend_trial_updates_trial_ends_at()
     {
-        Subscription::factory()->trialing()->create([
+        $subscription = Subscription::factory()->trialing()->create([
             'organization_id' => $this->org->id,
             'plan_id' => Plan::factory()->create()->id,
         ]);
+
+        $expectedEnd = $subscription->trial_ends_at->copy()->addDays(30)->startOfDay();
 
         $this->actingAs($this->superAdmin)
             ->postJson("/api/admin/tenants/{$this->org->id}/extend-trial", [
@@ -422,7 +425,6 @@ class TenantManagementTest extends TestCase
         $subscription = Subscription::where('organization_id', $this->org->id)->first();
         $this->assertNotNull($subscription->trial_ends_at);
 
-        $expectedEnd = Carbon::now()->addDays(30)->startOfDay();
         $actualEnd = $subscription->trial_ends_at->startOfDay();
         $this->assertEquals($expectedEnd->toDateString(), $actualEnd->toDateString());
 
@@ -687,7 +689,7 @@ class TenantManagementTest extends TestCase
 
         $mock = $this->createMock(BillingProvider::class);
         $mock->method('changePlan')
-            ->willThrowException(new \App\Exceptions\Billing\PlanArchivedException('Custom archived message.'));
+            ->willThrowException(new PlanArchivedException('Custom archived message.'));
         $mock->method('driver')->willReturn('manual');
         $this->app->instance(BillingProvider::class, $mock);
 

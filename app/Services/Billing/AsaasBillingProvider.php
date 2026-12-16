@@ -341,28 +341,7 @@ class AsaasBillingProvider implements BillingProvider
 
     public function extendTrial(Organization $organization, Carbon $newTrialEnd): Subscription
     {
-        if ($organization->status === 'suspended') {
-            throw new OrganizationSuspendedException;
-        }
-
-        return DB::transaction(function () use ($organization, $newTrialEnd) {
-            $subscription = $this->getCurrentSubscription($organization);
-
-            if (! $subscription) {
-                throw new NoActiveSubscriptionException;
-            }
-
-            if ($subscription->status !== SubscriptionStatus::Trialing->value) {
-                throw new \RuntimeException('Cannot extend trial: subscription is not in trialing status.');
-            }
-
-            $subscription->update([
-                'trial_ends_at' => $newTrialEnd,
-                'current_period_end' => $newTrialEnd,
-            ]);
-
-            return $subscription->fresh();
-        });
+        return app(TrialExtension::class)->extend($organization, $newTrialEnd);
     }
 
     public function setStatus(Organization $organization, SubscriptionStatus $status): Subscription
@@ -467,6 +446,7 @@ class AsaasBillingProvider implements BillingProvider
 
         return [
             'id' => $authorization->id,
+            'method' => PaymentMethod::PixAutomatico->value,
             'qr_code_payload' => $authorization->qrCodePayload,
             'qr_code_image' => $authorization->qrCodeImage,
             'expires_at' => $authorization->expiresAt,

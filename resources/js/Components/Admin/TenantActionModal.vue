@@ -12,6 +12,7 @@ const props = defineProps<{
   availablePlans: Array<{ id: number; name: string; slug: string; price_cents: number }>;
   loading?: boolean;
   fieldErrors?: Record<string, string[]>;
+  errorMessage?: string | null;
 }>();
 
 const emit = defineEmits<{
@@ -28,16 +29,15 @@ const planId = ref<number | null>(null);
 const status = ref<'active' | 'trial' | 'suspended'>('active');
 const days = ref<number>(7);
 const reason = ref<string>('');
-const submitting = ref(false);
 
 const reasonError = computed<string | null>(() => {
   if (props.fieldErrors?.reason?.length) {
     return props.fieldErrors.reason[0];
   }
-  if (reason.value.length === 0) {
+  if (reason.value.trim().length === 0) {
     return null;
   }
-  if (reason.value.length < 5) {
+  if (reason.value.trim().length < 5) {
     return 'A razão deve ter no mínimo 5 caracteres.';
   }
   if (reason.value.length > 250) {
@@ -67,7 +67,7 @@ const daysError = computed<string | null>(() => {
   if (props.fieldErrors?.days?.length) {
     return returnFirstError(props.fieldErrors.days);
   }
-  if (props.action === 'extend-trial' && (days.value < 1 || days.value > 365)) {
+  if (props.action === 'extend-trial' && (!Number.isInteger(days.value) || days.value < 1 || days.value > 365)) {
     return 'Informe um valor entre 1 e 365 dias.';
   }
   return null;
@@ -100,7 +100,7 @@ const description = computed(() => {
     case 'change-status':
       return `Selecione o novo status para ${props.tenantName}.`;
     case 'extend-trial':
-      return `Informe quantos dias adicionar ao trial de ${props.tenantName}.`;
+      return `Informe quantos dias adicionar ao trial de ${props.tenantName}. Trials vencidos recebem o prazo a partir de hoje.`;
     default:
       return '';
   }
@@ -115,17 +115,16 @@ const requiresReason = computed(() => {
 });
 
 const isValid = computed(() => {
-  if (requiresReason.value && (reason.value.length < 5 || reason.value.length > 250)) {
+  if (requiresReason.value && (reason.value.trim().length < 5 || reason.value.length > 250)) {
     return false;
   }
   if (props.action === 'change-plan' && planId.value === null) return false;
-  if (props.action === 'extend-trial' && (days.value < 1 || days.value > 365)) return false;
+  if (props.action === 'extend-trial' && (!Number.isInteger(days.value) || days.value < 1 || days.value > 365)) return false;
   return true;
 });
 
 watch(show, (open) => {
   if (open) {
-    submitting.value = false;
     if (planId.value === null && props.availablePlans.length > 0) {
       planId.value = props.availablePlans[0].id;
     }
@@ -135,8 +134,7 @@ watch(show, (open) => {
 });
 
 function handleConfirm() {
-  if (!isValid.value || !props.action) return;
-  submitting.value = true;
+  if (!isValid.value || !props.action || props.loading) return;
 
   const payload: { plan_id?: number; status?: string; days?: number; reason: string } = {
     reason: reason.value.trim(),
@@ -155,6 +153,7 @@ function handleConfirm() {
 }
 
 function handleCancel() {
+  if (props.loading) return;
   emit('cancel');
   show.value = false;
 }
@@ -175,6 +174,8 @@ function handleCancel() {
       >
         <h3 id="tenant-action-title" class="text-lg font-semibold text-text dark:text-white mb-2">{{ title }}</h3>
         <p id="tenant-action-description" class="text-muted text-sm mb-4">{{ description }}</p>
+
+        <p v-if="errorMessage" role="alert" class="text-sm text-red-600 dark:text-red-400 mb-4">{{ errorMessage }}</p>
 
         <div v-if="action === 'change-plan'" class="mb-4">
           <label class="block text-sm font-medium text-muted mb-1">Plano</label>
@@ -210,6 +211,7 @@ function handleCancel() {
             type="number"
             min="1"
             max="365"
+            step="1"
             class="w-full px-4 py-2 rounded-xl border border-border bg-white dark:bg-zinc-900 text-sm focus:outline-none focus:ring-2 focus:ring-primary/30 dark:text-white"
           />
           <p v-if="daysError" class="text-xs text-red-600 dark:text-red-400 mt-1">{{ daysError }}</p>
@@ -235,15 +237,15 @@ function handleCancel() {
         </div>
 
         <div class="flex justify-end gap-3 mt-6">
-          <Button variant="outline" :disabled="loading || submitting" @click="handleCancel">
+          <Button variant="outline" :disabled="loading" @click="handleCancel">
             Cancelar
           </Button>
           <Button
             :variant="action === 'reactivate' ? 'default' : 'destructive'"
-            :disabled="loading || submitting || !isValid"
+            :disabled="loading || !isValid"
             @click="handleConfirm"
           >
-            {{ loading || submitting ? 'Processando…' : 'Confirmar' }}
+            {{ loading ? 'Processando…' : 'Confirmar' }}
           </Button>
         </div>
       </div>
