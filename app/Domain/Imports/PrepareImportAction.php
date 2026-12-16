@@ -43,7 +43,7 @@ final class PrepareImportAction
                     'id' => $id, 'organization_id' => $organizationId, 'uploaded_by' => $actorId,
                     'entity_type' => $entity, 'format' => $format, 'state' => 'ready', 'revision' => 1,
                     'file_hash' => hash_file('sha256', $file->getRealPath()),
-                    'revision_hash' => hash('sha256', json_encode($review, JSON_THROW_ON_ERROR)),
+                    'revision_hash' => ImportReviewHash::make($review),
                     'private_path' => $path, 'sheet_name' => $review['sheet_name'], 'counts' => $review['counts'],
                     'entitlements' => ['plan_id' => $snapshot->plan?->id, 'services_cap' => $snapshot->cap('services')],
                     'uploaded_at' => $uploaded, 'expires_at' => $uploaded->addHours(24), 'purge_at' => $uploaded->addHours(48),
@@ -63,7 +63,7 @@ final class PrepareImportAction
             if ($exception instanceof ImportFileException) {
                 throw $exception;
             }
-            Log::warning('import.prepare_failed', ['import_id' => $id, 'organization_id' => $organizationId, 'code' => 'prepare_failed']);
+            Log::warning('import.prepare_failed', ['import_id' => $id, 'organization_id' => $organizationId, 'actor_id' => $actorId, 'entity_type' => $entity, 'state' => 'failed', 'counts' => $review['counts'] ?? ['considered' => 0, 'create' => 0, 'duplicate' => 0, 'error' => 0], 'code' => 'prepare_failed']);
             throw new HttpException(503, 'import_unavailable');
         }
     }

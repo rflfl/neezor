@@ -120,7 +120,7 @@ class PrepareImportTest extends TestCase
 
     public function test_database_failure_rolls_back_rows_removes_file_and_sanitizes_logs(): void
     {
-        Log::shouldReceive('warning')->once()->with('import.prepare_failed', \Mockery::on(fn ($context) => array_keys($context) === ['import_id', 'organization_id', 'code'] && $context['code'] === 'prepare_failed'));
+        Log::shouldReceive('warning')->once()->with('import.prepare_failed', \Mockery::on(fn ($context) => array_keys($context) === ['import_id', 'organization_id', 'actor_id', 'entity_type', 'state', 'counts', 'code'] && $context['code'] === 'prepare_failed'));
         ImportRow::creating(function (): void {
             throw new RuntimeException('SECRET PII SQL path');
         });

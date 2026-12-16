@@ -151,3 +151,48 @@ C — necessidade:
 | :123–133,:156–159 | ACT-19/T18 falha/cleanup/privacidade | sim |
 
 B: banco/arquivo/valores reais e HTTP exatos, mocks só falhas de storage/log; D: PHPUnit/RefreshDatabase/DataProvider, storage fake privado e XLSX real com cleanup finally. Correções de fixtures novas: código UTF-8 existente é invalid_utf8; nome normalizado persistível de duração é duration_minutes. Sem alteração de regra ou de teste preexistente. +13 casos, sem remoção/skip. Q13/90 e P/review0. T18 não exige novo C (não confirma cadastros; guard já provado); F estável1756 passed/7016 assertions,7 skips preexistentes,exit0; log privado `/tmp/neezor-t18-full.log`. Adequação A–D aprovada. Sem desvio.
+
+## T19 — confirmação transacional/idempotente
+
+Hipóteses/paths/sucesso: ConfirmImportAction/ImportOperationException/ImportReviewHash, ConfirmImportRequest/ImportConfirmationResource/ImportController/route, PrepareImportAction (hash canônico e metadados seguros), Feature/Activation/ConfirmImportTest e PrepareImportTest, Integration/Activation/ConfirmImportIntegrationTest + confirm-worker + filtro do runner MySQL. Nada de I/O externo no guard/retry; hash do arquivo calculado fora; dentro: snapshot corrente, import locking read, revisão/hash/expiração, chaves normalizadas reais including trashed, lote/cap, inserts e resumo no mesmo commit.
+
+Revisão normalizada canônica ordena chaves de objetos recursivamente, preservando ordem das listas/linhas. Necessário porque JSON nativo do MySQL reordena propriedades: C detectou também diferença na ordem do resumo entre primeiro retorno e replay. Ação agora retorna o resumo relido do DB já no primeiro commit, sem enfraquecer assertSame. Primeira execução CMySQL falhou nessa igualdade; repetição passou após correção. Falha tardia retorna resumo vencedor se a reaquisição do guard encontrar confirmed; nunca sobrescreve confirmação com failed. Falha da própria gravação do estado failed continua retornando503 sanitizado.
+
+A — suficiência (Feature = tests/Feature/Activation/ConfirmImportTest.php):
+
+| Critério | Evidência / assertion | Outcome |
+|---|---|---|
+| ACT-09/12 2/1 e original trashed/inativo preservado | Feature :52 `assertOk()->assertJsonPath('considered',3)->assertJsonPath('created',2)->assertJsonPath('duplicates',1)` e tipo/state; :53 count3 incltrashed; :54 `assertSame($before, ...getRawOriginal())`; :55 confirmed_by | exatamente2 criadas/1duplicada, original intacto |
+| ACT-10 replay durável/pós-conteúdo | :60 `assertExactJson($summary)` após remover arquivo/linhas e3dias com revision99; :61 summary igual; :62 count3 | replay precede expiração/revisão e não acessa conteúdo |
+| ACT-12 reenvio e422 zero aptas | :69 counts2/0/2/0; :70 nothing_to_create422 | novo envio não cria novamente |
+| ACT-11/18 integridade/conflitos | :94 status409 e códigos revision_mismatch/preview_expired/preview_changed para revisão, prazo, novo legado formatado, linha e arquivo alterados; :95 contagem0 ou único concorrente; :96 confirmednull; :97 estado ready/expired/stale | nenhuma carga parcial, revisão antiga mantida |
+| ACT-05 erros | :103 status422 preview_has_errors; :104 count0 | servidor bloqueia linhas inválidas |
+| ACT-11 cap corrente/batch/uso | :122 status409/200; :123 usage+2 ou usage; :125 preview_changed; :127 created2; :128 preço40.00 | limites1/2/null e usoexistente1, sem confiar snapshot antigo |
+| ACT-09 falha segundo insert/recuperável | :136 warning apenas keys permitidas; :143 exact503/import_unavailable; :144 count0; :145 failed; :146 confirm_failed; :147 confirmednull; :148 arquivo existe | rollback integral e conteúdo recuperável, sem PII SQL |
+| ACT-17 revisão/auth/tenant/cota | :157 invalid_envelope422; :163 outrotenant404; :165 attendant403; :167 anonymous401; :168 count0; :177 429/Retry-After/import_rate_limit; :178–179 count0/ready | autorização e cota antes de carga |
+| ACT-19 autoria/logs | :188 info exactctx ID/org/actor/type/state/counts; :190 uploaded_by original; :191 confirmed_by novo admin; :197 expired info exactctx; :199–201 expired409/stateexpired/count0 | logs sem valores pessoais, autor e executor distintos |
+| ACT-01 Basic ilimitado | :216 created2; :217 existing+2 (providers100/1000) | importação permitida além do limite antigo |
+| ACT-10/11 falha tardia concorrente real | `tests/Integration/Activation/ConfirmImportIntegrationTest.php:56–57` segundo processo running/output vazio enquanto primeiro segura escrita; :60,:64 exits0; :67 `assertSame($winner, ...)`; :68–70 created2/duplicates0/count2; :72 confirmed; :73 failurenull; :74 summaryigual; :75 actor | mesma prévia só carrega uma vez; após rollback/falha primeira tentativa, segunda confirma e recuperação preserva winner |
+
+C — necessidade:
+
+| Assertions | Mapa reverso | Keep |
+|---|---|---|
+| Feature :52–70,:94–104 | ACT-05/08/09/10/11/12/18 revisão/imutable/dup/replay | sim |
+| :122–148 | ACT-09/11/19 cap/rollback/privacidade | sim |
+| :157–179 | ACT-17 contratos auth/cota/revisão | sim |
+| :188–217 | ACT-01/09/19 autoria/ilimitados/logs | sim |
+| Integration :56–75 (hold/fail) | ACT-09/10/11 e T19 falha tardia vs vencedor | sim |
+
+B: conteúdo/payloads e estado persistido, nenhum mock substitui atomicidade; D: PHPUnit/RefreshDatabase e SQLite arquivo + MySQL8.4 real isolado, processos/barreiras, schemas migrados completos exclusivos, teardown db:wipe só na conexão criada pelo harness e DROP schema pelo runner. Nunca3306 compartilhado. Logs de preparação enriquecidos com ator/tipo/estado/counts para cumprir ACT-19, mantendo exclusão de exceção/path/conteúdo; assertion prévia enriquecida sem remover checks. Q34/228 (Prepare13 + Confirm19 + CSQLite2/24), CMySQL17/101 (guard15/77 + confirm2/24) passou; repetição final de C sobre código estável passou17/101 (34.60s), log privado `/tmp/t19-cmysql-final.log`. P/review0. +21 casos, sem skip/remoção. F estável1777 passed/7154 assertions,7 skips preexistentes,exit0 (68.39s); log privado `/tmp/neezor-t19-full.log`. Adequação A–D aprovada; T19 Done.
+
+
+## Handoff técnico B3 → B4
+
+T13–T19 concluídos, sem avançar B4. Próxima T20 RefreshImportAction. Model é ImportBatch (`imports`), com rows/revision; revisão usa ImportReviewHash::make(review) canônico e deve ser reutilizado no refresh. Arquivo local privado `imports/{organization}/{uuid}.{format}`; uploaded/expires/purge imutáveis, manter format/file_hash. Rows persistem line_number/classification/values/reasons; parser key não é coluna. Confirmação retorna resumo persistido do DB desde a primeira resposta para preservar igualdade exata sob JSON MySQL. Failed/stale exigem refresh; confirmed replay precede revisão/prazo/arquivo. Resource sem wrapper data.
+
+Entradas internas billing/admin/commands usam runForOrganization(Organization autorizado) para contexto temporário/restauração; run(int) continua exigindo tenant corrente estrito. Snapshot inclui plano corrente e agendado em sharedLock ordenado único. Editor global só trava Plan.
+
+Runner MySQL agora filtra OrganizationWriteGuardIntegrationTest|ConfirmImportIntegrationTest; teste confirm usa migrations completas no schema exclusivo criado pelo runner, db:wipe só nessa conexão e DROP no finally do runner. SQLite confirma em arquivo independente. Processo MySQL8.4.13 temporário continua ativo/PID10291/porta48907; config `/tmp/neezor-mysql84-rkeupF/connection.json`; cleanup do servidor pertence ao root. Nenhum serviço global alterado.
+
+Baseline manifest SHA256: somente STATE/tasks, providers Manual/Asaas e Plans/Index diferem do snapshot inicial, todos por mudanças feature autorizadas; demais paths anteriores idênticos. Hunks TrialExtension/Pix continuam fora dos commits. Sem stash/reset/restore/gitaddall. Sete commits atômicos; index vazio ao fechar. Sem desvio de produto; transporte MySQL oficial temporário é o desvio técnico já aprovado devido Docker EIO. Verifier independente permanece para após o último lote.

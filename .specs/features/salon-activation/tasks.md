@@ -218,7 +218,7 @@ São mínimos de cenários com assertions de resultado, não contagem de testes 
 
 ## Aprovação e handoff
 
-38 tarefas / 6 fases / 6 lotes sequenciais (6/6/7/7/6/6); ACT-01–19 individualmente mapeados. T01–T06 Done; T07–T38 Pending. A aprovação de Tasks confirma matriz/gates e libera Execute com a autorização low já vigente; não é necessário perguntar novamente ferramentas/subagentes já aprovados. Alteração contratual ou bloqueio real deve ser explicitado. Verifier final automático é separado dos seis trabalhadores e obrigatório.
+38 tarefas / 6 fases / 6 lotes sequenciais (6/6/7/7/6/6); ACT-01–19 individualmente mapeados. T01–T19 Done; T20–T38 Pending. A aprovação de Tasks confirma matriz/gates e libera Execute com a autorização low já vigente; não é necessário perguntar novamente ferramentas/subagentes já aprovados. Alteração contratual ou bloqueio real deve ser explicitado. Verifier final automático é separado dos seis trabalhadores e obrigatório.
 
 ## Resultados de execução B1
 
@@ -246,3 +246,4 @@ São mínimos de cenários com assertions de resultado, não contagem de testes 
 - T16: Done — scheduler decide/aplica/limpa sob guard e snapshot relido; +5 casos Q17/88, C SQLite14/64 e MySQL14/66; F1740/6903,7 skips preexistentes; P/review0. Evidências execution-b3.md.
 - T17: Done — editor global usa exclusivo só Plan com MRR/audit correntes, sem organizações; +3 casos Q28/132, C SQLite15/74 e MySQL15/77; F1743/6926,7 skips preexistentes; P/review0. Evidências execution-b3.md.
 - T18: Done — preparação privada/revisão persistida completa e POST imports, envelope sanitizado; +13 casos Q13/90, F1756/7016,7 skips preexistentes; P/review0. Evidências execution-b3.md.
+- T19: Done — confirmação transacional/cap corrente/revisão íntegra/idempotência e falha tardia protegida; +21 casos Q34/228, C SQLite confirm2/24 e MySQL conjunto17/101; F1777/7154,7 skips preexistentes; P/review0. B3 concluído. Evidências execution-b3.md.

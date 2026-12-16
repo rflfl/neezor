@@ -2,17 +2,35 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Domain\Imports\ConfirmImportAction;
 use App\Domain\Imports\ImportFileException;
+use App\Domain\Imports\ImportOperationException;
 use App\Domain\Imports\ImportTemplate;
 use App\Domain\Imports\PrepareImportAction;
 use App\Http\Controllers\Controller;
+use App\Http\Requests\ConfirmImportRequest;
 use App\Http\Requests\ImportTemplateRequest;
 use App\Http\Requests\PrepareImportRequest;
+use App\Http\Resources\ImportConfirmationResource;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 
 class ImportController extends Controller
 {
+    public function confirm(ConfirmImportRequest $request, string $id, ConfirmImportAction $action)
+    {
+        try {
+            return new ImportConfirmationResource($action->execute($id, (int) $request->validated('revision'), $request->user()->id));
+        } catch (HttpException $exception) {
+            if (in_array($exception->getStatusCode(), [409, 422, 429, 503], true)) {
+                $code = $exception instanceof ImportOperationException ? $exception->errorCode : 'import_rate_limit';
+
+                return response()->json(['message' => $code, 'code' => $code], $exception->getStatusCode(), $exception->getHeaders());
+            }
+            throw $exception;
+        }
+    }
+
     public function store(PrepareImportRequest $request, PrepareImportAction $action)
     {
         try {
