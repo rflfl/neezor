@@ -133,3 +133,45 @@ Q42/340 passou, inclui novos16/175 e regressões Prepare/Refresh/XLSX. P Pint --
 Revisão independente inicialmente detectou deadline cruzado durante IO e cobertura de retry de reader ausente. Teste novo reproduziu falha antes da correção (/tmp/neezor-t23-boundary-red.log). Ambos corrigidos e revisão PASS em validation-t23.md. Sensores em scratch: cutoff47→48 matou5 casos; remover medição apósIO matou teste :296. Árvore real intocada pelos sensores. Duas lições candidatas geradas pelo script da skill, com grounding na revisão; não tratadas como instruções confirmadas. Adequação A–D e revisão aprovadas. T23 Done; T24–T38 pendentes.
 
 Limite operacional: código não provisiona monitor externo nem cron de produção. Rollout exige migrations, scheduler e supervisão independente com encaminhamento dos logs/exit codes. Para órfãos anteriores sem carimbo, só existe mtime legado; runbook exige conferência inicial e não o apresenta como prova do instante original. Nenhuma configuração de ambiente/banco de aplicação foi alterada.
+
+
+## T24 — Metadados/linhas e autorização uniforme da importação
+
+Hipóteses/paths/sucesso: ReadImportAction + ReadImportRequest e ImportController expõem GET /api/imports/{id} e /rows; ImportTemplateRequest concentra autorização administrativa e lookup tenant-scoped para todas as rotas com UUID, depois de policy/status e antes de validação/cota. Routes/api registra os dois GETs no grupo auth/tenant existente. Tests/Feature/Activation/ReadImportTest prova todos os contratos. Dependência T23 satisfeita. Nenhum índice/migration/UI nesta tarefa.
+
+Leitura materializa o payload dentro do guard da organização e lock da carga, preservando ordem de locks dos writers. Metadata retorna preview mais summary persistido, sem valores de linhas ou campos privados. Rows retorna paginação Laravel usual de100, limitada à revisão corrente, com campos line_number/classification/values/reasons; per_page enviado pelo cliente não altera100. Links/path da paginação são URLs HTTP, nunca caminhos privados. Page deve ser inteiro positivo, usando envelope invalid_envelope422 existente; essa é escolha de validação coerente com o projeto.
+
+Purged_at é verificado antes da expiração para rows410/content_purged; caso contrário não confirmada vencida dá409/preview_expired e persiste expired sem scheduler. Metadata permanece200 com can_confirm false. Confirmado mantém linhas legíveis enquanto retidas e summary exato após24h/purga, sem depender das linhas. Outra pessoa admin no mesmo tenant pode ler/refresh/confirmar preservando uploaded_by e gravando confirmed_by efetivo.
+
+A — suficiência (`tests/Feature/Activation/ReadImportTest.php`):
+
+| Critério / outcome | Evidência / assertion |
+|---|---|
+| ACT-17 seis rotas401/403 antes de lookup e sem efeitos | :62 `assertUnauthorized()`; :66–67 `assertForbidden()` IDs inexistente/real; :68–70 cadastro/cota/clientes intactos; provider templates/upload/metadata/rows/confirm/refresh |
+| ACT-17 troca de tenant/UUID inexistente404 | :88–89 `assertNotFound()`; :91–92 email/path ausentes; :94–96 registro/cota/clientes intactos |
+| ACT-17 status/papel/associação rechecados por chamada | :106 suspenso403; :110 membership revogada403; :111–113 estado/quota/clientes intactos; atendente403 no primeiro provider |
+| T24 admin do mesmo tenant, preservação de atores | :121 metadata200 ready/can_confirm; :127 rows200/email; :128 refresh revision2; :129 created1; :130–131 uploader original/confirmador efetivo; :132 resumo exato; :134 upload attempt1 |
+| T24/ACT-19 metadata sem dados pessoais/internos | :122 chaves exatas; :123–126 file_hash/revision_hash/private_path/email ausentes |
+| T24 5.000 linhas em100/página, ordem física e revisão corrente | :149 current_page/per_page100/total5000/last_page50/count100, mesmo com per_page5000; :152 somente quatro campos por linha; :154 sequência de100; :155 nome esperado; :158 sequência2..5001; :159 página51 vazia; :160–161 quota1/cliente0; revisão0 extra excluída |
+| T24 payload completo e classificações/motivos reais | :168 counts3/1/1/1 e can_confirm false; :169–173 data exata com valores normalizados, create/duplicate/error e reasons duplicate_in_file/invalid_phone; :174–175 cliente0/quota1 |
+| ACT-18 metadata aplica24h sem scheduler, linhas ainda retidas | :184 metadata200 expired/can_confirm false; :185 DB expired; :186 exact409/preview_expired; :187–188 row1/arquivo presente; :189 log sanitizado exato uma vez |
+| T24/ACT-18 rows aplica expiração,410 precede409 | :197 rows409; :198 DB expired; :201 após purga real exact410/content_purged; :202 metadata200 expired |
+| T24/ACT-10/18 confirmado retido legível e resumo pós-purga | :212 nome Ana após25h; :213 summary exato; :216 rows410 após47h; :217 summary preservado/can_confirm false; :218 confirm revision999 replay exato; :219 cliente1 |
+| Page inválida422, sem alterar retenção/cota | :228 página0/-1/texto assertUnprocessable/invalid_envelope/validationErrors page; :230 atributos originais exatos; :231 attempt1 |
+
+C — necessidade:
+
+| Assertions | Mapa reverso | Keep |
+|---|---|---|
+| :62–70,:88–96,:106–113 | ACT-17/T24 auth/admin/tenant/status sem efeitos | sim |
+| :121–134 | T24/ACT-17/19 admin do salão e metadata privada/atores | sim |
+| :149–161 | T24 paginação integral100/5000 e revisão corrente sem escritas/cota | sim |
+| :168–175 | T24 contrato de values/classification/reasons da prévia, payload não superficial | sim |
+| :184–203,:212–219 | ACT-18/T24 expiração/precedência/purga/resumo e log sanitizado | sim |
+| :228–231 | Validação mínima de paginação e preservação de retenção/cota | sim |
+
+B: payloads e contagens/estado no DB, não somente presença de campos; todas5.000 linhas percorridas; limites de cota não são confundidos com paginação. D: PHPUnit/RefreshDatabase/factories/storage fake e HTTP conforme AGENTS.md/.agents/rules/rules.md. Nenhum teste anterior alterado, removido, enfraquecido ou ignorado.
+
+Red inicial (/tmp/neezor-t24-red.log):11 falhas/11 aprovações antes de implementar GETs e lookup pré-cota. Q final69/5892 em /tmp/neezor-t24-quick-final.log, inclui Read23 e regressões Prepare/Confirm/Refresh/Templates; P nos6PHP alterados exit0. Revisão independente/sensores PASS em validation-t24.md: purged_at ignorado produz409 no lugar de410 e é morto; serializar classification=create/reasons=[] em tudo também é morto pelo caso com duplicada/inválida. Gap inicial de valores de payload fechado; lição candidata gerada pelo script da skill, sem promovê-la a orientação confirmada.
+
+F aprovado: `php artisan config:clear` + `php artisan test --exclude-group=asaas-sandbox`,1.851 passed/13.146 assertions,7 skips preexistentes,exit0,99.44s; log /tmp/neezor-t24-full.log. Adequação A–D e revisão/sensores aprovados; T24 Done. T24 exige F/P, não gateC; não há nova alegação de teste MySQL nesta tarefa. route:list confirmou seis rotas. Verifier abrangente continua pendente atéT38.

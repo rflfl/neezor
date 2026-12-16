@@ -26,6 +26,12 @@ Seen once or not yet corroborated. Tracked, not trusted.
 - evidence: .specs/features/salon-activation/validation-t23.md (imports)
 - last seen: 2026-12-16T13:43:26Z
 
+### L-003 — Assert exact classification and field reason codes for duplicate and invalid rows in import preview responses.
+- signal: `ac_gap` · recurrence: 1 feature(s) · scope: `imports` · harmful: 0
+- features: salon-activation
+- evidence: .specs/features/salon-activation/validation-t24.md (imports)
+- last seen: 2026-12-16T13:51:50Z
+
 ## Quarantined (failed when applied — ignore)
 
 A confirmed lesson that recurred alongside failure. Kept for the maintainer to review.

@@ -54,6 +54,8 @@ Route::middleware(['auth', TenantMiddleware::class, 'throttle:120,1'])->group(fu
     Route::post('/imports', [ImportController::class, 'store']);
     Route::get('/imports/templates/{entity}/{format}', [ImportController::class, 'template'])
         ->whereIn('entity', ['customers', 'services'])->whereIn('format', ['csv', 'xlsx']);
+    Route::get('/imports/{id}/rows', [ImportController::class, 'rows']);
+    Route::get('/imports/{id}', [ImportController::class, 'show']);
 
     // Billing portal
     Route::get('/billing/snapshot', [BillingController::class, 'snapshot']);

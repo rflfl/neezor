@@ -18,7 +18,9 @@ Evidências: [execution-b4.md](execution-b4.md) e [validation-t22.md](validation
 
 T23 também concluída: purga47h, comando/scheduler, heartbeat/check externo e observabilidade de atraso. Q42/340; Full1828/7561 com7 skips preexistentes; P/revisão/sensores PASS. Runbook em docs/technical/IMPORT_CLEANUP.md.
 
-Próxima tarefa da feature: T24, metadata/rows e autorização uniforme das rotas.
+T24 também concluída: GET metadata/rows, admin/tenant uniforme, paginação100/5000 e precedência410/409. Q69/5892; Full1851/13146 com7 skips preexistentes; P/revisão/sensores PASS.
+
+Próxima tarefa da feature: T25, integração das corridas de confirmação/writers no SQLite em arquivo.
 As alterações locais originais permanecem preservadas no worktree anterior.
 
 ## Contexto da feature
