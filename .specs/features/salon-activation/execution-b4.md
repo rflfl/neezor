@@ -52,3 +52,43 @@ C — necessidade:
 | Feature :44–47 | T21 preservar validação com releitura corrente | sim |
 
 B: asserts no banco/resultado e processo bloqueado; mocks não substituem guard/atomicidade; D: PHPUnit/factories/RefreshDatabase HTTP e harness com arquivo SQLite/MySQL real isolado seguindo padrão T19. Schema exclusivo criado/drop pelo runner; nenhum acesso3306. Oito casos novos; nenhum teste anterior alterado/removido/skip. Q58/234 inclui CustomerApiTest/ServiceApiTest50/169 e CSQLite6/46; P/review0. C MySQL8.4.13 conjunto23/147 passou,exit0 (129.15s), log privado /tmp/t21-cmysql.log; novos6/46. F estável1791 passed/7276 assertions,7 skips preexistentes,exit0 (85.12s), log privado /tmp/neezor-t21-full.log. Adequação A–D aprovada; T21 Done. Sem desvio. Baseline SHA256 mantém somente os cinco paths feature conhecidos divergentes; todos os demais arquivos anteriores idênticos.
+
+
+## T22 — Reconsulta e reuso do cliente público sob guard
+
+Retomada em `feat/public-booking-customers`, worktree separado criado em develop e integrado por fast-forward até `f95b3734`, com autorização explícita do usuário. Somente o pacote público do carry-over foi copiado; documentação/RAG/roadmap original preservados. Contexto/spec/design originais preservados nesta branch para rastreabilidade.
+
+Hipóteses: manter validação pública permissiva, organização active/trial, preferência por cadastro mais recente, exclusão lógica e cadastro existente intocados; normalização serve à comparação, sem alterar a entrada ou o cadastro existente. Paths: ResolvePublicCustomerAction, PublicBookingController, PublicCustomerGuardTest, PublicCustomerIntegrationTest, public-customer-worker.php, run-guard-mysql.py e evidências de execução. Dependência T21 satisfeita. Sucesso: reconsulta depois de adquirir o guard/snapshot, mesmo cliente ao concorrer com confirmação de importação, nenhum dado pessoal no retorno público, >1.000 clientes permitido e contratos HTTP anteriores preservados.
+
+O controller resolve/cria o cliente dentro da mesma transação guardada do agendamento e consentimento; os listeners de AppointmentCreated continuam fora do guard. ResolvePublicCustomerAction compara a mesma chave telefônica do importador, mantendo escopo Eloquent do tenant e soft delete. Telefones não normalizáveis mantêm comparação literal para preservar o contrato público existente. Nenhum índice único nem restrição nova ao cadastro manual.
+
+A — suficiência (prefixos Feature = tests/Feature/Activation/PublicCustomerGuardTest.php, Integration = tests/Integration/Activation/PublicCustomerIntegrationTest.php, Existing = tests/Feature/PublicBookingTest.php):
+
+| Critério / outcome | Evidência / assertion |
+|---|---|
+| T22/ACT-08 legado formatado com +55 e inativo, sem sobrescrita | Feature:45 `assertSame($customer->id, Appointment::firstOrFail()->customer_id)`; :47 `assertSame($before, $customer->fresh()->getRawOriginal())`; :48 count1 |
+| T22 sem PII e consentimento correto | Feature:42 chaves exatas; :43–44 `assertStringNotContainsString` nome/email; :46 consentimento do cliente reutilizado |
+| T22/ACT-01 Basic >1000, isolamento e soft delete intactos | Feature:58 `assertCreated()`; :60–61 IDs distintos de outro tenant/deletado; :62 tenant atual; :64 `assertTrue(trashed())`; :65 count1002 |
+| T22 validação permissiva e reuso literal | Feature:75 `assertCreated()` para abc123; :77 ID exato, :78 atributos intactos, :79 count2; :81 201 para xyz123, :84 phone xyz123, :85 Input, :86 count3 |
+| T22 status suspenso rejeitado antes de efeitos | Feature:93 `assertNotFound()` no POST; :95–97 contagens0 cliente/agendamento/consentimento; :98 nenhum evento |
+| T22/ACT-11 duas ordens público/importação | Integration:63 `assertTrue(isRunning())`, :64 output vazio, :67 exits0; :71 409/preview_changed e :72 count1 quando público primeiro; :74–75 created2/count2 quando importação primeiro |
+| T22 reuso após espera e contrato público | Integration:78 status201; :79 chaves exatas; :81 nome Public Name ou Ana conforme ordem; :82 consentimento do mesmo customer; :83 um agendamento |
+| T22 eventos fora do guard | Feature:49 `Event::assertDispatched(... !OrganizationWriteGuard::isActive(...))`; worker valida guard no creating e evento depois da transação |
+| T22 contrato HTTP anterior | Existing:130 201 e :132–146 snapshot/cliente/consentimento; :155–159 reuso; :176–180 privacidade; :188–189 consentimento422/zero; :207–208 horário indisponível422/um; :213 slug404 |
+
+C — necessidade:
+
+| Assertions | Requisito / decisão | Keep |
+|---|---|---|
+| Feature:41–49 | T22 reuso normalizado, preservação, privacidade e evento fora do lock | sim |
+| Feature:58–66 | ACT-01 / T22 quantidade, isolamento e exclusão lógica existente | sim |
+| Feature:75–86 | T22 validação/status existentes intactos: telefone fora do formato BR | sim |
+| Feature:93–98 | ACT-01 / T22 status existente intacto sem efeitos | sim |
+| Integration:63–83 | ACT-11 / T22 corrida real em ambas ordens, reuso após espera, contrato privado | sim |
+| Existing assertions citadas | T22 preservação de validações/respostas existentes | sim, testes anteriores intactos |
+
+B: assertions de valores/estado no banco, não somente chamadas; processo concorrente e workers reais. D: PHPUnit/factories/RefreshDatabase e tenancy conforme AGENTS.md/.agents/rules/rules.md; harness isolado segue T19/T21. Nenhum teste anterior removido, enfraquecido ou ignorado. Revisão independente em validation-t22.md: dois gaps iniciais corrigidos com testes adicionais; sensor com cópia da classe em /tmp matou a desativação da normalização na assertion Feature:45.
+
+F aprovado: 1.812 passed / 7.386 assertions, 7 skips preexistentes, exit0, 142.20s, log /tmp/neezor-t22-full-final.log. C MySQL8.4.11 final aprovado: conjunto25/169, sem warnings/falhas, exit0, 206.36s, log /tmp/neezor-t22-mysql-final.log; público2/22 nas duas ordens. Container descartável criado em loopback/porta aleatória e removido pelo runner. Q final20/97 e P exit0; imports115/115 e build exit0 (aviso de bundle >500kB). Primeiras rodadas do worktree precisaram de .env de teste/chave efêmera e build Vite, sem alterações em configuração versionada nem acesso a banco de aplicação.
+
+Comandos finais: `php artisan config:clear`; `php artisan test --exclude-group=asaas-sandbox`; `python3 tests/Integration/Activation/run-guard-mysql.py`; Pint --test nos cinco PHP de T22; `npm run check:imports`; `npm run build`; `git diff --cached --check`. Runner agora inclui PublicCustomerIntegrationTest e exibe detalhes de warnings. Adequação A–D e revisão independente/sensor aprovados. T22 Done; T23–T38 continuam pendentes.
