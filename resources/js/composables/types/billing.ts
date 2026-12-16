@@ -45,12 +45,7 @@ export interface AsaasPaymentMethod {
   show_banner: boolean;
 }
 
-export interface ManualPaymentMethod {
-  provider: 'manual';
-  status: 'manual';
-}
-
-export type PaymentMethod = AsaasPaymentMethod | ManualPaymentMethod;
+export type PaymentMethod = AsaasPaymentMethod;
 
 export interface BillingSnapshot {
   subscription: BillingSubscription | null;

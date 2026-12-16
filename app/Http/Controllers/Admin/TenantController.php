@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Enums\Billing\OrganizationStatus;
+use App\Exceptions\Billing\InvalidTrialExtensionException;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\ChangePlanRequest;
 use App\Http\Requests\Admin\ChangeStatusRequest;
@@ -238,30 +239,35 @@ class TenantController extends Controller
         Gate::authorize('access-admin');
 
         $validated = $request->validated();
-        $newTrialEnd = Carbon::now()->addDays((int) $validated['days']);
-
-        $currentSubscription = Subscription::where('organization_id', $organization->id)
-            ->latest()
-            ->first();
-        $previousTrialEndsAt = $currentSubscription?->trial_ends_at;
-
         try {
-            $subscription = $this->billing->extendTrial($organization, $newTrialEnd);
-        } catch (\RuntimeException $e) {
+            $subscription = DB::transaction(function () use ($organization, $validated) {
+                $currentSubscription = Subscription::where('organization_id', $organization->id)
+                    ->latest('id')
+                    ->lockForUpdate()
+                    ->first();
+                $previousTrialEndsAt = $currentSubscription?->trial_ends_at;
+                $base = $previousTrialEndsAt?->isFuture() ? $previousTrialEndsAt->copy() : Carbon::now();
+                $newTrialEnd = $base->addDays((int) $validated['days']);
+
+                $subscription = $this->billing->extendTrial($organization, $newTrialEnd);
+
+                $this->auditLogger->log(
+                    AuditLogger::superAdminActor(),
+                    'tenant.extend_trial',
+                    $organization,
+                    [
+                        'reason' => $validated['reason'],
+                        'days_added' => (int) $validated['days'],
+                        'previous_trial_ends_at' => $previousTrialEndsAt?->toDateTimeString(),
+                        'new_trial_ends_at' => $subscription->trial_ends_at->toDateTimeString(),
+                    ]
+                );
+
+                return $subscription;
+            });
+        } catch (InvalidTrialExtensionException $e) {
             return response()->json(['message' => $e->getMessage()], 422);
         }
-
-        $this->auditLogger->log(
-            AuditLogger::superAdminActor(),
-            'tenant.extend_trial',
-            $organization,
-            [
-                'reason' => $validated['reason'],
-                'days_added' => (int) $validated['days'],
-                'previous_trial_ends_at' => $previousTrialEndsAt?->toDateTimeString(),
-                'new_trial_ends_at' => $newTrialEnd->toDateTimeString(),
-            ]
-        );
 
         $this->metrics->invalidate();
 

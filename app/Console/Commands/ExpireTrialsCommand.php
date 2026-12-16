@@ -7,6 +7,7 @@ use App\Models\Subscription;
 use App\Services\Admin\AuditLogger;
 use App\Services\Billing\BillingProvider;
 use Illuminate\Console\Command;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
 class ExpireTrialsCommand extends Command
@@ -32,20 +33,37 @@ class ExpireTrialsCommand extends Command
 
         foreach ($expired as $subscription) {
             try {
-                $this->billing->setStatus($subscription->organization, SubscriptionStatus::Suspended);
+                $expiredSubscription = DB::transaction(function () use ($subscription) {
+                    $current = Subscription::withoutGlobalScope('organization')
+                        ->whereKey($subscription->id)
+                        ->lockForUpdate()
+                        ->first();
 
-                $this->auditLogger->log(
-                    actor: null,
-                    action: 'subscription.trial_expired',
-                    target: $subscription->organization,
-                    metadata: [
-                        'system' => true,
-                        'source' => 'scheduler',
-                        'previous_trial_ends_at' => $subscription->trial_ends_at?->toIso8601String(),
-                        'previous_status' => 'trialing',
-                        'new_status' => 'suspended',
-                    ],
-                );
+                    if (! $current || $current->status !== 'trialing' || ! $current->trial_ends_at?->isPast()) {
+                        return null;
+                    }
+
+                    $this->billing->setStatus($current->organization, SubscriptionStatus::Suspended);
+
+                    $this->auditLogger->log(
+                        actor: null,
+                        action: 'subscription.trial_expired',
+                        target: $current->organization,
+                        metadata: [
+                            'system' => true,
+                            'source' => 'scheduler',
+                            'previous_trial_ends_at' => $current->trial_ends_at->toIso8601String(),
+                            'previous_status' => 'trialing',
+                            'new_status' => 'suspended',
+                        ],
+                    );
+
+                    return $current;
+                });
+
+                if (! $expiredSubscription) {
+                    continue;
+                }
             } catch (\Throwable $e) {
                 $failed++;
 
@@ -61,7 +79,7 @@ class ExpireTrialsCommand extends Command
             Log::info('subscription.trial_expired', [
                 'organization_id' => $subscription->organization_id,
                 'subscription_id' => $subscription->id,
-                'previous_trial_ends_at' => $subscription->trial_ends_at?->toIso8601String(),
+                'previous_trial_ends_at' => $expiredSubscription->trial_ends_at->toIso8601String(),
             ]);
         }
 

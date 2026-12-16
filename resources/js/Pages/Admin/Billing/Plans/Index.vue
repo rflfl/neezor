@@ -18,7 +18,6 @@ const props = defineProps<{
       archived_at: string | null;
       trial_days: number;
       features: {
-        max_customers?: number;
         max_professionals?: number;
         max_users?: number;
         max_services?: number;
@@ -70,7 +69,6 @@ const addForm = ref({
   price_cents: 0,
   description: '',
   features: {
-    max_customers: 0,
     max_professionals: 0,
     max_users: 0,
     max_services: 0,
@@ -94,7 +92,6 @@ function resetAddForm() {
     price_cents: 0,
     description: '',
     features: {
-      max_customers: 0,
       max_professionals: 0,
       max_users: 0,
       max_services: 0,
@@ -114,51 +111,37 @@ function firstAddError(path: string): string | null {
 
 function buildFeaturesPayload(
   f: {
-    max_customers: number;
     max_professionals: number;
     max_users: number;
     max_services: number;
   },
 ): Record<string, number> {
   const out: Record<string, number> = {};
-  if (f.max_customers > 0) out.max_customers = f.max_customers;
   if (f.max_professionals > 0) out.max_professionals = f.max_professionals;
   if (f.max_users > 0) out.max_users = f.max_users;
   if (f.max_services > 0) out.max_services = f.max_services;
   return out;
 }
 
-async function handleAdd() {
+function handleAdd() {
+  if (adding.value) return;
   adding.value = true;
   addFormErrors.value = {};
-  try {
-    const featuresPayload = buildFeaturesPayload(addForm.value.features);
-    await router.post('/api/admin/billing/plans', {
-      slug: addForm.value.slug,
-      name: addForm.value.name,
-      price_cents: addForm.value.price_cents,
-      description: addForm.value.description || undefined,
-      features: featuresPayload,
-      trial_days: addForm.value.trial_days,
-    }, {
-      preserveState: true,
-      preserveScroll: true,
-      onSuccess: () => {
-        resetAddForm();
-        router.reload({ preserveState: true, preserveScroll: true });
-      },
-      onError: (errors) => {
-        addFormErrors.value = errors as Record<string, string[]>;
-        const hasFieldErrors = Object.keys(errors).length > 0;
-        if (!hasFieldErrors) {
-          const messages = Object.values(errors).join(', ');
-          alert(`Error: ${messages}`);
-        }
-      },
-    });
-  } finally {
-    adding.value = false;
-  }
+  const featuresPayload = buildFeaturesPayload(addForm.value.features);
+  router.post('/api/admin/billing/plans', {
+    slug: addForm.value.slug,
+    name: addForm.value.name,
+    price_cents: addForm.value.price_cents,
+    description: addForm.value.description || undefined,
+    features: featuresPayload,
+    trial_days: addForm.value.trial_days,
+  }, {
+    preserveState: true,
+    preserveScroll: true,
+    onSuccess: () => { resetAddForm(); },
+    onError: (errors) => { addFormErrors.value = errors as Record<string, string[]>; },
+    onFinish: () => { adding.value = false; },
+  });
 }
 
 const editingPlan = ref<{
@@ -168,7 +151,6 @@ const editingPlan = ref<{
   slug: string;
   trial_days: number;
   features: {
-    max_customers?: number;
     max_professionals?: number;
     max_users?: number;
     max_services?: number;
@@ -177,28 +159,18 @@ const editingPlan = ref<{
 const priceCentsInput = ref(0);
 const priceInputDraft = ref('');
 const editFeatures = ref({
-  max_customers: 0,
   max_professionals: 0,
   max_users: 0,
   max_services: 0,
 });
 const editTrialDays = ref(14);
 const editErrors = ref<Record<string, string[]>>({});
-const mrrImpact = ref<{
-  impact_cents: number;
-  impact_formatted: string;
-  threshold_cents: number;
-  threshold_formatted: string;
-  total_mrr_cents: number;
-  total_mrr_formatted: string;
-} | null>(null);
 const savingPrice = ref(false);
 
 function onEditPriceInput(event: Event) {
   const target = event.target as HTMLInputElement;
   priceInputDraft.value = target.value;
   priceCentsInput.value = parseReaisToCents(target.value);
-  computeMrrImpact();
 }
 
 function openEditPrice(plan: {
@@ -208,7 +180,6 @@ function openEditPrice(plan: {
   slug: string;
   trial_days: number;
   features: {
-    max_customers?: number;
     max_professionals?: number;
     max_users?: number;
     max_services?: number;
@@ -218,77 +189,34 @@ function openEditPrice(plan: {
   priceCentsInput.value = plan.price_cents;
   priceInputDraft.value = formatReais(plan.price_cents);
   editFeatures.value = {
-    max_customers: plan.features?.max_customers ?? 0,
     max_professionals: plan.features?.max_professionals ?? 0,
     max_users: plan.features?.max_users ?? 0,
     max_services: plan.features?.max_services ?? 0,
   };
   editTrialDays.value = plan.trial_days ?? 14;
   editErrors.value = {};
-  mrrImpact.value = null;
 }
 
-function computeMrrImpact() {
-  if (!editingPlan.value) return;
-
-  const perPlan = props.mrr_preview?.per_plan?.[editingPlan.value.id] ?? {
-    active_subscriptions_count: 0,
-    plan_mrr_cents: 0,
-  };
-  const activeSubCount = perPlan.active_subscriptions_count;
-  const totalMrrCents = props.mrr_preview?.total_mrr_cents ?? 0;
-
-  const delta = (priceCentsInput.value - editingPlan.value.price_cents);
-  const impactCents = delta * activeSubCount;
-  const maxAllowed = Math.round(totalMrrCents * (props.mrr_change_threshold ?? 0.10));
-
-  mrrImpact.value = {
-    impact_cents: impactCents,
-    impact_formatted: formatCurrency(impactCents),
-    threshold_cents: maxAllowed,
-    threshold_formatted: formatCurrency(maxAllowed),
-    total_mrr_cents: totalMrrCents,
-    total_mrr_formatted: formatCurrency(totalMrrCents),
-  };
-}
-
-const impactExceedsThreshold = computed(() => {
-  if (!mrrImpact.value) return false;
-  return Math.abs(mrrImpact.value.impact_cents) > mrrImpact.value.threshold_cents;
-});
-
-async function handleSavePrice() {
-  if (!editingPlan.value || impactExceedsThreshold.value) return;
+function handleSavePrice() {
+  if (!editingPlan.value || savingPrice.value) return;
   savingPrice.value = true;
   editErrors.value = {};
 
   const featuresPayload = buildFeaturesPayload(editFeatures.value);
 
-  try {
-    await router.put(`/api/admin/billing/plans/${editingPlan.value.id}`, {
-      price_cents: priceCentsInput.value,
-      features: featuresPayload,
-      trial_days: editTrialDays.value,
-    }, {
-      preserveState: true,
-      preserveScroll: true,
-      onSuccess: () => {
-        editingPlan.value = null;
-        mrrImpact.value = null;
-        router.reload({ preserveState: true, preserveScroll: true });
-      },
-      onError: (errors) => {
-        editErrors.value = errors as Record<string, string[]>;
-        const hasFieldErrors = Object.keys(errors).length > 0;
-        if (!hasFieldErrors) {
-          const messages = Object.values(errors).join(', ');
-          alert(`Error: ${messages}`);
-        }
-      },
-    });
-  } finally {
-    savingPrice.value = false;
-  }
+  router.put(`/api/admin/billing/plans/${editingPlan.value.id}`, {
+    price_cents: priceCentsInput.value,
+    features: featuresPayload,
+    trial_days: editTrialDays.value,
+  }, {
+    preserveState: true,
+    preserveScroll: true,
+    onSuccess: () => {
+      editingPlan.value = null;
+    },
+    onError: (errors) => { editErrors.value = errors as Record<string, string[]>; },
+    onFinish: () => { savingPrice.value = false; },
+  });
 }
 
 function firstEditError(path: string): string | null {
@@ -300,7 +228,6 @@ function firstEditError(path: string): string | null {
 const archiveTarget = ref<{
   id: number;
   name: string;
-  slug: string;
 } | null>(null);
 const archivingReason = ref('');
 const archiving = ref(false);
@@ -317,32 +244,29 @@ function openArchiveModal(plan: { id: number; name: string }) {
   archivingReason.value = '';
 }
 
-async function handleArchive() {
+function handleArchive() {
+  if (archiving.value) return;
   if (!archiveTarget.value || !archivingReason.value || archivingReason.value.length < 5) {
     alert('Reason must be at least 5 characters.');
     return;
   }
 
   archiving.value = true;
-  try {
-    await router.post(`/api/admin/billing/plans/${archiveTarget.value.id}/archive`, {
-      reason: archivingReason.value,
-    }, {
-      preserveState: true,
-      preserveScroll: true,
-      onSuccess: () => {
-        archiveTarget.value = null;
-        archivingReason.value = '';
-        router.reload({ preserveState: true, preserveScroll: true });
-      },
-      onError: (errors) => {
-        const messages = Object.values(errors).join(', ');
-        alert(`Error: ${messages}`);
-      },
-    });
-  } finally {
-    archiving.value = false;
-  }
+  router.post(`/api/admin/billing/plans/${archiveTarget.value.id}/archive`, {
+    reason: archivingReason.value,
+  }, {
+    preserveState: true,
+    preserveScroll: true,
+    onSuccess: () => {
+      archiveTarget.value = null;
+      archivingReason.value = '';
+    },
+    onError: (errors) => {
+      const messages = Object.values(errors).join(', ');
+      alert(`Error: ${messages}`);
+    },
+    onFinish: () => { archiving.value = false; },
+  });
 }
 
 const planBadge = (slug: string) => {
@@ -381,6 +305,7 @@ const planBadge = (slug: string) => {
               placeholder="e.g., basic"
               class="w-full px-4 py-2 rounded-xl border border-border bg-white dark:bg-zinc-900 text-sm focus:outline-none focus:ring-2 focus:ring-primary/30 dark:text-white"
             />
+            <p v-if="firstAddError('slug')" class="mt-1 text-sm text-red-600 dark:text-red-400">{{ firstAddError('slug') }}</p>
           </div>
           <div>
             <label class="block text-sm font-medium text-muted mb-1">Name</label>
@@ -390,6 +315,7 @@ const planBadge = (slug: string) => {
               placeholder="e.g., Basic"
               class="w-full px-4 py-2 rounded-xl border border-border bg-white dark:bg-zinc-900 text-sm focus:outline-none focus:ring-2 focus:ring-primary/30 dark:text-white"
             />
+            <p v-if="firstAddError('name')" class="mt-1 text-sm text-red-600 dark:text-red-400">{{ firstAddError('name') }}</p>
           </div>
           <div>
             <label class="block text-sm font-medium text-muted mb-1">Price (BRL)</label>
@@ -401,6 +327,7 @@ const planBadge = (slug: string) => {
               placeholder="e.g., 49,90"
               class="w-full px-4 py-2 rounded-xl border border-border bg-white dark:bg-zinc-900 text-sm focus:outline-none focus:ring-2 focus:ring-primary/30 dark:text-white"
             />
+            <p v-if="firstAddError('price_cents')" class="mt-1 text-sm text-red-600 dark:text-red-400">{{ firstAddError('price_cents') }}</p>
           </div>
           <div>
             <label class="block text-sm font-medium text-muted mb-1">Description</label>
@@ -410,6 +337,7 @@ const planBadge = (slug: string) => {
               placeholder="Optional description"
               class="w-full px-4 py-2 rounded-xl border border-border bg-white dark:bg-zinc-900 text-sm focus:outline-none focus:ring-2 focus:ring-primary/30 dark:text-white"
             />
+            <p v-if="firstAddError('description')" class="mt-1 text-sm text-red-600 dark:text-red-400">{{ firstAddError('description') }}</p>
           </div>
           <div>
             <label class="block text-sm font-medium text-muted mb-1">Trial Days</label>
@@ -426,17 +354,7 @@ const planBadge = (slug: string) => {
             </p>
           </div>
           <div>
-            <label class="block text-sm font-medium text-muted mb-1">Max Customers</label>
-            <input
-              v-model.number="addForm.features.max_customers"
-              type="number"
-              min="0"
-              placeholder="0 = unlimited"
-              class="w-full px-4 py-2 rounded-xl border border-border bg-white dark:bg-zinc-900 text-sm focus:outline-none focus:ring-2 focus:ring-primary/30 dark:text-white"
-            />
-            <p v-if="firstAddError('features.max_customers')" class="mt-1 text-sm text-red-600 dark:text-red-400">
-              {{ firstAddError('features.max_customers') }}
-            </p>
+            <p class="text-sm font-medium text-text dark:text-white">Clientes ilimitados</p>
           </div>
           <div>
             <label class="block text-sm font-medium text-muted mb-1">Max Professionals</label>
@@ -509,6 +427,7 @@ const planBadge = (slug: string) => {
                   <div>
                     <p class="font-medium text-text dark:text-white">{{ plan.name }}</p>
                     <p class="text-xs text-muted">{{ plan.description || plan.slug }}</p>
+                    <p class="text-xs text-muted">Clientes ilimitados</p>
                   </div>
                 </div>
               </td>
@@ -608,6 +527,7 @@ const planBadge = (slug: string) => {
               placeholder="e.g., 99,90"
               class="w-full px-4 py-2 rounded-xl border border-border bg-white dark:bg-zinc-900 text-sm focus:outline-none focus:ring-2 focus:ring-primary/30 dark:text-white"
             />
+            <p v-if="firstEditError('price_cents')" class="mt-1 text-sm text-red-600 dark:text-red-400">{{ firstEditError('price_cents') }}</p>
           </div>
 
           <div class="mb-4">
@@ -625,17 +545,7 @@ const planBadge = (slug: string) => {
           </div>
 
           <div class="mb-4">
-            <label class="block text-sm font-medium text-muted mb-1">Max Customers</label>
-            <input
-              v-model.number="editFeatures.max_customers"
-              type="number"
-              min="0"
-              placeholder="0 = unlimited"
-              class="w-full px-4 py-2 rounded-xl border border-border bg-white dark:bg-zinc-900 text-sm focus:outline-none focus:ring-2 focus:ring-primary/30 dark:text-white"
-            />
-            <p v-if="firstEditError('features.max_customers')" class="mt-1 text-sm text-red-600 dark:text-red-400">
-              {{ firstEditError('features.max_customers') }}
-            </p>
+            <p class="text-sm font-medium text-text dark:text-white">Clientes ilimitados</p>
           </div>
 
           <div class="mb-4">
@@ -680,36 +590,15 @@ const planBadge = (slug: string) => {
             </p>
           </div>
 
-          <div
-            v-if="mrrImpact"
-            class="p-4 rounded-xl"
-            :class="impactExceedsThreshold ? 'bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800' : 'bg-blue-50 dark:bg-blue-900/20'"
-          >
-            <p class="text-sm font-medium text-text dark:text-white">MRR Impact Preview</p>
-            <div class="mt-2 space-y-1 text-sm">
-              <p class="text-muted">Delta per subscription: {{ formatCurrency(mrrImpact.impact_cents) }}</p>
-              <p class="text-muted">Total MRR: {{ mrrImpact.total_mrr_formatted }}</p>
-              <p class="text-muted">Threshold (±10%): {{ mrrImpact.threshold_formatted }}</p>
-              <p
-                class="font-semibold mt-2"
-                :class="impactExceedsThreshold ? 'text-red-600 dark:text-red-400' : 'text-green-600 dark:text-green-400'"
-              >
-                {{ impactExceedsThreshold
-                  ? 'Impact exceeds threshold — cannot save'
-                  : 'Impact within threshold' }}
-              </p>
-            </div>
-          </div>
-
-          <div v-else class="mb-4">
-            <p class="text-xs text-muted">Change the price above to see the MRR impact preview.</p>
-          </div>
+          <p class="text-sm text-muted mb-4">
+            O novo preço vale para novas assinaturas. Clientes existentes mantêm o valor contratado.
+          </p>
 
           <div class="flex justify-end gap-3 mt-6">
             <Button variant="outline" @click="editingPlan = null">Cancel</Button>
             <Button
               variant="default"
-              :disabled="savingPrice || impactExceedsThreshold"
+              :disabled="savingPrice"
               @click="handleSavePrice"
             >
               {{ savingPrice ? 'Saving...' : 'Save Price' }}

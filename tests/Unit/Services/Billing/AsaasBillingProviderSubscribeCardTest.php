@@ -183,7 +183,7 @@ class AsaasBillingProviderSubscribeCardTest extends TestCase
 
         // Prime the cache with the manual provider.
         BillingProviderResolver::for($org);
-        $this->assertInstanceOf(ManualBillingProvider::class, BillingProviderResolver::for($org));
+        $this->assertInstanceOf(AsaasBillingProvider::class, BillingProviderResolver::for($org));
 
         $provider = $this->newProvider($asaasClient);
         $provider->subscribe($org, '11144477735', 'c@salon.test', $user, PaymentMethod::Cartao, ['token' => 'tok_x'], ['name' => 'X']);

@@ -44,7 +44,7 @@ class PlatformMetricsService
     {
         $rangeKey = $this->normalizeRange($range);
 
-        if (!in_array($range, ['7d', '30d', '90d'], true)) {
+        if (! in_array($range, ['7d', '30d', '90d'], true)) {
             $this->rememberCustomKey($rangeKey);
         }
 
@@ -166,7 +166,7 @@ class PlatformMetricsService
         $byPlan = DB::table('subscriptions')
             ->join('plans', 'subscriptions.plan_id', '=', 'plans.id')
             ->whereIn('subscriptions.status', ['trialing', 'active'])
-            ->selectRaw('plans.name, plans.slug, COUNT(*) as count, SUM(plans.price_cents) as total_cents')
+            ->selectRaw('plans.name, plans.slug, COUNT(*) as count, SUM(COALESCE(subscriptions.price_cents, plans.price_cents)) as total_cents')
             ->groupBy('plans.name', 'plans.slug')
             ->orderBy('total_cents', 'desc')
             ->get()

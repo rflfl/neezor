@@ -3,7 +3,11 @@
 namespace App\Http\Requests;
 
 use App\Enums\Billing\PaymentMethod;
+use App\Models\Plan;
+use App\Models\Subscription;
+use App\Services\TenantManager;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\Validator;
 
 class SubscribeRequest extends FormRequest
@@ -20,7 +24,7 @@ class SubscribeRequest extends FormRequest
         return [
             'document' => ['required', 'string'],
             'consent' => ['required', 'boolean', 'accepted'],
-            'plan_id' => ['required', 'integer', 'exists:plans,id'],
+            'plan_id' => ['required', 'integer', Rule::exists('plans', 'id')->where('is_active', true)->whereNull('archived_at')],
             'email' => ['sometimes', 'nullable', 'email'],
 
             // v0.5.1 — Asaas payment methods (Cartão + Boleto + Pix Automático).
@@ -28,9 +32,7 @@ class SubscribeRequest extends FormRequest
             // when the field is omitted.
             'payment_method' => ['sometimes', 'string', 'in:pix_automatico,cartao,boleto'],
 
-            // Cartão: o front-end usa o Asaas JS SDK para tokenizar PAN/CVV
-            // e envia apenas o token opaco + holder info. Validamos shape;
-            // valores reais ficam no Asaas, nunca no nosso DB/log.
+            // Card details are forwarded to Asaas and must never be persisted.
             'credit_card' => ['required_if:payment_method,cartao', 'array'],
             'credit_card.holder_name' => ['required_if:payment_method,cartao', 'string', 'max:100'],
             'credit_card.number' => ['required_if:payment_method,cartao', 'string', 'max:25'],
@@ -52,6 +54,18 @@ class SubscribeRequest extends FormRequest
     {
         return [
             function (Validator $validator) {
+                if (! $validator->errors()->has('plan_id')) {
+                    $organization = TenantManager::getCurrentTenant();
+                    $currentPlanId = $organization
+                        ? Subscription::where('organization_id', $organization->id)->latest('id')->value('plan_id')
+                            ?? Plan::where('slug', $organization->plan)->value('id')
+                        : null;
+
+                    if ((int) $this->input('plan_id') !== (int) $currentPlanId) {
+                        $validator->errors()->add('plan_id', 'O plano informado deve ser o plano atual da empresa. Altere o plano antes de ativar a cobrança.');
+                    }
+                }
+
                 $raw = (string) $this->input('document', '');
                 $digits = preg_replace('/\D+/', '', $raw) ?? '';
 

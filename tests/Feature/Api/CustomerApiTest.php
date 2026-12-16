@@ -11,7 +11,6 @@ use App\Models\Service;
 use App\Models\User;
 use App\Services\TenantManager;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Support\Facades\DB;
 use Tests\Concerns\SeedsBasicPlan;
 use Tests\TestCase;
 
@@ -309,7 +308,7 @@ class CustomerApiTest extends TestCase
     // --- Cap enforcement (task_07) ---
 
     // test
-    public function test_create_returns_cap_exceeded_422_when_at_max_customers()
+    public function test_create_accepts_customer_above_legacy_cap()
     {
         $this->seedBasicPlanWithCap(2, 'customers');
         Customer::factory()->count(2)->create(['organization_id' => $this->organization->id]);
@@ -320,15 +319,8 @@ class CustomerApiTest extends TestCase
                 'phone' => '11999998889',
             ]);
 
-        $response->assertStatus(422)
-            ->assertJsonFragment([
-                'error' => 'plan_limit_exceeded',
-                'resource' => 'customers',
-                'limit' => 2,
-                'used' => 2,
-            ]);
-
-        $this->assertDatabaseCount('customers', 2);
+        $response->assertCreated()->assertJsonFragment(['name' => 'Third Customer']);
+        $this->assertDatabaseCount('customers', 3);
     }
 
     // test
@@ -401,42 +393,20 @@ class CustomerApiTest extends TestCase
     // --- Cap-exceeded: single count query + same-snapshot response (issue_002) ---
 
     // test
-    public function test_cap_exceeded_post_issues_single_count_query_on_customers_table()
+    public function test_unlimited_customer_post_keeps_portfolio_usage()
     {
         $this->seedBasicPlanWithCap(1, 'customers');
         Customer::factory()->create(['organization_id' => $this->organization->id]);
-
-        $this->actingAs($this->user);
-
-        DB::enableQueryLog();
-        DB::flushQueryLog();
-
-        $response = $this->postJson('/api/customers', [
+        $response = $this->actingAs($this->user)->postJson('/api/customers', [
             'name' => 'Overflow Customer',
             'phone' => '11999995555',
         ]);
-
-        $countQueries = collect(DB::getQueryLog())
-            ->filter(fn ($q) => preg_match('/count\(\*\)\s+(as\s+"aggregate"\s+)?from\s+"?customers"?/i', $q['query']) === 1)
-            ->count();
-
-        $response->assertStatus(422)
-            ->assertJsonFragment([
-                'error' => 'plan_limit_exceeded',
-                'resource' => 'customers',
-                'limit' => 1,
-                'used' => 1,
-            ]);
-
-        $this->assertSame(
-            1,
-            $countQueries,
-            'Cap-exceeded POST must issue exactly one SELECT count(*) on customers (was: 2 from canAdd + re-read).',
-        );
+        $response->assertCreated()->assertJsonFragment(['name' => 'Overflow Customer']);
+        $this->assertSame(2, Customer::where('organization_id', $this->organization->id)->count());
     }
 
     // test
-    public function test_cap_exceeded_post_used_field_matches_decision_snapshot_not_a_reread()
+    public function test_legacy_cap_does_not_block_customer_creation()
     {
         $this->seedBasicPlanWithCap(3, 'customers');
         Customer::factory()->count(3)->create(['organization_id' => $this->organization->id]);
@@ -447,12 +417,6 @@ class CustomerApiTest extends TestCase
                 'phone' => '11999995555',
             ]);
 
-        $response->assertStatus(422)
-            ->assertJsonFragment([
-                'error' => 'plan_limit_exceeded',
-                'resource' => 'customers',
-                'limit' => 3,
-                'used' => 3,
-            ]);
+        $response->assertCreated()->assertJsonFragment(['name' => 'Overflow Customer']);
     }
 }

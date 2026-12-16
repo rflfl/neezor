@@ -74,6 +74,7 @@ interface BillingProvider
         ?PaymentMethod $method = null,
         ?array $creditCard = null,
         ?array $creditCardHolderInfo = null,
+        ?int $expectedPlanId = null,
     ): array;
 
     /**

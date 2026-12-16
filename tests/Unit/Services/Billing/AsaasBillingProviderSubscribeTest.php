@@ -128,6 +128,7 @@ class AsaasBillingProviderSubscribeTest extends TestCase
         $payload = $provider->subscribe($org, '12345678909', 'owner@salon.test', $user);
 
         $this->assertSame('pix_auto_xyz', $payload['id']);
+        $this->assertSame('pix_automatico', $payload['method']);
         $this->assertSame(
             'asaas',
             $subscription->fresh()->provider,
@@ -152,9 +153,9 @@ class AsaasBillingProviderSubscribeTest extends TestCase
         ]);
 
         $this->assertInstanceOf(
-            ManualBillingProvider::class,
+            AsaasBillingProvider::class,
             BillingProviderResolver::for($org),
-            'precondition: cache resolves to manual before subscribe()',
+            'legacy manual records already resolve to Asaas before activation',
         );
 
         $asaasClient = Mockery::mock(AsaasClient::class);

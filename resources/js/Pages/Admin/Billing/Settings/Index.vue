@@ -23,7 +23,7 @@ const testing = ref(false);
 const testResult = ref<{ ok: boolean; message: string } | null>(null);
 const saveError = ref<string | null>(null);
 
-const canSave = computed(() => apiKey.value !== '' || webhookAccessToken.value !== '');
+const canSave = computed(() => apiKey.value !== '' || webhookAccessToken.value !== '' || sandbox.value !== props.settings.sandbox);
 
 async function save(): Promise<void> {
   saving.value = true;
@@ -40,6 +40,8 @@ async function save(): Promise<void> {
     },
     onFinish: () => {
       saving.value = false;
+    },
+    onSuccess: () => {
       apiKey.value = '';
       webhookAccessToken.value = '';
     },

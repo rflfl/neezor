@@ -2,6 +2,7 @@
 
 namespace App\Services\Billing;
 
+use App\Domain\Billing\PlanFeaturePolicy;
 use App\Models\Customer;
 use App\Models\Organization;
 use App\Models\Plan;
@@ -134,7 +135,7 @@ final class PlanEntitlement
 
         $value = $features->{"max_{$resource}"} ?? null;
 
-        return $value === null ? null : (int) $value;
+        return PlanFeaturePolicy::cap($resource, $value);
     }
 
     public function plan(): ?Plan

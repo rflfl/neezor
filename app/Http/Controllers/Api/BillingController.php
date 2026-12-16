@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Domain\Billing\PlanFeaturePolicy;
 use App\Enums\Billing\PaymentMethod;
 use App\Exceptions\Billing\AsaasValidationException;
 use App\Http\Controllers\Controller;
@@ -46,10 +47,10 @@ final class BillingController extends Controller
         $features = $subscription?->plan?->features;
 
         $caps = [
-            'customers' => $features?->max_customers !== null ? (int) $features->max_customers : null,
-            'professionals' => $features?->max_professionals !== null ? (int) $features->max_professionals : null,
-            'users' => $features?->max_users !== null ? (int) $features->max_users : null,
-            'services' => $features?->max_services !== null ? (int) $features->max_services : null,
+            'customers' => PlanFeaturePolicy::cap('customers', $features?->max_customers ?? null),
+            'professionals' => PlanFeaturePolicy::cap('professionals', $features?->max_professionals ?? null),
+            'users' => PlanFeaturePolicy::cap('users', $features?->max_users ?? null),
+            'services' => PlanFeaturePolicy::cap('services', $features?->max_services ?? null),
         ];
 
         $canChange = $user !== null && $user->isAdmin($organization->id);
@@ -246,6 +247,7 @@ final class BillingController extends Controller
                 method: $method,
                 creditCard: is_array($creditCard) ? $creditCard : null,
                 creditCardHolderInfo: is_array($creditCardHolderInfo) ? $creditCardHolderInfo : null,
+                expectedPlanId: (int) $request->validated('plan_id'),
             );
         } catch (AsaasValidationException $e) {
             return response()->json([
@@ -315,7 +317,7 @@ final class BillingController extends Controller
                 'id' => $plan->id,
                 'slug' => $plan->slug,
                 'name' => $plan->name,
-                'price_cents' => $plan->price_cents,
+                'price_cents' => $subscription->billingPriceCents(),
                 'currency' => $plan->currency,
             ] : null,
             'trial_ends_at' => optional($subscription->trial_ends_at)->toIso8601String(),
@@ -328,85 +330,44 @@ final class BillingController extends Controller
                 'id' => $scheduledPlan->id,
                 'slug' => $scheduledPlan->slug,
                 'name' => $scheduledPlan->name,
-                'price_cents' => $scheduledPlan->price_cents,
+                'price_cents' => $subscription->scheduledBillingPriceCents(),
                 'currency' => $scheduledPlan->currency,
             ] : null,
             'scheduled_plan_starts_at' => optional($subscription->scheduled_plan_starts_at)->toIso8601String(),
         ];
     }
 
-    /**
-     * Resolve the `payment_status` metadata value written to the
-     * `subscription.plan_changed_by_tenant` audit log. Asaas tenants branch on
-     * the latest subscription status: `past_due` → `asaas_past_due`,
-     * `suspended`/`canceled` → `asaas_suspended`, `trialing` →
-     * `pending_manual` (no Asaas interaction has happened yet, nothing to
-     * collect), anything else → `asaas_active`. Manual tenants keep the
-     * Phase 2 `pending_manual`. The `Subscription.status` is read from the
-     * org's latest subscription row, falling back to the global default
-     * provider when no subscription exists yet.
-     */
+    /** Report payment activation separately from local access status. */
     private function resolvePaymentStatusForAudit(Organization $organization): string
     {
-        $driver = $this->resolveDriver($organization);
-
-        if ($driver !== 'asaas') {
-            return 'pending_manual';
-        }
-
-        $status = Subscription::query()
+        $subscription = Subscription::query()
             ->where('organization_id', $organization->id)
             ->latest('id')
-            ->value('status');
+            ->first();
 
-        return match ($status) {
+        if (! $subscription || ($subscription->provider_subscription_id === null && $subscription->asaas_pix_authorization_id === null)) {
+            return 'pending_setup';
+        }
+
+        return match ($subscription->status) {
             'past_due' => 'asaas_past_due',
             'suspended', 'canceled' => 'asaas_suspended',
-            'trialing' => 'pending_manual',
+            'trialing' => 'pending_setup',
             default => 'asaas_active',
         };
     }
 
     /**
-     * Return the driver string for the given organization. Reads the latest
-     * subscription's `provider` column, falling back to
-     * `config('billing.default_signup_provider')` when no subscription exists.
-     */
-    private function resolveDriver(Organization $organization): string
-    {
-        $driver = Subscription::query()
-            ->where('organization_id', $organization->id)
-            ->latest('id')
-            ->value('provider');
-
-        if ($driver === null || $driver === '') {
-            $driver = (string) config('billing.default_signup_provider', 'manual');
-        }
-
-        return $driver;
-    }
-
-    /**
-     * Build the `payment_method` section of the snapshot response. For Asaas
-     * tenants, returns the full `provider: 'asaas'` shape with the document
-     * masked, the next charge date/amount, and a `show_banner` flag. For
-     * manual tenants (and orgs without a subscription), returns the collapsed
-     * `provider: 'manual'` shape.
+     * Accounts without a remote payment require activation through checkout.
      *
      * @return array<string, mixed>
      */
     private function buildPaymentMethodSection(Organization $organization, ?Subscription $subscription): array
     {
-        $driver = $this->resolveDriver($organization);
-
-        if ($driver !== 'asaas') {
-            return [
-                'provider' => 'manual',
-                'status' => 'manual',
-            ];
-        }
-
-        $status = $this->mapSubscriptionStatusToPaymentMethod($subscription?->status);
+        $hasRemotePayment = $subscription && ($subscription->provider_subscription_id !== null || $subscription->asaas_pix_authorization_id !== null);
+        $status = $hasRemotePayment
+            ? $this->mapSubscriptionStatusToPaymentMethod($subscription->status)
+            : 'none';
 
         $nextChargeAt = null;
         $nextChargeCents = null;
@@ -421,8 +382,8 @@ final class BillingController extends Controller
                 $nextChargeAt = $nextCharge->toIso8601String();
             }
 
-            $nextChargeCents = $subscription->plan?->price_cents !== null
-                ? (int) $subscription->plan->price_cents
+            $nextChargeCents = $subscription->billingPriceCents() !== null
+                ? (int) $subscription->billingPriceCents()
                 : null;
         }
 
@@ -489,13 +450,13 @@ final class BillingController extends Controller
         $digits = preg_replace('/\D/', '', $document);
 
         if (strlen($digits) === 11) {
-            return '***.' . substr($digits, 3, 3) . '.' . substr($digits, 6, 3) . '-' . substr($digits, 9, 2);
+            return '***.'.substr($digits, 3, 3).'.'.substr($digits, 6, 3).'-'.substr($digits, 9, 2);
         }
 
         if (strlen($digits) === 14) {
-            return '**.' . substr($digits, 2, 3) . '.' . substr($digits, 5, 3) . '/' . substr($digits, 8, 4) . '-' . substr($digits, 12, 2);
+            return '**.'.substr($digits, 2, 3).'.'.substr($digits, 5, 3).'/'.substr($digits, 8, 4).'-'.substr($digits, 12, 2);
         }
 
-        return str_repeat('*', strlen($document) - 2) . substr($document, -2);
+        return str_repeat('*', strlen($document) - 2).substr($document, -2);
     }
 }

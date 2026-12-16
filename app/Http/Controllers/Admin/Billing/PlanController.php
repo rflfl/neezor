@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Admin\Billing;
 
+use App\Domain\Billing\PlanFeaturePolicy;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\Billing\ArchivePlanRequest;
 use App\Http\Requests\Admin\Billing\StorePlanRequest;
@@ -35,7 +36,7 @@ class PlanController extends Controller
         return [
             'name' => $plan->name,
             'price_cents' => $plan->price_cents,
-            'features' => $plan->features,
+            'features' => PlanFeaturePolicy::normalize($plan->features),
             'trial_days' => $plan->trial_days,
         ];
     }
@@ -61,10 +62,8 @@ class PlanController extends Controller
 
     /**
      * Compute per-plan active subscription counts and the platform-wide
-     * total MRR (sum of plan price_cents across all active+trialing
-     * subscriptions) for the client-side price-change preview. The data
-     * shape mirrors what `update()` validates against, so the client
-     * preview cannot lie about the threshold.
+     * total contracted MRR across active+trialing subscriptions. Catalog
+     * price edits never reprice these existing contracts.
      *
      * @param  array<int>  $planIds
      * @return array{per_plan: array<int, array{active_subscriptions_count: int, plan_mrr_cents: int}>, total_mrr_cents: int}
@@ -75,7 +74,7 @@ class PlanController extends Controller
             ->join('plans', 'subscriptions.plan_id', '=', 'plans.id')
             ->whereIn('subscriptions.status', ['active', 'trialing'])
             ->groupBy('subscriptions.plan_id', 'plans.price_cents')
-            ->selectRaw('subscriptions.plan_id as plan_id, COUNT(*) as cnt, plans.price_cents as price_cents')
+            ->selectRaw('subscriptions.plan_id as plan_id, COUNT(*) as cnt, SUM(COALESCE(subscriptions.price_cents, plans.price_cents)) as mrr_cents')
             ->get();
 
         $perPlanCounts = [];
@@ -83,13 +82,13 @@ class PlanController extends Controller
         foreach ($rows as $row) {
             $planId = (int) $row->plan_id;
             $count = (int) $row->cnt;
-            $priceCents = (int) $row->price_cents;
+            $mrrCents = (int) $row->mrr_cents;
 
             $perPlanCounts[$planId] = [
                 'count' => $count,
-                'mrr_cents' => $count * $priceCents,
+                'mrr_cents' => $mrrCents,
             ];
-            $totalMrrCents += $count * $priceCents;
+            $totalMrrCents += $mrrCents;
         }
 
         $perPlan = [];
@@ -148,45 +147,8 @@ class PlanController extends Controller
 
         $validated = $request->validated();
 
-        if (isset($validated['price_cents'])) {
-            $delta = ($validated['price_cents'] - $plan->price_cents);
-            $activeSubscriptionsCount = (int) DB::table('subscriptions')
-                ->where('plan_id', $plan->id)
-                ->whereIn('status', ['active', 'trialing'])
-                ->count();
-            $impactCents = $delta * $activeSubscriptionsCount;
-
-            $totalMrr = (int) DB::table('subscriptions')
-                ->join('plans', 'subscriptions.plan_id', '=', 'plans.id')
-                ->whereIn('subscriptions.status', ['active', 'trialing'])
-                ->sum('plans.price_cents');
-
-            $threshold = $totalMrr > 0
-                ? (int) round($totalMrr * (float) config('billing.mrr_change_threshold'))
-                : PHP_INT_MAX;
-
-            if (abs($impactCents) > $threshold) {
-                $this->auditLogger->log(
-                    AuditLogger::superAdminActor(),
-                    'plan.update_rejected',
-                    $plan,
-                    [
-                        'reason' => 'mrr_threshold_exceeded',
-                        'attempted_price_cents' => (int) $validated['price_cents'],
-                        'current_price_cents' => (int) $plan->price_cents,
-                        'impact_cents' => (int) $impactCents,
-                        'threshold_cents' => $threshold,
-                        'active_subscriptions_count' => $activeSubscriptionsCount,
-                    ]
-                );
-
-                throw ValidationException::withMessages([
-                    'price_cents' => 'Price change rejected: the MRR impact exceeds the configured threshold.',
-                ]);
-            }
-        }
-
-        $plan = DB::transaction(function () use ($plan, $validated) {
+        DB::transaction(function () use ($plan, $validated) {
+            $plan = Plan::on($plan->getConnectionName())->whereKey($plan->id)->lockForUpdate()->firstOrFail();
             $before = $this->auditSnapshot($plan);
 
             $plan->update($validated);

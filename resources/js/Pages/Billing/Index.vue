@@ -70,7 +70,6 @@ const scheduledPlanStartsAt = computed(() => subscription.value?.scheduled_plan_
 const needsAsaasSetup = computed(() => {
   const pm = snapshot.value?.payment_method;
   if (!pm) return false;
-  if (pm.provider === 'manual') return true;
   if (pm.provider === 'asaas' && (pm.status === 'none' || pm.status === 'awaiting_authorization')) return true;
   return false;
 });
@@ -292,7 +291,7 @@ onMounted(async () => {
       <section class="bg-white dark:bg-zinc-900 rounded-2xl border border-border/50 shadow-sm">
         <div class="p-6 border-b border-border/50">
           <h2 class="text-lg font-semibold text-text dark:text-white">Uso e limites</h2>
-          <p class="text-sm text-muted">Acompanhe o consumo atual do seu plano.</p>
+          <p class="text-sm text-muted">Clientes ilimitados em todos os planos. Acompanhe seu uso atual.</p>
         </div>
         <div class="p-6 space-y-4">
           <UsageBar label="Clientes" :used="usage.customers" :cap="caps.customers" />

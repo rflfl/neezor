@@ -5,6 +5,82 @@
 
 ---
 
+## Preço contratado e contrato do checkout — 2026-12-16
+
+Assinaturas guardam `price_cents` e trocas de plano agendadas guardam
+`scheduled_price_cents`. A edição do catálogo vale para novas assinaturas;
+contratos existentes mantêm o valor registrado. Checkout, reativação, portal,
+reconciliação e MRR usam o preço contratado. Uma troca de plano solicitada pelo
+cliente registra o preço do plano escolhido e o mantém até sua aplicação.
+
+A migração `2026_12_16_000002` preenche os contratos existentes com os preços
+locais do catálogo no momento da migração. Não altera valores no Asaas nem
+reconstrói reajustes históricos; divergências remotas anteriores continuam
+sendo auditadas pela reconciliação. Novas assinaturas capturam o preço vigente.
+
+O checkout exige um plano ativo, não arquivado e correspondente ao plano atual
+da empresa. O provedor também verifica o ID recebido antes de criar o pagamento.
+O DTO remoto mantém os centavos e a reconciliação converte o valor para centavos
+com arredondamento, evitando alertas falsos para valores como R$ 59,90.
+
+O formulário de catálogo explica a preservação dos contratos e deixa de bloquear
+alterações pelo antigo limite de impacto em MRR, pois a edição não altera o
+valor das assinaturas existentes.
+
+Validação: 220 testes focados aprovados (722 assertions); 23 testes de integração
+do guard, contrato e checkout aprovados. No navegador, edição de catálogo,
+preservação do valor no portal e rejeição de outro plano passaram sem erros de
+JavaScript. Imports, build e verificação de whitespace também passaram.
+Na suíte geral (sem o grupo de sandbox Asaas), 1.809 testes passaram, 7 foram
+ignorados e persistiu somente a falha externa a billing em
+`PublicCustomerGuardTest:47`, já registrada antes desta continuação.
+
+---
+
+## Desativação do billing manual — 2026-12-16
+
+O provedor manual deixa de estar disponível no catálogo de drivers. Asaas é o
+padrão para novos cadastros; configurações antigas com `manual` e caches legados
+são resolvidos para Asaas. A migração `2026_12_16_000001` muda o default do banco e
+atualiza assinaturas manuais existentes, com auditoria `billing.manual_disabled`.
+Ela preserva status, acesso, datas e referências externas e não cria cobranças.
+
+Contas sem assinatura/autorização remota recebem `payment_method.status = none`
+no portal, com ativação de Pix, cartão ou boleto pelo checkout. O histórico passa
+a usar `pending_setup` para pagamento ainda não configurado. A implementação
+manual antiga permanece apenas para desserializar caches legados e testes.
+
+Validação: 159 testes de billing aprovados, incluindo migração sem criação de
+cobranças, descarte de cache manual e ativação pendente no portal; imports e build
+aprovados. Na suíte geral, 1.799 testes passaram, 7 foram ignorados e houve uma
+falha fora de billing em `PublicCustomerGuardTest`, na comparação de atributos
+brutos do cliente (`false`/`0`, ordem de chaves e `deleted_at`).
+
+Para aplicar em um ambiente existente: executar `php artisan migrate --force` e
+reconstruir o cache de configuração conforme o processo de deploy. O rollback
+da migração restaura apenas o default da coluna; não converte contas Asaas para
+manual nem desfaz autorizações externas.
+
+---
+
+## Manutenção de billing — 2026-12-15
+
+Corrigidos o envio de ações JSON no console super-admin, o cálculo cumulativo de
+extensão do trial e a retomada de trials suspensos por expiração comprovada na
+auditoria. Extensão e expiração agora preservam a atomicidade com o audit log; o
+scheduler relê o prazo sob lock antes de suspender. As implementações manual e
+Asaas compartilham `TrialExtension`.
+
+Também corrigidos o discriminante `method` na resposta Pix, encerramento do
+polling por expiração/fechamento, estados de envio e erros no cadastro de planos,
+e salvamento de alteração exclusiva de sandbox nas configurações Asaas.
+
+Achados adicionais sobre resolução de provedor, reajustes, seleção de plano no
+checkout e precisão de centavos estão documentados em
+[Revisão de billing](BILLING_REVIEW_2026_12_15.md).
+
+---
+
 ## [0.6.2] — 2026-08-14
 
 ### Commit principal

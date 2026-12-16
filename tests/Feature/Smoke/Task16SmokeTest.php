@@ -23,7 +23,7 @@ use Tests\TestCase;
  *
  * Each test exercises one user journey from the task spec:
  *  - 16.6 new signup produces a 14-day trial
- *  - 16.7 cap exceed on /api/customers returns 422 with structured payload
+ *  - 16.7 legacy customer cap allows creation
  *  - 16.8 super-admin bypass on a basic plan with max_customers = 0
  *  - 16.9 php artisan subscriptions:expire-trials transitions a past-trial sub
  *  - 16.10 /admin/audit-log shows subscription.trial_expired with actor=null, metadata.system=true
@@ -71,9 +71,9 @@ class Task16SmokeTest extends TestCase
         echo "PASS\n";
     }
 
-    public function test_16_7_cap_exceed_on_api_customers_returns_422_with_structured_payload(): void
+    public function test_16_7_legacy_customer_cap_allows_customer_creation(): void
     {
-        echo "\n=== 16.7 SMOKE: cap exceed on /api/customers returns 422 with structured payload ===\n";
+        echo "\n=== 16.7 SMOKE: legacy customer cap allows creation ===\n";
 
         $org = Organization::factory()->create();
         $user = User::factory()->create();
@@ -100,15 +100,8 @@ class Task16SmokeTest extends TestCase
         echo "HTTP status: {$response->status()}\n";
         echo 'Response body: '.substr($response->getContent(), 0, 400)."\n";
 
-        $response->assertStatus(422)
-            ->assertJson([
-                'error' => 'plan_limit_exceeded',
-                'resource' => 'customers',
-                'limit' => 0,
-                'used' => 0,
-            ]);
-
-        $this->assertSame(0, Customer::where('organization_id', $org->id)->count(), 'no customer must be created');
+        $response->assertCreated()->assertJsonFragment(['name' => 'Cap Exceed Customer']);
+        $this->assertSame(1, Customer::where('organization_id', $org->id)->count());
         echo "PASS\n";
     }
 

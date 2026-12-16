@@ -231,7 +231,7 @@ class BillingPagesTest extends TestCase
         $response->assertSessionHasErrors(['price_cents']);
     }
 
-    public function test_update_plan_price_rejects_impact_exceeding_threshold()
+    public function test_catalog_price_change_does_not_reprice_existing_subscriptions()
     {
         $plan = Plan::factory()->create(['price_cents' => 1000]);
 
@@ -253,9 +253,8 @@ class BillingPagesTest extends TestCase
                 'price_cents' => $newPrice,
             ]);
 
-        $response->assertStatus(422);
-        $response->assertJsonValidationErrors(['price_cents']);
-        $response->assertJsonFragment(['message' => 'Price change rejected: the MRR impact exceeds the configured threshold.']);
+        $response->assertRedirect();
+        $this->assertSame(1000, Subscription::where('organization_id', $org->id)->firstOrFail()->billingPriceCents());
     }
 
     public function test_update_plan_price_accepts_impact_within_threshold()
@@ -295,7 +294,7 @@ class BillingPagesTest extends TestCase
         $response->assertForbidden();
     }
 
-    public function test_update_plan_threshold_is_configurable()
+    public function test_catalog_price_change_is_independent_of_the_legacy_mrr_threshold()
     {
         config(['billing.mrr_change_threshold' => 0.01]);
 
@@ -316,8 +315,8 @@ class BillingPagesTest extends TestCase
                 'price_cents' => $newPrice,
             ]);
 
-        $response->assertStatus(422);
-        $response->assertJsonFragment(['message' => 'Price change rejected: the MRR impact exceeds the configured threshold.']);
+        $response->assertRedirect();
+        $this->assertSame(1000, Subscription::where('organization_id', $org->id)->firstOrFail()->billingPriceCents());
     }
 
     public function test_update_plan_price_allows_change_when_no_active_subscriptions_exist()

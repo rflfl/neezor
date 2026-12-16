@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Api;
 
+use App\Enums\Billing\PaymentMethod;
 use App\Exceptions\Billing\AsaasValidationException;
 use App\Exceptions\Billing\OrganizationSuspendedException;
 use App\Exceptions\Billing\PlanArchivedException;
@@ -171,7 +172,7 @@ class BillingControllerTest extends TestCase
 
         $this->assertTrue($response->json('can_change'));
         $this->assertSame('basic', $response->json('subscription.plan.slug'));
-        $this->assertSame(100, $response->json('caps.customers'));
+        $this->assertNull($response->json('caps.customers'));
         $this->assertSame(5, $response->json('caps.professionals'));
         $this->assertSame(3, $response->json('caps.users'));
         $this->assertSame(20, $response->json('caps.services'));
@@ -593,7 +594,7 @@ class BillingControllerTest extends TestCase
         $this->assertSame('pro', $log->metadata['to_plan']);
     }
 
-    public function test_change_plan_writes_pending_manual_payment_status(): void
+    public function test_change_plan_writes_pending_setup_without_remote_payment(): void
     {
         [$org, $admin, $subscription] = $this->provisionOrgWithBasicSubscription('admin');
 
@@ -614,7 +615,7 @@ class BillingControllerTest extends TestCase
             ->first();
 
         $this->assertNotNull($log);
-        $this->assertSame('pending_manual', $log->metadata['payment_status']);
+        $this->assertSame('pending_setup', $log->metadata['payment_status']);
         $this->assertSame($admin->id, $log->metadata['actor_user_id']);
     }
 
@@ -887,7 +888,7 @@ class BillingControllerTest extends TestCase
 
     // -- payment_method section in snapshot --------------------------------
 
-    public function test_snapshot_includes_payment_method_manual_for_manual_tenant(): void
+    public function test_snapshot_requires_payment_setup_for_legacy_manual_tenant(): void
     {
         [$org, $admin, $subscription] = $this->provisionOrgWithBasicSubscription('admin');
 
@@ -896,8 +897,8 @@ class BillingControllerTest extends TestCase
         $response = $this->actingAs($admin)->getJson('/api/billing/snapshot');
 
         $response->assertOk();
-        $response->assertJsonPath('payment_method.provider', 'manual');
-        $response->assertJsonPath('payment_method.status', 'manual');
+        $response->assertJsonPath('payment_method.provider', 'asaas');
+        $response->assertJsonPath('payment_method.status', 'none');
     }
 
     public function test_snapshot_includes_payment_method_asaas_full_shape_for_asaas_tenant(): void
@@ -906,6 +907,7 @@ class BillingControllerTest extends TestCase
 
         $subscription->update([
             'provider' => 'asaas',
+            'provider_subscription_id' => 'sub_existing_payment',
             'status' => 'active',
             'current_period_end' => now()->addDays(15),
         ]);
@@ -926,6 +928,7 @@ class BillingControllerTest extends TestCase
 
         $subscription->update([
             'provider' => 'asaas',
+            'provider_subscription_id' => 'sub_existing_payment',
             'status' => 'past_due',
             'last_payment_failure_at' => now()->subDays(2),
         ]);
@@ -944,6 +947,7 @@ class BillingControllerTest extends TestCase
 
         $subscription->update([
             'provider' => 'asaas',
+            'provider_subscription_id' => 'sub_existing_payment',
             'status' => 'past_due',
             'last_payment_failure_at' => now()->subDays(8),
         ]);
@@ -960,6 +964,7 @@ class BillingControllerTest extends TestCase
 
         $subscription->update([
             'provider' => 'asaas',
+            'provider_subscription_id' => 'sub_existing_payment',
             'status' => 'trialing',
         ]);
 
@@ -983,8 +988,8 @@ class BillingControllerTest extends TestCase
         $response = $this->actingAs($admin)->getJson('/api/billing/snapshot');
 
         $response->assertOk();
-        $response->assertJsonPath('payment_method.provider', 'manual');
-        $response->assertJsonPath('payment_method.status', 'manual');
+        $response->assertJsonPath('payment_method.provider', 'asaas');
+        $response->assertJsonPath('payment_method.status', 'none');
     }
 
     public function test_snapshot_payment_method_status_none_for_asaas_tenant_without_subscription(): void
@@ -1011,7 +1016,7 @@ class BillingControllerTest extends TestCase
     {
         [$org, $admin, $subscription] = $this->provisionOrgWithBasicSubscription('admin');
 
-        $subscription->update(['provider' => 'asaas']);
+        $subscription->update(['provider' => 'asaas', 'provider_subscription_id' => 'sub_active_test']);
         BillingProviderResolver::forget($org);
 
         $billing = Mockery::mock(BillingProvider::class);
@@ -1043,7 +1048,7 @@ class BillingControllerTest extends TestCase
         $this->assertSame('asaas_active', $log->metadata['payment_status']);
     }
 
-    public function test_change_plan_audit_uses_pending_manual_for_manual_tenant_unchanged(): void
+    public function test_change_plan_audit_uses_pending_setup_for_legacy_manual_tenant(): void
     {
         [$org, $admin, $subscription] = $this->provisionOrgWithBasicSubscription('admin');
 
@@ -1064,14 +1069,15 @@ class BillingControllerTest extends TestCase
             ->first();
 
         $this->assertNotNull($log);
-        $this->assertSame('pending_manual', $log->metadata['payment_status']);
+        $this->assertSame('pending_setup', $log->metadata['payment_status']);
     }
 
     public function test_change_plan_audit_uses_asaas_past_due_for_asaas_tenant_in_retry(): void
     {
         [$org, $admin, $subscription] = $this->provisionOrgWithBasicSubscription('admin');
 
-        $subscription->update(['provider' => 'asaas', 'status' => 'past_due']);
+        $subscription->update(['provider' => 'asaas',
+            'provider_subscription_id' => 'sub_existing_payment', 'status' => 'past_due']);
         BillingProviderResolver::forget($org);
 
         $billing = Mockery::mock(BillingProvider::class);
@@ -1107,7 +1113,8 @@ class BillingControllerTest extends TestCase
     {
         [$org, $admin, $subscription] = $this->provisionOrgWithBasicSubscription('admin');
 
-        $subscription->update(['provider' => 'asaas', 'status' => 'suspended']);
+        $subscription->update(['provider' => 'asaas',
+            'provider_subscription_id' => 'sub_existing_payment', 'status' => 'suspended']);
         BillingProviderResolver::forget($org);
 
         $billing = Mockery::mock(BillingProvider::class);
@@ -1143,7 +1150,8 @@ class BillingControllerTest extends TestCase
     {
         [$org, $admin, $subscription] = $this->provisionOrgWithBasicSubscription('admin');
 
-        $subscription->update(['provider' => 'asaas', 'status' => 'canceled']);
+        $subscription->update(['provider' => 'asaas',
+            'provider_subscription_id' => 'sub_existing_payment', 'status' => 'canceled']);
         BillingProviderResolver::forget($org);
 
         $billing = Mockery::mock(BillingProvider::class);
@@ -1175,11 +1183,12 @@ class BillingControllerTest extends TestCase
         $this->assertSame('asaas_suspended', $log->metadata['payment_status']);
     }
 
-    public function test_change_plan_audit_uses_pending_manual_for_trialing_asaas_tenant(): void
+    public function test_change_plan_audit_uses_pending_setup_for_trialing_asaas_tenant(): void
     {
         [$org, $admin, $subscription] = $this->provisionOrgWithBasicSubscription('admin');
 
-        $subscription->update(['provider' => 'asaas', 'status' => 'trialing']);
+        $subscription->update(['provider' => 'asaas',
+            'provider_subscription_id' => 'sub_existing_payment', 'status' => 'trialing']);
         BillingProviderResolver::forget($org);
 
         $billing = Mockery::mock(BillingProvider::class);
@@ -1208,7 +1217,7 @@ class BillingControllerTest extends TestCase
             ->first();
 
         $this->assertNotNull($log);
-        $this->assertSame('pending_manual', $log->metadata['payment_status']);
+        $this->assertSame('pending_setup', $log->metadata['payment_status']);
     }
 
     // -- subscribe endpoint ------------------------------------------------
@@ -1227,9 +1236,10 @@ class BillingControllerTest extends TestCase
                 '123.456.789-09',
                 Mockery::type('string'),
                 Mockery::on(fn ($arg) => $arg instanceof User && $arg->id === $admin->id),
-                Mockery::on(fn ($arg) => $arg instanceof \App\Enums\Billing\PaymentMethod),
+                Mockery::on(fn ($arg) => $arg instanceof PaymentMethod),
                 Mockery::any(),
                 Mockery::any(),
+                $this->basicPlan->id,
             )
             ->andReturn([
                 'id' => 'pix_auto_abc123',

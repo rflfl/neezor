@@ -234,7 +234,7 @@ watch(
               <ul class="text-sm space-y-1.5 text-text dark:text-zinc-200 flex-1">
                 <li class="flex items-center justify-between">
                   <span class="text-muted">Clientes</span>
-                  <span class="font-medium">{{ formatCap(plan.features?.max_customers) }}</span>
+                  <span class="font-medium">Ilimitados</span>
                 </li>
                 <li class="flex items-center justify-between">
                   <span class="text-muted">Profissionais</span>

@@ -8,7 +8,7 @@ final class PlanDefaults
         'price_cents' => 5990,
         'trial_days' => 14,
         'features' => [
-            'max_customers' => 100,
+            'max_customers' => null,
             'max_professionals' => 5,
             'max_users' => 3,
             'max_services' => 20,
@@ -19,7 +19,7 @@ final class PlanDefaults
         'price_cents' => 14990,
         'trial_days' => 14,
         'features' => [
-            'max_customers' => 1000,
+            'max_customers' => null,
             'max_professionals' => 25,
             'max_users' => 10,
             'max_services' => 100,
@@ -30,7 +30,7 @@ final class PlanDefaults
         'price_cents' => 44990,
         'trial_days' => 14,
         'features' => [
-            'max_customers' => 50000,
+            'max_customers' => null,
             'max_professionals' => 200,
             'max_users' => 50,
             'max_services' => 5000,

@@ -149,7 +149,7 @@ function startPolling() {
         stopPolling();
         step.value = 'success';
         emit('subscribed');
-      } else if (status === 'failed' || status === 'suspended') {
+      } else if (status === 'failed' || status === 'suspended' || status === 'expired') {
         stopPolling();
         step.value = 'error';
       }
@@ -207,6 +207,7 @@ function close() {
 
 watch(() => props.open, (open) => {
   if (open) reset();
+  else stopPolling();
 });
 
 onBeforeUnmount(() => {

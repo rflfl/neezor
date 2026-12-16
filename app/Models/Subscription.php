@@ -16,6 +16,8 @@ class Subscription extends Model
     protected $fillable = [
         'organization_id',
         'plan_id',
+        'price_cents',
+        'scheduled_price_cents',
         'status',
         'trial_ends_at',
         'current_period_start',
@@ -36,6 +38,8 @@ class Subscription extends Model
     ];
 
     protected $casts = [
+        'price_cents' => 'integer',
+        'scheduled_price_cents' => 'integer',
         'trial_ends_at' => 'datetime',
         'current_period_start' => 'datetime',
         'current_period_end' => 'datetime',
@@ -49,6 +53,26 @@ class Subscription extends Model
         'scheduled_plan_starts_at' => 'datetime',
         'payment_method' => 'string',
     ];
+
+    protected static function booted(): void
+    {
+        static::creating(function (Subscription $subscription): void {
+            $subscription->price_cents ??= Plan::on($subscription->getConnectionName())->whereKey($subscription->plan_id)->value('price_cents');
+            if ($subscription->scheduled_plan_id !== null) {
+                $subscription->scheduled_price_cents ??= Plan::on($subscription->getConnectionName())->whereKey($subscription->scheduled_plan_id)->value('price_cents');
+            }
+        });
+    }
+
+    public function billingPriceCents(): ?int
+    {
+        return $this->price_cents ?? $this->plan?->price_cents;
+    }
+
+    public function scheduledBillingPriceCents(): ?int
+    {
+        return $this->scheduled_price_cents ?? $this->scheduledPlan?->price_cents;
+    }
 
     public function plan(): BelongsTo
     {

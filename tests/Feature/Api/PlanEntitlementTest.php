@@ -10,6 +10,7 @@ use App\Models\Professional;
 use App\Models\Service;
 use App\Models\Subscription;
 use App\Models\User;
+use App\Services\Billing\CapDecision;
 use App\Services\Billing\PlanEntitlement;
 use App\Services\TenantManager;
 use Database\Seeders\PlanSeeder;
@@ -49,8 +50,8 @@ class PlanEntitlementTest extends TestCase
 
         $this->assertTrue($entitlement->canAdd('customers'));
         $this->assertSame(0, $entitlement->usage('customers'));
-        $this->assertSame(100, $entitlement->cap('customers'));
-        $this->assertSame(100, $entitlement->remaining('customers'));
+        $this->assertNull($entitlement->cap('customers'));
+        $this->assertNull($entitlement->remaining('customers'));
 
         $response = $this->actingAs($this->user)
             ->postJson('/api/customers', [
@@ -63,25 +64,25 @@ class PlanEntitlementTest extends TestCase
     }
 
     // test
-    public function test_basic_tenant_cannot_exceed_max_customers()
+    public function test_legacy_customer_cap_does_not_change_professional_cap()
     {
         $this->basicPlan->update(['features' => [
-            'max_customers' => 2,
-            'max_professionals' => 5,
+            'max_professionals' => 2,
+            'max_customers' => 5,
             'max_users' => 3,
             'max_services' => 20,
         ]]);
 
-        Customer::factory()->count(2)->create(['organization_id' => $this->organization->id]);
+        Professional::factory()->count(2)->create(['organization_id' => $this->organization->id]);
 
         $entitlement = PlanEntitlement::for($this->organization);
-        $this->assertSame(2, $entitlement->usage('customers'));
-        $this->assertSame(2, $entitlement->cap('customers'));
-        $this->assertSame(0, $entitlement->remaining('customers'));
-        $this->assertFalse($entitlement->canAdd('customers'));
+        $this->assertSame(2, $entitlement->usage('professionals'));
+        $this->assertSame(2, $entitlement->cap('professionals'));
+        $this->assertSame(0, $entitlement->remaining('professionals'));
+        $this->assertFalse($entitlement->canAdd('professionals'));
 
         $response = $this->actingAs($this->user)
-            ->postJson('/api/customers', [
+            ->postJson('/api/professionals', [
                 'name' => 'Third Customer',
                 'phone' => '11999998889',
             ]);
@@ -89,7 +90,7 @@ class PlanEntitlementTest extends TestCase
         $response->assertStatus(422)
             ->assertJsonFragment([
                 'error' => 'plan_limit_exceeded',
-                'resource' => 'customers',
+                'resource' => 'professionals',
                 'limit' => 2,
                 'used' => 2,
             ]);
@@ -241,16 +242,16 @@ class PlanEntitlementTest extends TestCase
     public function test_zero_cap_blocks_every_create()
     {
         $this->basicPlan->update(['features' => [
-            'max_customers' => 0,
             'max_professionals' => 0,
+            'max_customers' => 0,
             'max_users' => 0,
             'max_services' => 0,
         ]]);
 
         $entitlement = PlanEntitlement::for($this->organization);
 
-        $this->assertSame(0, $entitlement->cap('customers'));
-        $this->assertFalse($entitlement->canAdd('customers'));
+        $this->assertSame(0, $entitlement->cap('professionals'));
+        $this->assertFalse($entitlement->canAdd('professionals'));
     }
 
     // --- Unknown resource key ---
@@ -270,16 +271,16 @@ class PlanEntitlementTest extends TestCase
     public function test_cap_exceeded_response_is_422_not_403()
     {
         $this->basicPlan->update(['features' => [
-            'max_customers' => 1,
-            'max_professionals' => 5,
+            'max_professionals' => 1,
+            'max_customers' => 5,
             'max_users' => 3,
             'max_services' => 20,
         ]]);
 
-        Customer::factory()->create(['organization_id' => $this->organization->id]);
+        Professional::factory()->create(['organization_id' => $this->organization->id]);
 
         $response = $this->actingAs($this->user)
-            ->postJson('/api/customers', [
+            ->postJson('/api/professionals', [
                 'name' => 'Overflow Customer',
                 'phone' => '11999995555',
             ]);
@@ -315,28 +316,28 @@ class PlanEntitlementTest extends TestCase
     public function test_from_decision_factory_builds_exception_with_cap_and_used_from_decision()
     {
         $this->basicPlan->update(['features' => [
-            'max_customers' => 5,
             'max_professionals' => 5,
+            'max_customers' => 5,
             'max_users' => 3,
             'max_services' => 20,
         ]]);
 
-        Customer::factory()->count(3)->create(['organization_id' => $this->organization->id]);
+        Professional::factory()->count(3)->create(['organization_id' => $this->organization->id]);
 
-        $decision = PlanEntitlement::for($this->organization)->decision('customers');
-        $exception = PlanLimitExceededException::fromDecision($decision, 'customers');
+        $decision = PlanEntitlement::for($this->organization)->decision('professionals');
+        $exception = PlanLimitExceededException::fromDecision($decision, 'professionals');
 
-        $this->assertSame('customers', $exception->resource);
+        $this->assertSame('professionals', $exception->resource);
         $this->assertSame(5, $exception->limit);
         $this->assertSame(3, $exception->used);
-        $this->assertStringContainsString('customers', $exception->getMessage());
+        $this->assertStringContainsString('professionals', $exception->getMessage());
         $this->assertStringContainsString('5', $exception->getMessage());
     }
 
     // test
     public function test_from_decision_factory_throws_logic_exception_when_decision_cap_is_null()
     {
-        $decision = \App\Services\Billing\CapDecision::unlimited();
+        $decision = CapDecision::unlimited();
 
         $this->assertNull($decision->cap,
             'precondition: CapDecision::unlimited() must carry a null cap so the factory guard is exercised');
@@ -353,25 +354,25 @@ class PlanEntitlementTest extends TestCase
     public function test_controllers_use_from_decision_factory_and_keep_422_json_shape()
     {
         $this->basicPlan->update(['features' => [
-            'max_customers' => 1,
-            'max_professionals' => 5,
+            'max_professionals' => 1,
+            'max_customers' => 5,
             'max_users' => 3,
             'max_services' => 20,
         ]]);
 
-        Customer::factory()->create(['organization_id' => $this->organization->id]);
+        Professional::factory()->create(['organization_id' => $this->organization->id]);
 
         $response = $this->actingAs($this->user)
-            ->postJson('/api/customers', [
+            ->postJson('/api/professionals', [
                 'name' => 'Overflow Customer',
                 'phone' => '11999995555',
             ]);
 
         $response->assertStatus(422)
             ->assertExactJson([
-                'message' => 'Você atingiu o limite de customers do seu plano (1). Faça upgrade para adicionar mais.',
+                'message' => 'Você atingiu o limite de professionals do seu plano (1). Faça upgrade para adicionar mais.',
                 'error' => 'plan_limit_exceeded',
-                'resource' => 'customers',
+                'resource' => 'professionals',
                 'limit' => 1,
                 'used' => 1,
             ]);
@@ -402,15 +403,15 @@ class PlanEntitlementTest extends TestCase
     public function test_decision_returns_allowed_snapshot_below_cap()
     {
         $this->basicPlan->update(['features' => [
-            'max_customers' => 5,
             'max_professionals' => 5,
+            'max_customers' => 5,
             'max_users' => 3,
             'max_services' => 20,
         ]]);
 
-        Customer::factory()->count(2)->create(['organization_id' => $this->organization->id]);
+        Professional::factory()->count(2)->create(['organization_id' => $this->organization->id]);
 
-        $decision = PlanEntitlement::for($this->organization)->decision('customers');
+        $decision = PlanEntitlement::for($this->organization)->decision('professionals');
 
         $this->assertTrue($decision->allowed);
         $this->assertSame(5, $decision->cap);
@@ -421,15 +422,15 @@ class PlanEntitlementTest extends TestCase
     public function test_decision_returns_blocked_snapshot_at_or_above_cap_with_int_cap()
     {
         $this->basicPlan->update(['features' => [
-            'max_customers' => 2,
-            'max_professionals' => 5,
+            'max_professionals' => 2,
+            'max_customers' => 5,
             'max_users' => 3,
             'max_services' => 20,
         ]]);
 
-        Customer::factory()->count(3)->create(['organization_id' => $this->organization->id]);
+        Professional::factory()->count(3)->create(['organization_id' => $this->organization->id]);
 
-        $decision = PlanEntitlement::for($this->organization)->decision('customers');
+        $decision = PlanEntitlement::for($this->organization)->decision('professionals');
 
         $this->assertFalse($decision->allowed);
         $this->assertSame(2, $decision->cap);
@@ -441,21 +442,21 @@ class PlanEntitlementTest extends TestCase
     public function test_decision_uses_single_count_query_not_two()
     {
         $this->basicPlan->update(['features' => [
-            'max_customers' => 1,
-            'max_professionals' => 5,
+            'max_professionals' => 1,
+            'max_customers' => 5,
             'max_users' => 3,
             'max_services' => 20,
         ]]);
 
-        Customer::factory()->create(['organization_id' => $this->organization->id]);
+        Professional::factory()->create(['organization_id' => $this->organization->id]);
 
         \DB::enableQueryLog();
         \DB::flushQueryLog();
 
-        $decision = PlanEntitlement::for($this->organization)->decision('customers');
+        $decision = PlanEntitlement::for($this->organization)->decision('professionals');
 
         $countQueries = collect(\DB::getQueryLog())
-            ->filter(fn ($q) => preg_match('/count\(\*\)\s+(as\s+"aggregate"\s+)?from\s+"?customers"?/i', $q['query']) === 1)
+            ->filter(fn ($q) => preg_match('/count\(\*\)\s+(as\s+"aggregate"\s+)?from\s+"?professionals"?/i', $q['query']) === 1)
             ->count();
 
         $this->assertFalse($decision->allowed);
@@ -470,69 +471,69 @@ class PlanEntitlementTest extends TestCase
     public function test_can_add_bool_delegates_to_decision_allowed()
     {
         $this->basicPlan->update(['features' => [
-            'max_customers' => 0,
-            'max_professionals' => 5,
+            'max_professionals' => 0,
+            'max_customers' => 5,
             'max_users' => 3,
             'max_services' => 20,
         ]]);
 
         $entitlement = PlanEntitlement::for($this->organization);
 
-        $this->assertFalse($entitlement->canAdd('customers'));
-        $this->assertFalse($entitlement->decision('customers')->allowed);
+        $this->assertFalse($entitlement->canAdd('professionals'));
+        $this->assertFalse($entitlement->decision('professionals')->allowed);
 
         $this->basicPlan->update(['features' => [
-            'max_customers' => 5,
             'max_professionals' => 5,
+            'max_customers' => 5,
             'max_users' => 3,
             'max_services' => 20,
         ]]);
 
         $entitlement = PlanEntitlement::for($this->organization);
-        $this->assertTrue($entitlement->canAdd('customers'));
-        $this->assertTrue($entitlement->decision('customers')->allowed);
+        $this->assertTrue($entitlement->canAdd('professionals'));
+        $this->assertTrue($entitlement->decision('professionals')->allowed);
     }
 
     // test
     public function test_decision_under_concurrent_insert_reports_snapshot_consistent_with_can_add()
     {
         $this->basicPlan->update(['features' => [
-            'max_customers' => 2,
-            'max_professionals' => 5,
+            'max_professionals' => 2,
+            'max_customers' => 5,
             'max_users' => 3,
             'max_services' => 20,
         ]]);
 
-        Customer::factory()->count(2)->create(['organization_id' => $this->organization->id]);
+        Professional::factory()->count(2)->create(['organization_id' => $this->organization->id]);
 
         $entitlement = PlanEntitlement::for($this->organization);
-        $decision = $entitlement->decision('customers');
+        $decision = $entitlement->decision('professionals');
 
         $this->assertFalse($decision->allowed);
         $this->assertSame(2, $decision->cap);
         $this->assertSame(2, $decision->used);
-        $this->assertSame($decision->allowed, $entitlement->canAdd('customers'));
+        $this->assertSame($decision->allowed, $entitlement->canAdd('professionals'));
     }
 
     // test
     public function test_decision_uses_same_count_query_count_as_old_can_add_plus_separate_usage_call()
     {
         $this->basicPlan->update(['features' => [
-            'max_customers' => 1,
-            'max_professionals' => 5,
+            'max_professionals' => 1,
+            'max_customers' => 5,
             'max_users' => 3,
             'max_services' => 20,
         ]]);
 
-        Customer::factory()->create(['organization_id' => $this->organization->id]);
+        Professional::factory()->create(['organization_id' => $this->organization->id]);
 
         \DB::enableQueryLog();
         \DB::flushQueryLog();
 
-        $decision = PlanEntitlement::for($this->organization)->decision('customers');
+        $decision = PlanEntitlement::for($this->organization)->decision('professionals');
 
         $queries = collect(\DB::getQueryLog())
-            ->filter(fn ($q) => preg_match('/count\(\*\)\s+(as\s+"aggregate"\s+)?from\s+"?customers"?/i', $q['query']) === 1)
+            ->filter(fn ($q) => preg_match('/count\(\*\)\s+(as\s+"aggregate"\s+)?from\s+"?professionals"?/i', $q['query']) === 1)
             ->count();
 
         $this->assertSame(

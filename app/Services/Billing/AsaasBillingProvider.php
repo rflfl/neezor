@@ -2,6 +2,8 @@
 
 namespace App\Services\Billing;
 
+use App\Domain\Billing\CurrentEntitlementSnapshot;
+use App\Domain\Organizations\OrganizationWriteGuard;
 use App\Enums\Billing\PaymentMethod;
 use App\Enums\Billing\SubscriptionStatus;
 use App\Exceptions\Billing\AsaasValidationException;
@@ -52,10 +54,17 @@ class AsaasBillingProvider implements BillingProvider
 
     public function startTrial(Organization $organization, Plan $plan, Carbon $trialEndsAt, ?User $actor = null): Subscription
     {
-        $subscription = DB::transaction(function () use ($organization, $plan, $trialEndsAt) {
+        $subscription = app(OrganizationWriteGuard::class)->runForOrganization($organization, function () use ($organization, $plan, $trialEndsAt) {
+            $snapshot = CurrentEntitlementSnapshot::capture($organization->id, [$plan->id]);
+            $organization = $snapshot->organization;
+            $plan = $snapshot->plans[$plan->id] ?? throw new PlanArchivedException;
+            if ($plan->archived_at !== null || ! $plan->is_active) {
+                throw new PlanArchivedException;
+            }
             $subscription = Subscription::create([
                 'organization_id' => $organization->id,
                 'plan_id' => $plan->id,
+                'price_cents' => $plan->price_cents,
                 'status' => SubscriptionStatus::Trialing->value,
                 'trial_ends_at' => $trialEndsAt,
                 'current_period_start' => now(),
@@ -136,10 +145,26 @@ class AsaasBillingProvider implements BillingProvider
             }
         }
 
-        $result = DB::transaction(function () use ($subscription, $plan, $actor, $organization) {
+        $result = app(OrganizationWriteGuard::class)->runForOrganization($organization, function () use ($plan, $actor, $organization) {
+            $snapshot = CurrentEntitlementSnapshot::capture($organization->id, [$plan->id]);
+            $organization = $snapshot->organization;
+            $subscription = $snapshot->subscription;
+            $plan = $snapshot->plans[$plan->id] ?? throw new PlanArchivedException;
+            if ($organization->status === 'suspended') {
+                throw new OrganizationSuspendedException;
+            }
+            if ($plan->archived_at !== null || ! $plan->is_active) {
+                throw new PlanArchivedException;
+            }
+            if ($subscription === null) {
+                throw new NoActiveSubscriptionException;
+            }
+
             if ($subscription->status === 'trialing') {
                 $subscription->update([
                     'plan_id' => $plan->id,
+                    'price_cents' => $plan->price_cents,
+                    'scheduled_price_cents' => null,
                     'scheduled_plan_id' => null,
                     'scheduled_plan_starts_at' => null,
                 ]);
@@ -152,6 +177,7 @@ class AsaasBillingProvider implements BillingProvider
 
                 $subscription->update([
                     'scheduled_plan_id' => $plan->id,
+                    'scheduled_price_cents' => $plan->price_cents,
                     'scheduled_plan_starts_at' => $scheduledStartsAt,
                 ]);
             }
@@ -319,28 +345,7 @@ class AsaasBillingProvider implements BillingProvider
 
     public function extendTrial(Organization $organization, Carbon $newTrialEnd): Subscription
     {
-        if ($organization->status === 'suspended') {
-            throw new OrganizationSuspendedException;
-        }
-
-        return DB::transaction(function () use ($organization, $newTrialEnd) {
-            $subscription = $this->getCurrentSubscription($organization);
-
-            if (! $subscription) {
-                throw new NoActiveSubscriptionException;
-            }
-
-            if ($subscription->status !== SubscriptionStatus::Trialing->value) {
-                throw new \RuntimeException('Cannot extend trial: subscription is not in trialing status.');
-            }
-
-            $subscription->update([
-                'trial_ends_at' => $newTrialEnd,
-                'current_period_end' => $newTrialEnd,
-            ]);
-
-            return $subscription->fresh();
-        });
+        return app(TrialExtension::class)->extend($organization, $newTrialEnd);
     }
 
     public function setStatus(Organization $organization, SubscriptionStatus $status): Subscription
@@ -400,9 +405,13 @@ class AsaasBillingProvider implements BillingProvider
         ?PaymentMethod $method = null,
         ?array $creditCard = null,
         ?array $creditCardHolderInfo = null,
+        ?int $expectedPlanId = null,
     ): array {
         $client = $this->asaasClient();
         $plan = $this->resolvePlanForSubscribe($organization);
+        if ($expectedPlanId !== null && $plan->id !== $expectedPlanId) {
+            throw new AsaasValidationException('O plano atual mudou. Atualize a página antes de ativar a cobrança.');
+        }
         $customerId = $this->ensureAsaasCustomer($organization, $email, $document, $client);
 
         // Default: Pix Automático (mantém compat total com chamadas legadas).
@@ -445,6 +454,7 @@ class AsaasBillingProvider implements BillingProvider
 
         return [
             'id' => $authorization->id,
+            'method' => PaymentMethod::PixAutomatico->value,
             'qr_code_payload' => $authorization->qrCodePayload,
             'qr_code_image' => $authorization->qrCodeImage,
             'expires_at' => $authorization->expiresAt,
@@ -684,24 +694,18 @@ class AsaasBillingProvider implements BillingProvider
     private function resolvePlanForSubscribe(Organization $organization): Plan
     {
         $subscription = $this->findSubscription($organization);
+        $plan = $subscription?->plan ?? Plan::where('slug', $organization->plan)->first();
 
-        if ($subscription?->plan) {
-            return $subscription->plan;
+        if (! $plan || ! $plan->is_active || $plan->archived_at !== null) {
+            throw new AsaasValidationException('Não é possível ativar a cobrança: o plano atual não está disponível.');
         }
 
-        $planSlug = $organization->plan;
-
-        if (is_string($planSlug) && $planSlug !== '') {
-            $plan = Plan::query()->where('slug', $planSlug)->first();
-
-            if ($plan) {
-                return $plan;
-            }
+        $plan = clone $plan;
+        if ($subscription !== null) {
+            $plan->price_cents = $subscription->billingPriceCents();
         }
 
-        throw new AsaasValidationException(
-            'Cannot start the subscribe flow: the organization has no active plan.',
-        );
+        return $plan;
     }
 
     /**
@@ -973,7 +977,7 @@ class AsaasBillingProvider implements BillingProvider
         $authorization = $client->createPixAutomaticAuthorization(
             $customerId,
             (string) $plan->slug,
-            (int) $plan->price_cents,
+            (int) $subscription->billingPriceCents(),
         );
 
         return $authorization->id;
@@ -1026,7 +1030,7 @@ class AsaasBillingProvider implements BillingProvider
         $asaasSubscription = $client->createSubscription(
             $customerId,
             (string) $plan->slug,
-            (int) $plan->price_cents,
+            (int) $subscription->billingPriceCents(),
             $method,
         );
 

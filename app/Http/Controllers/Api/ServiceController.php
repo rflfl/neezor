@@ -2,11 +2,10 @@
 
 namespace App\Http\Controllers\Api;
 
-use App\Exceptions\Billing\PlanLimitExceededException;
+use App\Domain\Organizations\WriteCatalogAction;
 use App\Http\Controllers\Controller;
 use App\Models\Service;
 use App\Models\ServiceCategory;
-use App\Services\Billing\PlanEntitlement;
 use App\Services\TenantManager;
 use Illuminate\Http\Request;
 
@@ -55,17 +54,7 @@ class ServiceController extends Controller
             ], 422);
         }
 
-        $organization = TenantManager::getCurrentTenant();
-        $decision = PlanEntitlement::for($organization)->decision('services');
-        if (! $decision->allowed) {
-            throw PlanLimitExceededException::fromDecision($decision, 'services');
-        }
-
-        $service = Service::create($validated);
-
-        if ($request->has('category_ids')) {
-            $service->categories()->sync($request->input('category_ids'));
-        }
+        $service = app(WriteCatalogAction::class)->execute(Service::class, 'create', $validated);
 
         return response()->json($service->load('categories'), 201);
     }
@@ -92,25 +81,7 @@ class ServiceController extends Controller
             'category_ids.*' => ['integer', 'exists:service_categories,id,organization_id,'.TenantManager::getTenantId()],
         ]);
 
-        if (isset($validated['professional_percentage']) || isset($validated['salon_percentage'])) {
-            $professionalPercentage = (float) ($validated['professional_percentage'] ?? $service->professional_percentage);
-            $salonPercentage = (float) ($validated['salon_percentage'] ?? $service->salon_percentage);
-
-            if (round($professionalPercentage + $salonPercentage, 2) !== 100.00) {
-                return response()->json([
-                    'message' => 'A soma dos percentuais deve ser 100%',
-                    'errors' => [
-                        'salon_percentage' => ['A soma dos percentuais deve ser 100%'],
-                    ],
-                ], 422);
-            }
-        }
-
-        $service->update($validated);
-
-        if ($request->has('category_ids') && is_array($request->input('category_ids'))) {
-            $service->categories()->sync($request->input('category_ids'));
-        }
+        $service = app(WriteCatalogAction::class)->execute(Service::class, 'update', $validated, $service->id);
 
         return response()->json($service->load('categories'));
     }
@@ -118,7 +89,7 @@ class ServiceController extends Controller
     public function destroy(Service $service)
     {
         $this->authorize('delete', $service);
-        $service->delete();
+        app(WriteCatalogAction::class)->execute(Service::class, 'delete', id: $service->id);
 
         return response()->json(null, 204);
     }

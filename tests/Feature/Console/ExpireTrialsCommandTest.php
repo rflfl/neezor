@@ -190,35 +190,46 @@ class ExpireTrialsCommandTest extends TestCase
         });
     }
 
-    public function test_does_not_open_outer_transaction_per_row(): void
+    public function test_trial_extended_after_the_scan_is_not_suspended(): void
     {
-        $org = Organization::factory()->create();
-        Subscription::factory()->trialing()->create([
+        $org = Organization::factory()->create(['status' => 'trial']);
+        $subscription = Subscription::factory()->trialing()->create([
             'organization_id' => $org->id,
-            'trial_ends_at' => now()->subDay(),
+            'trial_ends_at' => now()->subDays(2),
         ]);
-
-        $observedLevels = [];
-        $realBilling = new ManualBillingProvider(new AuditLogger);
-        $billing = Mockery::mock(BillingProvider::class);
-        $billing->shouldReceive('setStatus')
-            ->andReturnUsing(function ($org, $status) use ($realBilling, &$observedLevels) {
-                $observedLevels[] = DB::transactionLevel();
-
-                return $realBilling->setStatus($org, $status);
-            });
-
-        $this->app->instance(BillingProvider::class, $billing);
+        $extended = false;
+        DB::listen(function ($query) use ($subscription, &$extended) {
+            if (! $extended && str_starts_with($query->sql, 'select') && str_contains($query->sql, '"subscriptions"')) {
+                $extended = true;
+                DB::table('subscriptions')->where('id', $subscription->id)->update([
+                    'trial_ends_at' => now()->addDays(7),
+                    'current_period_end' => now()->addDays(7),
+                ]);
+            }
+        });
 
         $this->artisan('subscriptions:expire-trials')->assertSuccessful();
 
-        $this->assertNotEmpty($observedLevels);
-        foreach ($observedLevels as $level) {
-            $this->assertSame(
-                1,
-                $level,
-                'setStatus was called while a nested transaction was active (level>1). The command must not wrap rows in an outer DB::transaction because setStatus already opens its own.',
-            );
-        }
+        $this->assertTrue($extended);
+        $this->assertSame('trialing', $subscription->fresh()->status);
+        $this->assertSame('trial', $org->fresh()->status);
+        $this->assertDatabaseMissing('audit_logs', ['target_id' => $org->id, 'action' => 'subscription.trial_expired']);
+    }
+
+    public function test_audit_failure_rolls_back_the_expiration(): void
+    {
+        $org = Organization::factory()->create(['status' => 'trial']);
+        $subscription = Subscription::factory()->trialing()->create([
+            'organization_id' => $org->id,
+            'trial_ends_at' => now()->subDays(2),
+        ]);
+        $logger = Mockery::mock(AuditLogger::class);
+        $logger->shouldReceive('log')->once()->andThrow(new RuntimeException('Audit unavailable'));
+        $this->app->instance(AuditLogger::class, $logger);
+
+        $this->artisan('subscriptions:expire-trials')->assertFailed();
+
+        $this->assertSame('trialing', $subscription->fresh()->status);
+        $this->assertSame('trial', $org->fresh()->status);
     }
 }

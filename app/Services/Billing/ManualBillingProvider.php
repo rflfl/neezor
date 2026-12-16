@@ -2,6 +2,8 @@
 
 namespace App\Services\Billing;
 
+use App\Domain\Billing\CurrentEntitlementSnapshot;
+use App\Domain\Organizations\OrganizationWriteGuard;
 use App\Enums\Billing\PaymentMethod;
 use App\Enums\Billing\SubscriptionStatus;
 use App\Exceptions\Billing\AsaasValidationException;
@@ -16,6 +18,10 @@ use App\Services\Admin\AuditLogger;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
 
+/**
+ * Legacy implementation retained for cached payloads and isolated historical tests.
+ * Manual billing is disabled in configuration and in BillingProviderResolver.
+ */
 class ManualBillingProvider implements BillingProvider
 {
     public static function for(Organization $organization): BillingProvider
@@ -41,10 +47,17 @@ class ManualBillingProvider implements BillingProvider
 
     public function startTrial(Organization $organization, Plan $plan, Carbon $trialEndsAt, ?User $actor = null): Subscription
     {
-        $subscription = DB::transaction(function () use ($organization, $plan, $trialEndsAt) {
+        $subscription = app(OrganizationWriteGuard::class)->runForOrganization($organization, function () use ($organization, $plan, $trialEndsAt) {
+            $snapshot = CurrentEntitlementSnapshot::capture($organization->id, [$plan->id]);
+            $organization = $snapshot->organization;
+            $plan = $snapshot->plans[$plan->id] ?? throw new PlanArchivedException;
+            if ($plan->archived_at !== null || ! $plan->is_active) {
+                throw new PlanArchivedException;
+            }
             $subscription = Subscription::create([
                 'organization_id' => $organization->id,
                 'plan_id' => $plan->id,
+                'price_cents' => $plan->price_cents,
                 'status' => 'trialing',
                 'trial_ends_at' => $trialEndsAt,
                 'current_period_start' => now(),
@@ -77,24 +90,26 @@ class ManualBillingProvider implements BillingProvider
 
     public function changePlan(Organization $organization, Plan $plan, ?User $actor = null): Subscription
     {
-        if ($organization->status === 'suspended') {
-            throw new OrganizationSuspendedException;
-        }
+        return app(OrganizationWriteGuard::class)->runForOrganization($organization, function () use ($plan, $actor, $organization) {
+            $snapshot = CurrentEntitlementSnapshot::capture($organization->id, [$plan->id]);
+            $organization = $snapshot->organization;
+            $subscription = $snapshot->subscription;
+            $plan = $snapshot->plans[$plan->id] ?? throw new PlanArchivedException;
+            if ($organization->status === 'suspended') {
+                throw new OrganizationSuspendedException;
+            }
+            if ($plan->archived_at !== null || ! $plan->is_active) {
+                throw new PlanArchivedException;
+            }
+            if ($subscription === null) {
+                throw new NoActiveSubscriptionException;
+            }
 
-        if ($plan->archived_at !== null || ! $plan->is_active) {
-            throw new PlanArchivedException;
-        }
-
-        $subscription = $this->getCurrentSubscription($organization);
-
-        if (! $subscription) {
-            throw new NoActiveSubscriptionException;
-        }
-
-        return DB::transaction(function () use ($subscription, $plan, $actor, $organization) {
             if ($subscription->status === 'trialing') {
                 $subscription->update([
                     'plan_id' => $plan->id,
+                    'price_cents' => $plan->price_cents,
+                    'scheduled_price_cents' => null,
                     'scheduled_plan_id' => null,
                     'scheduled_plan_starts_at' => null,
                 ]);
@@ -107,6 +122,7 @@ class ManualBillingProvider implements BillingProvider
 
                 $subscription->update([
                     'scheduled_plan_id' => $plan->id,
+                    'scheduled_price_cents' => $plan->price_cents,
                     'scheduled_plan_starts_at' => $scheduledStartsAt,
                 ]);
             }
@@ -167,28 +183,7 @@ class ManualBillingProvider implements BillingProvider
 
     public function extendTrial(Organization $organization, Carbon $newTrialEnd): Subscription
     {
-        if ($organization->status === 'suspended') {
-            throw new OrganizationSuspendedException;
-        }
-
-        return DB::transaction(function () use ($organization, $newTrialEnd) {
-            $subscription = $this->getCurrentSubscription($organization);
-
-            if (! $subscription) {
-                throw new NoActiveSubscriptionException;
-            }
-
-            if ($subscription->status !== 'trialing') {
-                throw new \RuntimeException('Cannot extend trial: subscription is not in trialing status.');
-            }
-
-            $subscription->update([
-                'trial_ends_at' => $newTrialEnd,
-                'current_period_end' => $newTrialEnd,
-            ]);
-
-            return $subscription->fresh();
-        });
+        return app(TrialExtension::class)->extend($organization, $newTrialEnd);
     }
 
     public function setStatus(Organization $organization, SubscriptionStatus $status): Subscription
@@ -225,6 +220,7 @@ class ManualBillingProvider implements BillingProvider
         ?PaymentMethod $method = null,            // ignored by Manual
         ?array $creditCard = null,                // ignored by Manual
         ?array $creditCardHolderInfo = null,      // ignored by Manual
+        ?int $expectedPlanId = null,
     ): array {
         throw new AsaasValidationException(
             'The subscribe flow is only available for Asaas tenants. Pre-release tenants continue to pay the founder manually.',
