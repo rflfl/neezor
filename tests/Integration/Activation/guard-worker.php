@@ -4,9 +4,13 @@ use App\Domain\Imports\ImportAttemptQuota;
 use App\Domain\Organizations\OrganizationWriteGuard;
 use App\Models\Organization;
 use App\Models\Plan;
+use App\Services\Admin\AuditLogger;
+use App\Services\Asaas\AsaasClient;
+use App\Services\Billing\AsaasBillingProvider;
 use App\Services\Billing\ManualBillingProvider;
 use App\Services\TenantManager;
 use Illuminate\Contracts\Console\Kernel;
+use Illuminate\Support\Facades\Http;
 use Symfony\Component\HttpKernel\Exception\TooManyRequestsHttpException;
 
 require dirname(__DIR__, 3).'/vendor/autoload.php';
@@ -19,10 +23,13 @@ $tenant = new Organization;
 $tenant->id = 1;
 $tenant->setConnection('activation_guard');
 TenantManager::setCurrentTenant($tenant);
-if ($name === 'manual') {
-    file_put_contents($directory.'/manual.attempt', '1');
+if (in_array($name, ['manual', 'asaas'], true)) {
+    config(['database.default' => 'activation_guard']);
+    Http::preventStrayRequests();
+    file_put_contents($directory.'/'.$name.'.attempt', '1');
     $plan = Plan::on('activation_guard')->findOrFail(2);
-    $result = app(ManualBillingProvider::class)->changePlan($tenant, $plan);
+    $provider = $name === 'manual' ? app(ManualBillingProvider::class) : new AsaasBillingProvider(app(AuditLogger::class), new AsaasClient('https://example.invalid', 'fake-key'));
+    $result = $provider->changePlan($tenant, $plan);
     echo json_encode(['plan_id' => $result->plan_id, 'fallback' => Organization::on('activation_guard')->findOrFail(1)->plan]);
     exit;
 }

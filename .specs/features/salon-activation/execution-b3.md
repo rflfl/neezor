@@ -49,3 +49,29 @@ C — necessidade:
 | Integration :213–215,:240–247 | T14/ACT-11 protocolo concorrente/retry | sim |
 
 B: valores persistidos completos/decisão real; D: PHPUnit, RefreshDatabase no Feature; retry foi localizado no Integration com banco real fora da transação RefreshDatabase, pois Laravel não repete transação aninhada após erro de contenção. Fixture do worker recarrega Organization persistida (model sintético exists=false não permite fresh), mantendo assertions integrais. +6 casos, nenhum removido/skip. Q15/56, C SQLite11/43, MySQL8.4.13 isolado11/45 passam; provider existente Q43/66 passa. P/review0. F estável1728 passed/6836 assertions,7 skips preexistentes,exit0; log privado `/tmp/neezor-t14-full.log`. Adequação A–D aprovada. Staging Manual exclui integralmente hunk extendTrial preexistente, WT preservado.
+
+## T15 — provider Asaas
+
+Hipóteses/paths/sucesso: somente startTrial/changePlan em AsaasBillingProvider, Feature/Activation/AsaasBillingEntitlementGuardTest e harness guard; gateway existente permanece fora de guard/retry. Relê organização/assinatura/destino na unidade local para imediato/agendado e fallback conjunto. Sem corrigir R0/preço, TrialExtension/Pix preservados.
+
+A — suficiência (arquivo Feature abaixo é tests/Feature/Activation/AsaasBillingEntitlementGuardTest.php):
+
+| Critério | Evidência / assertion | Outcome |
+|---|---|---|
+| Criação corrente/contexto | Feature :37 `assertSame($plan->id, $subscription->plan_id)`; :38 `assertSame('fresh-slug', $org->fresh()->plan)`; :39 `assertNull(...)` | assinatura e fallback correntes/contexto restaurado |
+| Agenda corrente | Feature :52–56 `assertSame($current->id, ...plan_id)`, `assertSame($next->id, ...scheduled_plan_id)`, prazo2027-01-01, fallback basic, contexto anterior | assinatura relida e agendamento protegido |
+| Troca imediata | Feature :67–69 plan_id next, scheduled null, fallback new-fallback | ambos persistidos atomicamente |
+| Plano inativado / erro | Feature :82 count0; :84 contexto anterior | criação recusada sem efeito |
+| Releitura depois de gateway | Feature :95 `assertFalse(OrganizationWriteGuard::isActive($org->id))`; :102–105 plan atual/agenda next/prazo2027-02-01/fallback basic; mock :94 `once()->with('sub_fake', $next->price_cents)` | gateway único fora do guard e decisão local após mudança de status |
+| Destino inativado durante chamada | Feature :124 `assertSame($current->id, $subscription->fresh()->plan_id)`; :125 `assertNull(...scheduled_plan_id)` | recusa sem alteração local |
+| Writer em dois processos | `tests/Integration/Activation/OrganizationWriteGuardIntegrationTest.php:246–253` `assertTrue($writer->isRunning())`, output vazio antes release, exits0, `assertSame(['plan_id'=>2,'fallback'=>'pro'], ...)`, banco2/pro | manual/Asaas aguardam guard, fallback e plano juntos |
+
+C — necessidade:
+
+| Assertions | Mapa reverso | Keep |
+|---|---|---|
+| Feature :37–39,:52–56,:67–69,:82–84 | T15/ACT-11 criação/releitura/imediato/agendado/contexto | sim |
+| Feature :94–105,:124–125 | T15/ACT-11 gateway fora e revalidação posterior | sim |
+| Integration :246–253 (provider Asaas) | T15/ACT-11 writer concorrente | sim |
+
+B: estado persistido e payloads definidos, não apenas mocks; D: PHPUnit/RefreshDatabase, mock AsaasClient e DTO existente, nenhum gateway real. Harness tem Http::preventStrayRequests, conexão default somente no processo isolado para lookup pré-gateway legítimo e remoto null. Q20/80 (inclui regressões AsaasChangePlan e C SQLite12/50), C MySQL8.4.13 isolado12/52; P/review0. +7 casos, nenhum removido/skip. F estável1735 passed/6865 assertions,7 skips preexistentes,exit0; log privado `/tmp/neezor-t15-full.log`. Adequação A–D aprovada. Staging provider exclui hunks preexistentes extendTrial e subscribePix. Sem desvio.

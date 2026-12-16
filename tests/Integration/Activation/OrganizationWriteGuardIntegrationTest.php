@@ -215,7 +215,13 @@ class OrganizationWriteGuardIntegrationTest extends TestCase
         $this->assertNull(TenantManager::getCurrentTenant());
     }
 
-    public function test_manual_writer_waits_for_organization_guard_and_updates_fallback_atomically(): void
+    public static function billingWriters(): array
+    {
+        return [['manual'], ['asaas']];
+    }
+
+    #[DataProvider('billingWriters')]
+    public function test_billing_writer_waits_for_organization_guard_and_updates_fallback_atomically(string $provider): void
     {
         $connection = DB::connection('activation_guard');
         $connection->statement('ALTER TABLE organizations ADD COLUMN plan VARCHAR(255)');
@@ -230,12 +236,12 @@ class OrganizationWriteGuardIntegrationTest extends TestCase
         ]);
         $connection->table('subscriptions')->insert(['id' => 1, 'organization_id' => 1, 'plan_id' => 1, 'status' => 'trialing']);
         $holder = new Process([PHP_BINARY, __DIR__.'/guard-worker.php', $this->directory.'/connection.json', $this->directory, 'holder'], base_path(), ['APP_ENV' => 'testing']);
-        $writer = new Process([PHP_BINARY, __DIR__.'/guard-worker.php', $this->directory.'/connection.json', $this->directory, 'manual'], base_path(), ['APP_ENV' => 'testing']);
+        $writer = new Process([PHP_BINARY, __DIR__.'/guard-worker.php', $this->directory.'/connection.json', $this->directory, $provider], base_path(), ['APP_ENV' => 'testing']);
         try {
             $holder->start();
             $this->barrier('holder.entered');
             $writer->start();
-            $this->barrier('manual.attempt');
+            $this->barrier($provider.'.attempt');
             usleep(100000);
             $this->assertTrue($writer->isRunning());
             $this->assertSame('', $writer->getOutput());

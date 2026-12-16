@@ -242,3 +242,4 @@ São mínimos de cenários com assertions de resultado, não contagem de testes 
 
 - T13: Done — cota móvel persistente/admissão atômica por guard; +4 casos Q3/14, C SQLite9/34 e MySQL8.4.13 isolado9/36; F1722/6814,7 skips preexistentes; P/review0. Evidências [execution-b3.md](execution-b3.md).
 - T14: Done — Manual startTrial/changePlan sob guard+snapshot; contexto interno restaurado, imediato/agendado correntes; +6 casos Q15/56, C SQLite11/43 e MySQL11/45; F1728/6836,7 skips preexistentes; P/review0. Evidências execution-b3.md.
+- T15: Done — Asaas startTrial/changePlan sob guard+snapshot, gateway fora e revalidação depois; +7 casos Q20/80, C SQLite12/50 e MySQL12/52; F1735/6865,7 skips preexistentes; P/review0. Evidências execution-b3.md.
