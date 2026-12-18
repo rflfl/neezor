@@ -20,7 +20,9 @@ T23 também concluída: purga47h, comando/scheduler, heartbeat/check externo e o
 
 T24 também concluída: GET metadata/rows, admin/tenant uniforme, paginação100/5000 e precedência410/409. Q69/5892; Full1851/13146 com7 skips preexistentes; P/revisão/sensores PASS.
 
-Próxima tarefa da feature: T25, integração das corridas de confirmação/writers no SQLite em arquivo.
+T25 também concluída: corridas de confirmação/writers, sem alteração de produto. 17 casos/161 assertions; F1868/13307, 7 skips preexistentes; MySQL 8.4 42/330; P/review0; 7 mutações mortas.
+
+Próxima tarefa da feature: T26, protocolo compartilhado de plano/assinatura no MySQL 8.4 e SQLite.
 As alterações locais originais permanecem preservadas no worktree anterior.
 
 ## Contexto da feature

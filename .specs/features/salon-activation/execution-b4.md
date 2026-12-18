@@ -175,3 +175,30 @@ B: payloads e contagens/estado no DB, não somente presença de campos; todas5.0
 Red inicial (/tmp/neezor-t24-red.log):11 falhas/11 aprovações antes de implementar GETs e lookup pré-cota. Q final69/5892 em /tmp/neezor-t24-quick-final.log, inclui Read23 e regressões Prepare/Confirm/Refresh/Templates; P nos6PHP alterados exit0. Revisão independente/sensores PASS em validation-t24.md: purged_at ignorado produz409 no lugar de410 e é morto; serializar classification=create/reasons=[] em tudo também é morto pelo caso com duplicada/inválida. Gap inicial de valores de payload fechado; lição candidata gerada pelo script da skill, sem promovê-la a orientação confirmada.
 
 F aprovado: `php artisan config:clear` + `php artisan test --exclude-group=asaas-sandbox`,1.851 passed/13.146 assertions,7 skips preexistentes,exit0,99.44s; log /tmp/neezor-t24-full.log. Adequação A–D e revisão/sensores aprovados; T24 Done. T24 exige F/P, não gateC; não há nova alegação de teste MySQL nesta tarefa. route:list confirmou seis rotas. Verifier abrangente continua pendente atéT38.
+
+## T25 — Concorrência integrada entre confirmação e escritas de catálogo
+
+Executada em 2026-12-18. Hipótese: a coordenação existente (OrganizationWriteGuard + revalidação em ConfirmImportAction) já satisfaz o critério; ajustar produto somente se uma prova falhar. Nenhuma falhou: **nenhum arquivo em `app/` foi alterado**. Paths: tests/Integration/Activation/CatalogConcurrencyIntegrationTest.php, catalog-concurrency-worker.php e inclusão da classe em run-guard-mysql.py.
+
+Harness: processos e conexões reais, SQLite em arquivo. O detentor pausa dentro da primeira escrita, com guard ativo verificado; cada concorrente sinaliza ao emitir o UPDATE que pede o lock da organização (não ao iniciar o processo) e deve continuar sem saída até a liberação. Busca em `app/` e `routes/` não encontrou escrita de cliente/serviço fora do guard.
+
+Evidência (`CatalogConcurrencyIntegrationTest.php`):
+
+| Critério | Linhas | Outcome |
+|---|---|---|
+| ACT-11 duas cargas com chave comum, ambas ordens | :100–110 | Vencedora 2/0; perdedora 409/preview_changed, stale, sem resumo nem inserts; após refresh 1/1 |
+| ACT-11 cap por lote, ambas ordens | :121–125 | Com uma vaga restante, perdedora recusada inteira; nenhum serviço parcial |
+| ACT-11 cargas disjuntas no limite exato, ambas ordens | :136–137 | Ambas integrais, sem falso conflito |
+| ACT-10/12 dois admins, 2/1 → replay → reenvio 0/3 | :151–161 | Resumo idêntico, confirmador é o vencedor, reenvio 422/nothing_to_create, cadastro original intacto |
+| ACT-10 replay que já havia lido `ready` | :171–179 | Retorna o resumo gravado nesse intervalo, uma carga só |
+| ACT-11 importação vence create/update/delete manual de clientes e serviços | :212–215 | Importação integral; escrita manual aplicada depois ou recusada pelo cap |
+| ACT-09 falha no segundo insert com outra carga esperando | :225–229 | 503/failed, zero parciais; a outra confirma 2/0 |
+| ACT-08/11 importação, replay, manual e público juntos | :245–249 | Convergem sem duplicar; agendamento público usa a cliente importada |
+
+Ordens inversas já provadas: manual primeiro em ManualCatalogIntegrationTest (T21) e público nas duas ordens em PublicCustomerIntegrationTest (T22).
+
+Sensor em cópia descartável, sete mutações: lock fora da transação; sem revalidar duplicados; sem revalidar cap do lote; sem conferir `confirmed` sob lock; falha de insert engolida; cap manual ignorado; público sem reuso. A quarta **sobreviveu** à primeira versão dos testes, porque o concorrente esperava na cota, antes de ler o estado. O caso :164 foi acrescentado e a mata. Resultado final: sete mortas.
+
+Gates: Q 17/161; F `php artisan test --exclude-group=asaas-sandbox` 1.868 passed/13.307 assertions, 7 skips preexistentes, exit 0; P nos dois PHP exit 0; C via `python3 tests/Integration/Activation/run-guard-mysql.py`, MySQL 8.4 descartável: 42 passed/330 assertions, exit 0, container removido.
+
+Limites: o sensor foi executado pelo próprio autor; não houve revisão independente nesta tarefa, diferentemente de T22–T24. Edição de plano e troca de assinatura versus confirmação pertencem à T26. PostgreSQL não demonstrado.
