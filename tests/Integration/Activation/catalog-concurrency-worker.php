@@ -15,6 +15,7 @@ use App\Http\Requests\Admin\ExtendTrialRequest;
 use App\Jobs\ReconcileAsaasRowJob;
 use App\Models\Customer;
 use App\Models\Organization;
+use App\Models\OrganizationActivation;
 use App\Models\Plan;
 use App\Models\Service;
 use App\Models\Subscription;
@@ -101,8 +102,10 @@ $billingObserve = function () use (&$writes, $job, $barrier): void {
         $barrier('entered');
     }
 };
-if (in_array($job['type'], ['cancel', 'resume', 'reconcile', 'expire_trial', 'extend_trial', 'plan_edit', 'start_trial', 'change_plan', 'scheduler'], true)) {
+if (in_array($job['type'], ['activation_backfill', 'activation_record', 'cancel', 'resume', 'reconcile', 'expire_trial', 'extend_trial', 'plan_edit', 'start_trial', 'change_plan', 'scheduler'], true)) {
     Plan::updated($billingObserve);
+    OrganizationActivation::created($billingObserve);
+    OrganizationActivation::updated($billingObserve);
     ($job['before_insert'] ?? false) ? Subscription::creating($billingObserve) : Subscription::created($billingObserve);
     Subscription::updated($billingObserve);
     Http::preventStrayRequests();
@@ -128,6 +131,13 @@ try {
         $result = ['plan' => $plan->id];
     } elseif ($job['type'] === 'cancel') {
         $result = ['status' => $provider()->cancel($organization)->status];
+    } elseif ($job['type'] === 'activation_backfill') {
+        TenantManager::clearCurrentTenant();
+        (require dirname(__DIR__, 3).'/database/migrations/2026_12_18_000002_backfill_organization_activation.php')->up();
+        $result = ['done' => true];
+    } elseif ($job['type'] === 'activation_record') {
+        app(OrganizationWriteGuard::class)->run($organization->id, fn () => OrganizationActivation::updateOrCreate([], ['first_completion_state' => 'recorded', 'first_completed_at' => '2026-12-10 14:30:00', 'first_appointment_id' => $job['appointment']]));
+        $result = ['done' => true];
     } elseif ($job['type'] === 'resume') {
         $result = ['status' => $provider()->resume($organization)->status];
     } elseif ($job['type'] === 'reconcile') {

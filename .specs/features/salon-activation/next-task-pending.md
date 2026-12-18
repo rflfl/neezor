@@ -24,7 +24,9 @@ T25 também concluída: corridas de confirmação/writers, sem alteração de pr
 
 T26 também concluída: plano/assinatura versus confirmação. 18 casos novos; F1886/13507, 7 skips preexistentes; MySQL 8.4 60/532; P/review0; 9 mutações mortas. Deadlock de cancelamento/expiração/extensão de trial contra confirmação corrigido em seguida, assim como conciliação Asaas e reativação (execution-b4.md).
 
-Próxima tarefa da feature: T27, persistência/backfill de organization_activation.
+T27 também concluída: organization_activation e backfill. 14 casos novos; F1921/13701, 7 skips preexistentes; MySQL 8.4 84/708; P/review0; 5 mutações mortas.
+
+Próxima tarefa da feature: T28, RecordFirstCompletionAction, chamando EnsureOrganizationActivationAction antes de gravar a conclusão (execution-b5.md).
 As alterações locais originais permanecem preservadas no worktree anterior.
 
 ## Contexto da feature

@@ -218,7 +218,7 @@ São mínimos de cenários com assertions de resultado, não contagem de testes 
 
 ## Aprovação e handoff
 
-38 tarefas / 6 fases / 6 lotes sequenciais (6/6/7/7/6/6); ACT-01–19 individualmente mapeados. T01–T26 Done; T27–T38 Pending. A aprovação de Tasks confirma matriz/gates e libera Execute com a autorização low já vigente; não é necessário perguntar novamente ferramentas/subagentes já aprovados. Alteração contratual ou bloqueio real deve ser explicitado. Verifier final automático é separado dos seis trabalhadores e obrigatório.
+38 tarefas / 6 fases / 6 lotes sequenciais (6/6/7/7/6/6); ACT-01–19 individualmente mapeados. T01–T27 Done; T28–T38 Pending. A aprovação de Tasks confirma matriz/gates e libera Execute com a autorização low já vigente; não é necessário perguntar novamente ferramentas/subagentes já aprovados. Alteração contratual ou bloqueio real deve ser explicitado. Verifier final automático é separado dos seis trabalhadores e obrigatório.
 
 ## Resultados de execução B1
 
@@ -261,3 +261,5 @@ São mínimos de cenários com assertions de resultado, não contagem de testes 
 - T25: Done — corridas reais entre duas cargas, replay, manual e público; cap por lote, ambas ordens e zero parciais, sem alteração de produto; 17 casos/161 assertions; F1868/13307, 7 skips preexistentes; MySQL 8.4 42/330; P/review0; 7 mutações mortas; sem revisão independente; evidências execution-b4.md.
 
 - T26: Done — edição de cap, criação, troca e agendamento versus confirmação, ambas ordens e dois salões no mesmo plano; edição de plano no SQLite corrigida para esperar; 18 casos novos; F1886/13507, 7 skips preexistentes; MySQL 8.4 60/532; P/review0; 9 mutações mortas; sem revisão independente; deadlock de cancelamento, expiração e extensão de trial corrigido em seguida com autorização do usuário (execution-b4.md).
+
+- T27: Done — tabela, ação sob guard e backfill repetível sem data inventada; 14 casos novos; F1921/13701, 7 skips preexistentes; MySQL 8.4 84/708; P/review0; 5 mutações mortas; sem revisão independente; evidências execution-b5.md.
