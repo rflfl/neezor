@@ -23,7 +23,7 @@ try:
         if connection.get('host') != '127.0.0.1' or int(connection.get('port', 3306)) == 3306:
             raise RuntimeError('Isolated server must use loopback and a dedicated non-default port')
     else:
-        subprocess.run(['docker', 'run', '-d', '--rm', '--name', name,
+        subprocess.run(['docker', 'run', '-d', '--rm', '--tmpfs', '/var/lib/mysql', '--name', name,
                         '-e', 'MYSQL_ROOT_PASSWORD', '-e', 'MYSQL_DATABASE=activation',
                         '-e', 'MYSQL_ROOT_HOST=%', '-p', '127.0.0.1::3306', 'mysql:8.4'],
                        env=env, check=True, stdout=subprocess.DEVNULL)
@@ -52,7 +52,7 @@ try:
             run_env = os.environ.copy()
             run_env['ACTIVATION_GUARD_MYSQL_CONFIG'] = str(config)
             subprocess.run(['php', 'artisan', 'test', '--exclude-group=asaas-sandbox', '--display-warnings',
-                            '--filter=OrganizationWriteGuardIntegrationTest|ConfirmImportIntegrationTest|ManualCatalogIntegrationTest|PublicCustomerIntegrationTest|CatalogConcurrencyIntegrationTest'], cwd=root, env=run_env, check=True)
+                            '--filter=OrganizationWriteGuardIntegrationTest|ConfirmImportIntegrationTest|ManualCatalogIntegrationTest|PublicCustomerIntegrationTest|CatalogConcurrencyIntegrationTest|PlanConcurrencyIntegrationTest'], cwd=root, env=run_env, check=True)
         finally:
             if args.isolated_server_config:
                 subprocess.run(['php', '-r', admin, str(config), 'DROP'], check=True)

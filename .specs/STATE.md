@@ -25,7 +25,7 @@ O histórico de decisões AD-001 a AD-014 permanece em [project/STATE.md](projec
 ## Handoff
 
 - **Retomada:** 2026-12-16. Nova branch criada a partir da develop e integrada por fast-forward à feat/salon-activation, mediante autorização do usuário.
-- **Feature / escopo:** salon-activation, T25 (concorrência integrada) concluída em 2026-12-18; T01–T25 concluídas. T26–T38 continuam pendentes.
+- **Feature / escopo:** salon-activation, T26 (plano/assinatura versus confirmação) concluída em 2026-12-18; T01–T26 concluídas. T27–T38 continuam pendentes.
 - **Branch / worktree:** `feat/public-booking-customers`, `/home/rafael/Cactos/neezor-public-booking`. Base integrada `f95b3734`.
 - **Concluído anteriormente:** T01–T21 e os dois commits de billing; documentação detalhada em execution-b1/b2/b3/b4.md. AD-015 já implementada em T01–T04; seu texto acima registra a decisão original.
 - **Concluído nesta entrega:** resolvedor público, controller, quatro testes HTTP e corrida público/importação nas duas ordens. Q20/97 e PHP style aprovados; revisão independente/sensor aprovados. Gate Full aprovado: 1.812 testes / 7.386 assertions, 7 skips preexistentes; gate MySQL8.4.11 aprovado: 25 testes / 169 assertions, sem warnings/falhas. Imports/build aprovados.
@@ -34,4 +34,6 @@ O histórico de decisões AD-001 a AD-014 permanece em [project/STATE.md](projec
 - **Entrega T23:** PurgeImportsAction/Inventory, check externo, migration de heartbeat, comandos/scheduler e carimbos de recebimento em upload/parser/XLSX. Q42/340, Full1828/7561 com7 skips preexistentes, P/review0; revisão independente e dois sensores PASS. Runbook docs/technical/IMPORT_CLEANUP.md; deploy exige ativar scheduler e supervisão externa, não provisionados nesta execução.
 - **Entrega T24:** ReadImportAction/Request, GET metadata e rows, lookup tenant-scoped após admin em todas rotas; Q69/5892, Full1851/13146 com7 skips preexistentes, Pint/review0; revisão independente e dois sensores PASS. Evidências execution-b4.md e validation-t24.md.
 - **Entrega T25:** somente testes e runner, sem alteração de produto; 17 casos/161 assertions; F1868/13307, 7 skips preexistentes; MySQL 8.4 42/330; P/review0; 7 mutações mortas. Sem revisão independente. Evidências execution-b4.md.
-- **Próximo passo:** T26 (plano/assinatura versus confirmação, MySQL 8.4 e SQLite). Verifier da feature inteira permanece pendente até T38.
+- **Entrega T26:** PlanController::update espera no SQLite; 18 casos novos; F1886/13507, 7 skips preexistentes; MySQL 8.4 60/532; P/review0; 9 mutações mortas. Sem revisão independente. Evidências execution-b4.md.
+- **Decisão pendente:** cancelamento de assinatura trava em ordem inversa à do guard e sofre deadlock contra confirmação no MySQL (3/3); correção fora do escopo da T26.
+- **Próximo passo:** T27 (organization_activation). Verifier da feature inteira permanece pendente até T38.

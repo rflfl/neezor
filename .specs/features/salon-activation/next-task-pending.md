@@ -22,7 +22,9 @@ T24 também concluída: GET metadata/rows, admin/tenant uniforme, paginação100
 
 T25 também concluída: corridas de confirmação/writers, sem alteração de produto. 17 casos/161 assertions; F1868/13307, 7 skips preexistentes; MySQL 8.4 42/330; P/review0; 7 mutações mortas.
 
-Próxima tarefa da feature: T26, protocolo compartilhado de plano/assinatura no MySQL 8.4 e SQLite.
+T26 também concluída: plano/assinatura versus confirmação. 18 casos novos; F1886/13507, 7 skips preexistentes; MySQL 8.4 60/532; P/review0; 9 mutações mortas. Pendência a decidir: deadlock entre cancelamento de assinatura e confirmação (execution-b4.md).
+
+Próxima tarefa da feature: T27, persistência/backfill de organization_activation.
 As alterações locais originais permanecem preservadas no worktree anterior.
 
 ## Contexto da feature

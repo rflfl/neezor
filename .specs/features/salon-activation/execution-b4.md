@@ -202,3 +202,33 @@ Sensor em cópia descartável, sete mutações: lock fora da transação; sem re
 Gates: Q 17/161; F `php artisan test --exclude-group=asaas-sandbox` 1.868 passed/13.307 assertions, 7 skips preexistentes, exit 0; P nos dois PHP exit 0; C via `python3 tests/Integration/Activation/run-guard-mysql.py`, MySQL 8.4 descartável: 42 passed/330 assertions, exit 0, container removido.
 
 Limites: o sensor foi executado pelo próprio autor; não houve revisão independente nesta tarefa, diferentemente de T22–T24. Edição de plano e troca de assinatura versus confirmação pertencem à T26. PostgreSQL não demonstrado.
+
+## T26 — Plano e assinatura versus confirmação, SQLite e MySQL 8.4
+
+Executada em 2026-12-18. Paths: PlanController::update; tests/Integration/Activation/PlanConcurrencyIntegrationTest.php; CatalogRaceTestCase.php (harness da T25 extraído, assertions inalteradas); catalog-concurrency-worker.php; run-guard-mysql.py.
+
+**Defeito encontrado e corrigido:** no SQLite, a edição de plano lia antes de escrever e falhava com banco bloqueado quando uma confirmação estava em curso. Agora pede o lock de escrita antes da leitura, somente nesse driver. No MySQL o SQL da edição não mudou.
+
+Evidência (`PlanConcurrencyIntegrationTest.php`, linha do caso):
+
+| Critério ACT-11 / T26 | Caso | Outcome |
+|---|---|---|
+| Edição de cap vence | :37 | Reduzido: 409/stale e zero serviços; aumentado: lote integral. Confirmação lê o cap novo |
+| Confirmação vence a edição | :50 | Lote integral, edição aplicada depois |
+| Criação de assinatura, dois providers, ambas ordens | :68 | Recusa integral ou lote integral; plan_id e fallback coerentes |
+| Troca imediata, dois providers, ambas ordens | :83 | Idem |
+| Agendamento de troca, ambas ordens | :102 | Cap atual continua valendo |
+| Aplicação da troca vencida, ambas ordens | :116 | Recusa integral ou lote integral; agendamento limpo |
+| Dois salões no mesmo plano, edição vence | :129 | Ambos recusados |
+| Dois salões no mesmo plano, confirmações vencem | :140 | MySQL: locks compartilhados simultâneos e edição espera ambos; SQLite: salões em série |
+| Primeira assinatura simultânea em dois salões | :159 | MySQL: deadlock de intervalo real, desfeito e repetido pelo guard; ambos concluem |
+
+Os casos, salvo o último, exigem zero rollback nos processos, para que um retry não esconda ordem reversa. No MySQL, os casos de edição de plano exigem que o concorrente já tenha emitido a leitura com lock da linha do plano.
+
+Sensor em cópia descartável, nove mutações mortas. MySQL: plano sem shared lock; shared virando exclusivo; edição tomando lock de organização; guard sem retry; cap vindo da prévia. SQLite: cap vindo da prévia; sem lock de escrita na edição; fallback não atualizado; troca agendada aplicada na hora.
+
+Gates: F 1.886 passed/13.507 assertions, 7 skips preexistentes, exit 0; C `python3 tests/Integration/Activation/run-guard-mysql.py` 60 passed/532 assertions, exit 0, container removido; P exit 0. O runner usa tmpfs, mesma imagem mysql:8.4.
+
+**Pendência confirmada, não corrigida (fora do escopo da T26):** `AsaasBillingProvider::cancel` trava assinatura e depois organização, ordem inversa à do guard. Sonda descartável no MySQL 8.4, cancelamento versus confirmação: deadlock 1213 em 3 de 3; a importação conclui e o cancelamento falha e é desfeito, antes da chamada ao gateway. `ManualBillingProvider::cancel`, `setStatus` (usado pela expiração de trial) e `TrialExtension` têm a mesma ordem por leitura; não foram exercitados. O design aprovado só inclui no protocolo os writers de plan_id/criação/agendamento; incluir os de status exige decisão do usuário.
+
+Limites: sensor do próprio autor, sem revisão independente. PostgreSQL não demonstrado.

@@ -126,7 +126,7 @@ Os testes deverão derivar dos resultados acima. Valores esperados são definido
 
 ## Rastreabilidade e gate de aprovação
 
-Execução parcial: T01–T25 concluídas, T26–T38 pendentes. Cobertura por critério em [tasks.md](tasks.md) e evidências em execution-b1/b2/b3/b4.md. ACT-01 a ACT-19 ainda não receberam validação final da feature inteira; revisões de T22/T23/T24 cobrem apenas seus respectivos escopos.
+Execução parcial: T01–T26 concluídas, T27–T38 pendentes. Cobertura por critério em [tasks.md](tasks.md) e evidências em execution-b1/b2/b3/b4.md. ACT-01 a ACT-19 ainda não receberam validação final da feature inteira; revisões de T22/T23/T24 cobrem apenas seus respectivos escopos.
 
 Antes de Execute: todos os contratos do Design devem estar precisos; testes derivados dos critérios; tarefas atômicas; oferta de agentes se o lote exceder o orçamento da skill. A confirmação desta spec autoriza passar ao Design e aprova as premissas de produto registradas, sem declarar as etapas seguintes concluídas.
 

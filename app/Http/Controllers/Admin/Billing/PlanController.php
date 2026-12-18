@@ -148,6 +148,11 @@ class PlanController extends Controller
         $validated = $request->validated();
 
         DB::transaction(function () use ($plan, $validated) {
+            $connection = $plan->getConnection();
+            if ($connection->getDriverName() === 'sqlite') {
+                // SQLite ignores row locks: reading first would fail instead of waiting for another writer.
+                $connection->table('plans')->where('id', $plan->id)->update(['id' => $connection->raw('id')]);
+            }
             $plan = Plan::on($plan->getConnectionName())->whereKey($plan->id)->lockForUpdate()->firstOrFail();
             $before = $this->auditSnapshot($plan);
 
