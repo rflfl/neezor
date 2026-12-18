@@ -12,6 +12,7 @@ use App\Http\Controllers\Api\ServiceController;
 use App\Http\Controllers\PublicBookingController;
 use App\Http\Requests\Admin\Billing\UpdatePlanRequest;
 use App\Http\Requests\Admin\ExtendTrialRequest;
+use App\Jobs\ReconcileAsaasRowJob;
 use App\Models\Customer;
 use App\Models\Organization;
 use App\Models\Plan;
@@ -100,7 +101,7 @@ $billingObserve = function () use (&$writes, $job, $barrier): void {
         $barrier('entered');
     }
 };
-if (in_array($job['type'], ['cancel', 'expire_trial', 'extend_trial', 'plan_edit', 'start_trial', 'change_plan', 'scheduler'], true)) {
+if (in_array($job['type'], ['cancel', 'resume', 'reconcile', 'expire_trial', 'extend_trial', 'plan_edit', 'start_trial', 'change_plan', 'scheduler'], true)) {
     Plan::updated($billingObserve);
     ($job['before_insert'] ?? false) ? Subscription::creating($billingObserve) : Subscription::created($billingObserve);
     Subscription::updated($billingObserve);
@@ -127,6 +128,14 @@ try {
         $result = ['plan' => $plan->id];
     } elseif ($job['type'] === 'cancel') {
         $result = ['status' => $provider()->cancel($organization)->status];
+    } elseif ($job['type'] === 'resume') {
+        $result = ['status' => $provider()->resume($organization)->status];
+    } elseif ($job['type'] === 'reconcile') {
+        TenantManager::clearCurrentTenant();
+        Http::fake(['*' => Http::response(['id' => 'sub_race', 'status' => 'INACTIVE'])]);
+        $subscription = Subscription::withoutGlobalScopes()->where('organization_id', $organization->id)->sole();
+        (new ReconcileAsaasRowJob($subscription->id))->handle(new AsaasClient('https://example.invalid', 'fake-key'), app(AuditLogger::class));
+        $result = ['status' => $subscription->fresh()->status];
     } elseif ($job['type'] === 'expire_trial') {
         TenantManager::clearCurrentTenant();
         $result = ['exit' => Artisan::call('subscriptions:expire-trials')];

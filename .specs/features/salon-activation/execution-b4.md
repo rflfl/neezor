@@ -243,4 +243,6 @@ Prova: `SubscriptionStatusConcurrencyIntegrationTest`, 12 casos: quatro writers 
 
 Gates: F 1.898 passed/13.598 assertions, 7 skips preexistentes, exit 0; C MySQL 8.4 72 passed/623 assertions, exit 0, container removido; P exit 0. Sem revisão independente.
 
-**Mesma ordem inversa ainda presente, fora do que foi autorizado, vista por leitura e não exercitada:** `ReconcileAsaasRowJob` (assinatura e depois organização) e `resume` dos dois providers.
+**Complemento autorizado em seguida:** `ReconcileAsaasRowJob::applyStatusDrift` e `resume` dos dois providers também adotaram o guard. Antes: 6 falhas no SQLite e 9 no MySQL nos casos novos; depois, 21/21 nos dois bancos. No `resume` Asaas a chamada remota continua fora do lock e nada consulta o banco após o commit local, para que uma falha tardia não cancele o recurso remoto em uso. Gates: F 1.907 passed/13.666 assertions, 7 skips preexistentes; MySQL 8.4 81 passed/691 assertions; P exit 0. Após esses gates, só a atualização em memória do `resume` mudou; ela foi reexecutada no filtro de billing/status e coberta pelos gates da T27.
+
+Limite conhecido: `TenantController::reactivate` chama `resume` dentro de uma transação própria que lê antes de escrever. No MySQL a ordem de locks fica correta; no SQLite, sob contenção, pode falhar com banco bloqueado. Só afeta desenvolvimento local.

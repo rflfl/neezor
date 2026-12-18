@@ -258,7 +258,9 @@ class AsaasBillingProvider implements BillingProvider
                 ? $this->recreateAuthorizationOnAsaas($subscription, $organization)
                 : $this->recreateSubscriptionOnAsaas($subscription, $organization);
 
-            $result = DB::transaction(function () use ($subscription, $organization, $newRemoteId, $method) {
+            $result = app(OrganizationWriteGuard::class)->runForOrganization($organization, function (Organization $current) use ($subscription, $newRemoteId, $method) {
+                // Same row whose remote counterpart was recreated above.
+                $subscription = Subscription::withoutGlobalScope('organization')->whereKey($subscription->id)->lockForUpdate()->firstOrFail();
                 $attributes = [
                     'status' => SubscriptionStatus::Active->value,
                 ];
@@ -273,12 +275,14 @@ class AsaasBillingProvider implements BillingProvider
 
                 $subscription->update($attributes);
 
-                $organization->update([
+                $current->update([
                     'status' => 'active',
                 ]);
 
                 return $subscription->fresh();
             });
+            // No query here: a failure after the commit would cancel the remote that is now in use.
+            $organization->setAttribute('status', 'active')->syncOriginalAttribute('status');
 
             BillingProviderResolver::forget($organization);
 

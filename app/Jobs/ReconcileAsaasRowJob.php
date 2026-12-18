@@ -2,6 +2,7 @@
 
 namespace App\Jobs;
 
+use App\Domain\Organizations\OrganizationWriteGuard;
 use App\Enums\Billing\SubscriptionStatus;
 use App\Exceptions\Asaas\AsaasServerException;
 use App\Models\Organization;
@@ -18,7 +19,6 @@ use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\SerializesModels;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Throwable;
 
@@ -268,7 +268,8 @@ final class ReconcileAsaasRowJob implements ShouldQueue
         Organization $org,
         AuditLogger $auditLogger,
     ): void {
-        DB::transaction(function () use ($local, $remote, $org, $auditLogger) {
+        // Organization first, as every other writer, so this never deadlocks with an import.
+        app(OrganizationWriteGuard::class)->runForOrganization($org, function (Organization $lockedOrg) use ($local, $remote, $auditLogger) {
             $locked = Subscription::query()
                 ->withoutGlobalScope('organization')
                 ->where('id', $local->id)
@@ -280,7 +281,6 @@ final class ReconcileAsaasRowJob implements ShouldQueue
             }
 
             $previousStatus = $locked->status;
-            $lockedOrg = $locked->organization ?? $org;
 
             if ($remote->isOverdue() && in_array($locked->status, [
                 SubscriptionStatus::Active->value,

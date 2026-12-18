@@ -16,7 +16,6 @@ use App\Models\Subscription;
 use App\Models\User;
 use App\Services\Admin\AuditLogger;
 use Carbon\Carbon;
-use Illuminate\Support\Facades\DB;
 
 /**
  * Legacy implementation retained for cached payloads and isolated historical tests.
@@ -172,23 +171,22 @@ class ManualBillingProvider implements BillingProvider
 
     public function resume(Organization $organization): Subscription
     {
-        return DB::transaction(function () use ($organization) {
-            $subscription = $this->getCurrentSubscription($organization);
-
-            if (! $subscription) {
-                throw new NoActiveSubscriptionException;
-            }
+        $result = app(OrganizationWriteGuard::class)->runForOrganization($organization, function (Organization $current) {
+            $subscription = $this->lockCurrentSubscription($current);
 
             $subscription->update([
                 'status' => 'active',
             ]);
 
-            $organization->update([
+            $current->update([
                 'status' => 'active',
             ]);
 
             return $subscription->fresh();
         });
+        $organization->refresh();
+
+        return $result;
     }
 
     public function extendTrial(Organization $organization, Carbon $newTrialEnd): Subscription
