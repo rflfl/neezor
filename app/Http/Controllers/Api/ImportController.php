@@ -7,11 +7,13 @@ use App\Domain\Imports\ImportFileException;
 use App\Domain\Imports\ImportOperationException;
 use App\Domain\Imports\ImportTemplate;
 use App\Domain\Imports\PrepareImportAction;
+use App\Domain\Imports\ReadImportAction;
 use App\Domain\Imports\RefreshImportAction;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\ConfirmImportRequest;
 use App\Http\Requests\ImportTemplateRequest;
 use App\Http\Requests\PrepareImportRequest;
+use App\Http\Requests\ReadImportRequest;
 use App\Http\Requests\RefreshImportRequest;
 use App\Http\Resources\ImportConfirmationResource;
 use Symfony\Component\HttpFoundation\StreamedResponse;
@@ -19,6 +21,24 @@ use Symfony\Component\HttpKernel\Exception\HttpException;
 
 class ImportController extends Controller
 {
+    public function show(ReadImportRequest $request, string $id, ReadImportAction $action)
+    {
+        try {
+            return response()->json($action->execute($id, $request->user()->id));
+        } catch (ImportOperationException $exception) {
+            return response()->json(['message' => $exception->errorCode, 'code' => $exception->errorCode], $exception->getStatusCode());
+        }
+    }
+
+    public function rows(ReadImportRequest $request, string $id, ReadImportAction $action)
+    {
+        try {
+            return response()->json($action->execute($id, $request->user()->id, rows: true, page: (int) $request->validated('page', 1)));
+        } catch (ImportOperationException $exception) {
+            return response()->json(['message' => $exception->errorCode, 'code' => $exception->errorCode], $exception->getStatusCode());
+        }
+    }
+
     public function refresh(RefreshImportRequest $request, string $id, RefreshImportAction $action)
     {
         try {

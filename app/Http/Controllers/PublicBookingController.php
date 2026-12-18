@@ -2,10 +2,12 @@
 
 namespace App\Http\Controllers;
 
+use App\Domain\Billing\CurrentEntitlementSnapshot;
+use App\Domain\Customers\ResolvePublicCustomerAction;
+use App\Domain\Organizations\OrganizationWriteGuard;
 use App\Events\AppointmentCreated;
 use App\Http\Controllers\Concerns\BuildsAppointmentSnapshot;
 use App\Models\Appointment;
-use App\Models\Customer;
 use App\Models\CustomerConsent;
 use App\Models\Organization;
 use App\Models\Professional;
@@ -16,7 +18,6 @@ use App\Services\TenantManager;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
 
 class PublicBookingController extends Controller
@@ -91,18 +92,9 @@ class PublicBookingController extends Controller
             abort(422, 'Este horário não está mais disponível. Escolha outro.');
         }
 
-        $appointment = DB::transaction(function () use ($validated, $service, $request) {
-            $customer = Customer::where('phone', $validated['phone'])
-                ->orderByDesc('created_at')
-                ->first();
-
-            if (! $customer) {
-                $customer = Customer::create([
-                    'name' => $validated['name'],
-                    'phone' => $validated['phone'],
-                    'email' => $validated['email'] ?? null,
-                ]);
-            }
+        $appointment = app(OrganizationWriteGuard::class)->run($organization->id, function () use ($organization, $validated, $service, $request) {
+            CurrentEntitlementSnapshot::capture($organization->id);
+            $customer = app(ResolvePublicCustomerAction::class)->execute($validated);
 
             $appointment = new Appointment([
                 'customer_id' => $customer->id,

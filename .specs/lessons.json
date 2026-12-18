@@ -1,0 +1,63 @@
+{
+  "schema": 1,
+  "promote_threshold": 2,
+  "window_days": 45,
+  "quarantine_threshold": 2,
+  "next_id": 4,
+  "lessons": [
+    {
+      "id": "L-001",
+      "key": "ac_gap::measure retention age when each removal finishes so successful late cleanup cannot hide a crossed deadline",
+      "text": "Measure retention age when each removal finishes so successful late cleanup cannot hide a crossed deadline.",
+      "signal": "ac_gap",
+      "scope": "imports",
+      "status": "candidate",
+      "features": [
+        "salon-activation"
+      ],
+      "recurrence": 1,
+      "harmful": 0,
+      "evidence": [
+        ".specs/features/salon-activation/validation-t23.md (imports)"
+      ],
+      "created": "2026-12-16T13:43:26Z",
+      "last_seen": "2026-12-16T13:43:26Z"
+    },
+    {
+      "id": "L-002",
+      "key": "ac_gap::test partial orphan cleanup with changed filesystem timestamps and preserve the original upload receipt across retries",
+      "text": "Test partial orphan cleanup with changed filesystem timestamps and preserve the original upload receipt across retries.",
+      "signal": "ac_gap",
+      "scope": "imports",
+      "status": "candidate",
+      "features": [
+        "salon-activation"
+      ],
+      "recurrence": 1,
+      "harmful": 0,
+      "evidence": [
+        ".specs/features/salon-activation/validation-t23.md (imports)"
+      ],
+      "created": "2026-12-16T13:43:26Z",
+      "last_seen": "2026-12-16T13:43:26Z"
+    },
+    {
+      "id": "L-003",
+      "key": "ac_gap::assert exact classification and field reason codes for duplicate and invalid rows in import preview responses",
+      "text": "Assert exact classification and field reason codes for duplicate and invalid rows in import preview responses.",
+      "signal": "ac_gap",
+      "scope": "imports",
+      "status": "candidate",
+      "features": [
+        "salon-activation"
+      ],
+      "recurrence": 1,
+      "harmful": 0,
+      "evidence": [
+        ".specs/features/salon-activation/validation-t24.md (imports)"
+      ],
+      "created": "2026-12-16T13:51:50Z",
+      "last_seen": "2026-12-16T13:51:50Z"
+    }
+  ]
+}

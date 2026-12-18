@@ -9,7 +9,7 @@ final class ImportReviewParser
 {
     public function __construct(private XlsxAdapter $xlsx = new XlsxAdapter, private ImportDuplicateKeys $duplicates = new ImportDuplicateKeys) {}
 
-    public function parse(string $path, string $format, string $entity, int $organizationId): array
+    public function parse(string $path, string $format, string $entity, int $organizationId, ?int $receivedAt = null): array
     {
         if (! isset(ImportTemplate::HEADERS[$entity]) || ! in_array($format, ['csv', 'xlsx'], true)) {
             throw new ImportFileException('invalid_format');
@@ -63,7 +63,7 @@ final class ImportReviewParser
         };
         $sheet = null;
         if ($format === 'xlsx') {
-            $sheet = $this->xlsx->readFirstSheet($path, $consume);
+            $sheet = $this->xlsx->readFirstSheet($path, $consume, $receivedAt);
         } else {
             $content = file_get_contents($path);
             if (! mb_check_encoding($content, 'UTF-8')) {

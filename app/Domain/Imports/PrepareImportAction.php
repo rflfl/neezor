@@ -23,7 +23,7 @@ final class PrepareImportAction
         app(ImportAttemptQuota::class)->admit($organizationId, $actorId, 'upload');
         $id = (string) Str::uuid();
         $format = strtolower($file->getClientOriginalExtension());
-        $path = 'imports/'.$organizationId.'/'.$id.'.'.(in_array($format, ['csv', 'xlsx'], true) ? $format : 'invalid');
+        $path = 'imports/'.$organizationId.'/'.$uploaded->getTimestamp().'-'.$id.'.'.(in_array($format, ['csv', 'xlsx'], true) ? $format : 'invalid');
         $disk = Storage::disk('local');
         try {
             if (! in_array($format, ['csv', 'xlsx'], true)) {
@@ -32,7 +32,7 @@ final class PrepareImportAction
             if ($file->getSize() > 5 * 1024 * 1024) {
                 throw new ImportFileException('file_size_limit');
             }
-            $review = app(ImportReviewParser::class)->parse($file->getRealPath(), $format, $entity, $organizationId);
+            $review = app(ImportReviewParser::class)->parse($file->getRealPath(), $format, $entity, $organizationId, $uploaded->getTimestamp());
             if ($disk->putFileAs(dirname($path), $file, basename($path), ['visibility' => 'private']) === false) {
                 throw new RuntimeException('private_storage_failed');
             }

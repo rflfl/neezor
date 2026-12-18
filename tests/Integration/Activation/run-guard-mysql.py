@@ -51,8 +51,8 @@ try:
                 time.sleep(0.5)
             run_env = os.environ.copy()
             run_env['ACTIVATION_GUARD_MYSQL_CONFIG'] = str(config)
-            subprocess.run(['php', 'artisan', 'test', '--exclude-group=asaas-sandbox',
-                            '--filter=OrganizationWriteGuardIntegrationTest|ConfirmImportIntegrationTest|ManualCatalogIntegrationTest'], cwd=root, env=run_env, check=True)
+            subprocess.run(['php', 'artisan', 'test', '--exclude-group=asaas-sandbox', '--display-warnings',
+                            '--filter=OrganizationWriteGuardIntegrationTest|ConfirmImportIntegrationTest|ManualCatalogIntegrationTest|PublicCustomerIntegrationTest'], cwd=root, env=run_env, check=True)
         finally:
             if args.isolated_server_config:
                 subprocess.run(['php', '-r', admin, str(config), 'DROP'], check=True)
