@@ -45,6 +45,17 @@ class ManualBillingProvider implements BillingProvider
             ->first();
     }
 
+    /** Must run inside the organization guard, which fixes the lock order: organization, then subscription. */
+    private function lockCurrentSubscription(Organization $organization): Subscription
+    {
+        return Subscription::query()
+            ->withoutGlobalScope('organization')
+            ->where('organization_id', $organization->id)
+            ->latest('id')
+            ->lockForUpdate()
+            ->first() ?? throw new NoActiveSubscriptionException;
+    }
+
     public function startTrial(Organization $organization, Plan $plan, Carbon $trialEndsAt, ?User $actor = null): Subscription
     {
         $subscription = app(OrganizationWriteGuard::class)->runForOrganization($organization, function () use ($organization, $plan, $trialEndsAt) {
@@ -137,27 +148,26 @@ class ManualBillingProvider implements BillingProvider
 
     public function cancel(Organization $organization): Subscription
     {
-        if ($organization->status === 'suspended') {
-            throw new OrganizationSuspendedException;
-        }
-
-        return DB::transaction(function () use ($organization) {
-            $subscription = $this->getCurrentSubscription($organization);
-
-            if (! $subscription) {
-                throw new NoActiveSubscriptionException;
+        $result = app(OrganizationWriteGuard::class)->runForOrganization($organization, function (Organization $current) {
+            if ($current->status === 'suspended') {
+                throw new OrganizationSuspendedException;
             }
+
+            $subscription = $this->lockCurrentSubscription($current);
 
             $subscription->update([
                 'status' => 'canceled',
             ]);
 
-            $organization->update([
+            $current->update([
                 'status' => 'suspended',
             ]);
 
             return $subscription->fresh();
         });
+        $organization->refresh();
+
+        return $result;
     }
 
     public function resume(Organization $organization): Subscription
@@ -188,23 +198,22 @@ class ManualBillingProvider implements BillingProvider
 
     public function setStatus(Organization $organization, SubscriptionStatus $status): Subscription
     {
-        return DB::transaction(function () use ($organization, $status) {
-            $subscription = $this->getCurrentSubscription($organization);
-
-            if (! $subscription) {
-                throw new NoActiveSubscriptionException;
-            }
+        $result = app(OrganizationWriteGuard::class)->runForOrganization($organization, function (Organization $current) use ($status) {
+            $subscription = $this->lockCurrentSubscription($current);
 
             $subscription->update([
                 'status' => $status->value,
             ]);
 
-            $organization->update([
+            $current->update([
                 'status' => $status->mirror()->value,
             ]);
 
             return $subscription->fresh();
         });
+        $organization->refresh();
+
+        return $result;
     }
 
     public function recordManualEvent(Organization $organization, array $payload): void

@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Domain\Organizations\OrganizationWriteGuard;
 use App\Enums\Billing\OrganizationStatus;
 use App\Exceptions\Billing\InvalidTrialExtensionException;
 use App\Http\Controllers\Controller;
@@ -240,7 +241,8 @@ class TenantController extends Controller
 
         $validated = $request->validated();
         try {
-            $subscription = DB::transaction(function () use ($organization, $validated) {
+            // Organization first, as every other writer, so this never deadlocks with an import.
+            $subscription = app(OrganizationWriteGuard::class)->runForOrganization($organization, function () use ($organization, $validated) {
                 $currentSubscription = Subscription::where('organization_id', $organization->id)
                     ->latest('id')
                     ->lockForUpdate()

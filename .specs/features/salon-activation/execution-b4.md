@@ -229,6 +229,18 @@ Sensor em cópia descartável, nove mutações mortas. MySQL: plano sem shared l
 
 Gates: F 1.886 passed/13.507 assertions, 7 skips preexistentes, exit 0; C `python3 tests/Integration/Activation/run-guard-mysql.py` 60 passed/532 assertions, exit 0, container removido; P exit 0. O runner usa tmpfs, mesma imagem mysql:8.4.
 
-**Pendência confirmada, não corrigida (fora do escopo da T26):** `AsaasBillingProvider::cancel` trava assinatura e depois organização, ordem inversa à do guard. Sonda descartável no MySQL 8.4, cancelamento versus confirmação: deadlock 1213 em 3 de 3; a importação conclui e o cancelamento falha e é desfeito, antes da chamada ao gateway. `ManualBillingProvider::cancel`, `setStatus` (usado pela expiração de trial) e `TrialExtension` têm a mesma ordem por leitura; não foram exercitados. O design aprovado só inclui no protocolo os writers de plan_id/criação/agendamento; incluir os de status exige decisão do usuário.
+**Pendência confirmada, corrigida depois com autorização do usuário (ver seção seguinte):** `AsaasBillingProvider::cancel` trava assinatura e depois organização, ordem inversa à do guard. Sonda descartável no MySQL 8.4, cancelamento versus confirmação: deadlock 1213 em 3 de 3; a importação conclui e o cancelamento falha e é desfeito, antes da chamada ao gateway. `ManualBillingProvider::cancel`, `setStatus` (usado pela expiração de trial) e `TrialExtension` têm a mesma ordem por leitura; não foram exercitados. O design aprovado só inclui no protocolo os writers de plan_id/criação/agendamento; incluir os de status exige decisão do usuário.
 
 Limites: sensor do próprio autor, sem revisão independente. PostgreSQL não demonstrado.
+
+## Correção autorizada — ordem de locks nos writers de status de assinatura
+
+Executada em 2026-12-18, entre T26 e T27, por autorização explícita do usuário: cancelamento, expiração e extensão de trial.
+
+`cancel` e `setStatus` dos dois providers, `TrialExtension`, `ExpireTrialsCommand` e `TenantController::extendTrial` agora usam OrganizationWriteGuard: organização primeiro, depois assinatura relida com lock. A gravação usa a organização relida em cada tentativa, porque um model salvo em tentativa desfeita pareceria limpo e a repetição não gravaria o status; a instância do chamador é atualizada ao final. `cancel` passa a verificar suspensão sob lock. Gateway continua fora da transação.
+
+Prova: `SubscriptionStatusConcurrencyIntegrationTest`, 12 casos: quatro writers contra confirmação nas duas ordens, sem rollback, e repetição após contenção gravando ambos os status. Antes da correção: 8 falhas no SQLite e 11 no MySQL. Quatro mutações mortas; a da extensão sobreviveu à primeira versão do teste de repetição, que foi reforçado.
+
+Gates: F 1.898 passed/13.598 assertions, 7 skips preexistentes, exit 0; C MySQL 8.4 72 passed/623 assertions, exit 0, container removido; P exit 0. Sem revisão independente.
+
+**Mesma ordem inversa ainda presente, fora do que foi autorizado, vista por leitura e não exercitada:** `ReconcileAsaasRowJob` (assinatura e depois organização) e `resume` dos dois providers.

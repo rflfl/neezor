@@ -35,5 +35,6 @@ O histórico de decisões AD-001 a AD-014 permanece em [project/STATE.md](projec
 - **Entrega T24:** ReadImportAction/Request, GET metadata e rows, lookup tenant-scoped após admin em todas rotas; Q69/5892, Full1851/13146 com7 skips preexistentes, Pint/review0; revisão independente e dois sensores PASS. Evidências execution-b4.md e validation-t24.md.
 - **Entrega T25:** somente testes e runner, sem alteração de produto; 17 casos/161 assertions; F1868/13307, 7 skips preexistentes; MySQL 8.4 42/330; P/review0; 7 mutações mortas. Sem revisão independente. Evidências execution-b4.md.
 - **Entrega T26:** PlanController::update espera no SQLite; 18 casos novos; F1886/13507, 7 skips preexistentes; MySQL 8.4 60/532; P/review0; 9 mutações mortas. Sem revisão independente. Evidências execution-b4.md.
-- **Decisão pendente:** cancelamento de assinatura trava em ordem inversa à do guard e sofre deadlock contra confirmação no MySQL (3/3); correção fora do escopo da T26.
+- **Correção autorizada:** cancelamento, expiração e extensão de trial usam o guard (organização antes de assinatura); F1898/13598, MySQL 72/623. Detalhes em execution-b4.md.
+- **Decisão pendente:** ReconcileAsaasRowJob e resume mantêm a ordem inversa (por leitura, não exercitados).
 - **Próximo passo:** T27 (organization_activation). Verifier da feature inteira permanece pendente até T38.

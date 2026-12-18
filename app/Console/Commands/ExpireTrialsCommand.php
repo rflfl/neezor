@@ -2,12 +2,13 @@
 
 namespace App\Console\Commands;
 
+use App\Domain\Organizations\OrganizationWriteGuard;
 use App\Enums\Billing\SubscriptionStatus;
+use App\Models\Organization;
 use App\Models\Subscription;
 use App\Services\Admin\AuditLogger;
 use App\Services\Billing\BillingProvider;
 use Illuminate\Console\Command;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
 class ExpireTrialsCommand extends Command
@@ -33,7 +34,8 @@ class ExpireTrialsCommand extends Command
 
         foreach ($expired as $subscription) {
             try {
-                $expiredSubscription = DB::transaction(function () use ($subscription) {
+                $organization = Organization::findOrFail($subscription->organization_id);
+                $expiredSubscription = app(OrganizationWriteGuard::class)->runForOrganization($organization, function (Organization $organization) use ($subscription) {
                     $current = Subscription::withoutGlobalScope('organization')
                         ->whereKey($subscription->id)
                         ->lockForUpdate()
@@ -43,12 +45,12 @@ class ExpireTrialsCommand extends Command
                         return null;
                     }
 
-                    $this->billing->setStatus($current->organization, SubscriptionStatus::Suspended);
+                    $this->billing->setStatus($organization, SubscriptionStatus::Suspended);
 
                     $this->auditLogger->log(
                         actor: null,
                         action: 'subscription.trial_expired',
-                        target: $current->organization,
+                        target: $organization,
                         metadata: [
                             'system' => true,
                             'source' => 'scheduler',

@@ -260,4 +260,4 @@ São mínimos de cenários com assertions de resultado, não contagem de testes 
 
 - T25: Done — corridas reais entre duas cargas, replay, manual e público; cap por lote, ambas ordens e zero parciais, sem alteração de produto; 17 casos/161 assertions; F1868/13307, 7 skips preexistentes; MySQL 8.4 42/330; P/review0; 7 mutações mortas; sem revisão independente; evidências execution-b4.md.
 
-- T26: Done — edição de cap, criação, troca e agendamento versus confirmação, ambas ordens e dois salões no mesmo plano; edição de plano no SQLite corrigida para esperar; 18 casos novos; F1886/13507, 7 skips preexistentes; MySQL 8.4 60/532; P/review0; 9 mutações mortas; sem revisão independente; pendência de deadlock no cancelamento registrada em execution-b4.md.
+- T26: Done — edição de cap, criação, troca e agendamento versus confirmação, ambas ordens e dois salões no mesmo plano; edição de plano no SQLite corrigida para esperar; 18 casos novos; F1886/13507, 7 skips preexistentes; MySQL 8.4 60/532; P/review0; 9 mutações mortas; sem revisão independente; deadlock de cancelamento, expiração e extensão de trial corrigido em seguida com autorização do usuário (execution-b4.md).

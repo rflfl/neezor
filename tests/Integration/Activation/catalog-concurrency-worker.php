@@ -6,10 +6,12 @@ use App\Domain\Organizations\OrganizationWriteGuard;
 use App\Events\AppointmentCreated;
 use App\Exceptions\Billing\PlanLimitExceededException;
 use App\Http\Controllers\Admin\Billing\PlanController;
+use App\Http\Controllers\Admin\TenantController;
 use App\Http\Controllers\Api\CustomerController;
 use App\Http\Controllers\Api\ServiceController;
 use App\Http\Controllers\PublicBookingController;
 use App\Http\Requests\Admin\Billing\UpdatePlanRequest;
+use App\Http\Requests\Admin\ExtendTrialRequest;
 use App\Models\Customer;
 use App\Models\Organization;
 use App\Models\Plan;
@@ -98,7 +100,7 @@ $billingObserve = function () use (&$writes, $job, $barrier): void {
         $barrier('entered');
     }
 };
-if (in_array($job['type'], ['plan_edit', 'start_trial', 'change_plan', 'scheduler'], true)) {
+if (in_array($job['type'], ['cancel', 'expire_trial', 'extend_trial', 'plan_edit', 'start_trial', 'change_plan', 'scheduler'], true)) {
     Plan::updated($billingObserve);
     ($job['before_insert'] ?? false) ? Subscription::creating($billingObserve) : Subscription::created($billingObserve);
     Subscription::updated($billingObserve);
@@ -123,6 +125,22 @@ try {
         file_put_contents($directory.'/'.$name.'.attempt', '1');
         app(PlanController::class)->update($request, $plan);
         $result = ['plan' => $plan->id];
+    } elseif ($job['type'] === 'cancel') {
+        $result = ['status' => $provider()->cancel($organization)->status];
+    } elseif ($job['type'] === 'expire_trial') {
+        TenantManager::clearCurrentTenant();
+        $result = ['exit' => Artisan::call('subscriptions:expire-trials')];
+    } elseif ($job['type'] === 'extend_trial') {
+        Gate::define('access-admin', fn ($user = null) => true);
+        TenantManager::clearCurrentTenant();
+        $request = new class extends ExtendTrialRequest
+        {
+            public function validated($key = null, $default = null)
+            {
+                return ['days' => 5, 'reason' => 'race'];
+            }
+        };
+        $result = ['status' => app(TenantController::class)->extendTrial($organization, $request)->getStatusCode()];
     } elseif ($job['type'] === 'start_trial') {
         $result = ['plan' => $provider()->startTrial($organization, Plan::findOrFail($job['plan']), now()->addDays(7))->plan_id];
     } elseif ($job['type'] === 'change_plan') {

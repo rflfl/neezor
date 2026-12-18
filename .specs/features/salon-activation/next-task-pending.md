@@ -22,7 +22,7 @@ T24 também concluída: GET metadata/rows, admin/tenant uniforme, paginação100
 
 T25 também concluída: corridas de confirmação/writers, sem alteração de produto. 17 casos/161 assertions; F1868/13307, 7 skips preexistentes; MySQL 8.4 42/330; P/review0; 7 mutações mortas.
 
-T26 também concluída: plano/assinatura versus confirmação. 18 casos novos; F1886/13507, 7 skips preexistentes; MySQL 8.4 60/532; P/review0; 9 mutações mortas. Pendência a decidir: deadlock entre cancelamento de assinatura e confirmação (execution-b4.md).
+T26 também concluída: plano/assinatura versus confirmação. 18 casos novos; F1886/13507, 7 skips preexistentes; MySQL 8.4 60/532; P/review0; 9 mutações mortas. Deadlock de cancelamento/expiração/extensão de trial contra confirmação corrigido em seguida; restam ReconcileAsaasRowJob e resume a decidir (execution-b4.md).
 
 Próxima tarefa da feature: T27, persistência/backfill de organization_activation.
 As alterações locais originais permanecem preservadas no worktree anterior.

@@ -2,6 +2,7 @@
 
 namespace App\Services\Billing;
 
+use App\Domain\Organizations\OrganizationWriteGuard;
 use App\Exceptions\Billing\InvalidTrialExtensionException;
 use App\Exceptions\Billing\NoActiveSubscriptionException;
 use App\Exceptions\Billing\OrganizationSuspendedException;
@@ -9,22 +10,21 @@ use App\Models\AuditLog;
 use App\Models\Organization;
 use App\Models\Subscription;
 use Carbon\Carbon;
-use Illuminate\Support\Facades\DB;
 
 final class TrialExtension
 {
     public function extend(Organization $organization, Carbon $newTrialEnd): Subscription
     {
-        return DB::transaction(function () use ($organization, $newTrialEnd) {
+        $result = app(OrganizationWriteGuard::class)->runForOrganization($organization, function (Organization $current) use ($newTrialEnd) {
             $subscription = Subscription::withoutGlobalScope('organization')
-                ->where('organization_id', $organization->id)
+                ->where('organization_id', $current->id)
                 ->latest('id')
                 ->lockForUpdate()
                 ->first();
 
             $restoreTrial = $subscription && $this->wasSuspendedByExpiration($subscription);
 
-            if ($organization->status === 'suspended' && ! $restoreTrial) {
+            if ($current->status === 'suspended' && ! $restoreTrial) {
                 throw new OrganizationSuspendedException;
             }
 
@@ -45,10 +45,13 @@ final class TrialExtension
                 'trial_ends_at' => $newTrialEnd,
                 'current_period_end' => $newTrialEnd,
             ]);
-            $organization->update(['status' => 'trial']);
+            $current->update(['status' => 'trial']);
 
             return $subscription->fresh();
         });
+        $organization->refresh();
+
+        return $result;
     }
 
     private function wasSuspendedByExpiration(Subscription $subscription): bool
